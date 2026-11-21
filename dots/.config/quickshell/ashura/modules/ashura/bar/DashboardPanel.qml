@@ -8,6 +8,7 @@ import qs.modules.ashura.sidebarRight.apps
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
@@ -129,36 +130,30 @@ HoverPanel {
     }
 
     // ------------------------------------------------------------ Dashboard
+    // The Dashboard tab (panel style DT2): the day ring clock on the left; you,
+    // the month and the selected day's items in the middle; the player on the
+    // right. Calendar marks and items are the shared Agenda list.
     component DashTab: GridLayout {
-        columns: 4
+        id: dash
+        columns: 3
         rowSpacing: 10
         columnSpacing: 10
+        property string selectedDate: Agenda.isoDate(new Date())
 
-        // You
-        // A gif beside you (kurukuru by default). The
-        // battery lives in the Performance tab.
+        // The day ring: a clock inside a ring that fills as the day goes.
         Card {
-            Layout.row: 0
-            Layout.column: 2
-            Layout.preferredWidth: 120
-            Layout.preferredHeight: 104
-            clip: true
-            AnimatedImage {
-                anchors.fill: parent
-                anchors.margins: 6
-                fillMode: Image.PreserveAspectFit
-                // Settings, Dashboard: any gif; empty means the bundled one.
-                source: AshuraSettings.dashboardGif !== "" ? `file://${AshuraSettings.dashboardGif}` : Quickshell.shellPath("assets/ashura/dashboard.gif")
-                playing: root.shown && root.tab === 0
-            }
+            Layout.row: 0; Layout.column: 0; Layout.rowSpan: 3
+            Layout.preferredWidth: 250
+            Layout.fillHeight: true
+            DayRing { anchors.centerIn: parent }
         }
 
+        // You, with your picture beside you.
         Card {
-            Layout.row: 0
-            Layout.column: 0
-            Layout.columnSpan: 2
+            Layout.row: 0; Layout.column: 1
             Layout.fillWidth: true
             Layout.preferredHeight: 104
+            clip: true
             Row {
                 anchors.left: parent.left
                 anchors.leftMargin: 14
@@ -211,108 +206,177 @@ HoverPanel {
                     }
                 }
             }
-        }
-
-        // The player, the full height on the right
-        Card {
-            Layout.row: 0
-            Layout.column: 3
-            Layout.rowSpan: 2
-            Layout.preferredWidth: 220
-            Layout.fillHeight: true
-            MiniPlayer { anchors.fill: parent; anchors.margins: 14 }
-        }
-
-        // The date, stacked
-        Card {
-            Layout.row: 1
-            Layout.column: 0
-            Layout.preferredWidth: 104
-            Layout.fillHeight: true
-            ColumnLayout {
-                anchors.centerIn: parent
-                spacing: 2
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Qt.formatDateTime(DateTime.clock.date, "hh")
-                    font.pixelSize: 40
-                    font.family: Appearance.font.family.numbers
-                    color: Appearance.colors.colPrimary
-                }
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "•••"
-                    color: Appearance.colors.colPrimary
-                }
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Qt.formatDateTime(DateTime.clock.date, "mm")
-                    font.pixelSize: 40
-                    font.family: Appearance.font.family.numbers
-                    color: Appearance.colors.colPrimary
-                }
-                SubLabel {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Qt.formatDateTime(DateTime.clock.date, "ddd, d")
-                }
+            AnimatedImage {
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 8 }
+                width: height
+                fillMode: Image.PreserveAspectFit
+                // Settings, Desktop: any gif; empty means the bundled one.
+                source: AshuraSettings.dashboardGif !== "" ? `file://${AshuraSettings.dashboardGif}` : Quickshell.shellPath("assets/ashura/dashboard.gif")
+                playing: root.shown && root.tab === 0
             }
         }
 
-        // The calendar
+        // The month; days with items carry a dot, a click picks the day below.
         Card {
-            Layout.row: 1
-            Layout.column: 1
+            Layout.row: 1; Layout.column: 1
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             CalendarWidget {
-                anchors.fill: parent
-                anchors.margins: 6
+                id: cal
+                anchors.centerIn: parent
+                // Shrinks to fit the card rather than losing its header or last row.
+                scale: Math.min(1, (parent.height - 8) / implicitHeight, (parent.width - 8) / width)
+                onSelectedDateChanged: dash.selectedDate = selectedDate
             }
         }
 
-        // CPU / RAM / swap as three bars
+        // The picked day's items: tick, remove, add.
         Card {
-            Layout.row: 1
-            Layout.column: 2
-            Layout.preferredWidth: 120
+            Layout.row: 2; Layout.column: 1
+            Layout.fillWidth: true
+            Layout.preferredHeight: 110
+            AgendaDay { anchors.fill: parent; anchors.margins: 10; date: dash.selectedDate }
+        }
+
+        // The player, the full height on the right.
+        Card {
+            Layout.row: 0; Layout.column: 2; Layout.rowSpan: 3
+            Layout.preferredWidth: 220
             Layout.fillHeight: true
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 14
-                Repeater {
-                    model: [
-                        { icon: "planner_review", value: ResourceUsage.cpuUsage },
-                        { icon: "memory", value: ResourceUsage.memoryUsedPercentage },
-                        { icon: "swap_horiz", value: ResourceUsage.swapUsedPercentage }
-                    ]
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        Layout.fillHeight: true
-                        spacing: 6
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.fillHeight: true
-                            implicitWidth: 10
-                            radius: 5
-                            color: Appearance.colors.colSecondaryContainer
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                width: parent.width
-                                radius: parent.radius
-                                height: Math.max(width, parent.height * Math.min(1, modelData.value))
-                                color: Appearance.colors.colPrimary
-                                Behavior on height { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
-                            }
-                        }
-                        MaterialSymbol {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: modelData.icon
-                            iconSize: Appearance.font.pixelSize.normal
-                            color: Appearance.colors.colSubtext
-                        }
+            MiniPlayer { anchors.fill: parent; anchors.margins: 14 }
+        }
+    }
+
+    // A clock inside a ring that fills from the top as the day goes, with a
+    // tick for every hour (longer every six).
+    component DayRing: Item {
+        id: ring
+        width: 214; height: 214
+        readonly property date now: DateTime.clock.date
+        readonly property real dayFrac: (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400
+        readonly property real r: 88
+        Repeater {
+            model: 24
+            delegate: Item {
+                required property int index
+                anchors.centerIn: parent
+                width: ring.width; height: ring.height
+                rotation: index * 15
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 1
+                    width: 2; height: index % 6 === 0 ? 9 : 5
+                    radius: 1
+                    color: index % 6 === 0 ? Appearance.colors.colOnLayer2 : Appearance.colors.colSubtext
+                    opacity: index % 6 === 0 ? 0.9 : 0.6
+                }
+            }
+        }
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Appearance.colors.colSecondaryContainer; strokeWidth: 12
+                PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: ring.r; radiusY: ring.r; startAngle: 0; sweepAngle: 360 }
+            }
+            ShapePath {
+                fillColor: "transparent"; strokeColor: Appearance.colors.colPrimary; strokeWidth: 12; capStyle: ShapePath.RoundCap
+                PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: ring.r; radiusY: ring.r; startAngle: -90; sweepAngle: 360 * ring.dayFrac }
+            }
+        }
+        Column {
+            anchors.centerIn: parent
+            spacing: 2
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Qt.formatDateTime(ring.now, AshuraSettings.clock24h ? "HH:mm" : "h:mm")
+                font.pixelSize: 44
+                font.family: Appearance.font.family.numbers
+                font.weight: Font.DemiBold
+            }
+            SubLabel {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Qt.formatDateTime(ring.now, "dddd, d MMMM")
+            }
+        }
+    }
+
+    // One day's Agenda items, with a field to add one.
+    component AgendaDay: ColumnLayout {
+        id: day
+        property string date
+        readonly property var items: Agenda.itemsOn(day.date)
+        spacing: 4
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                text: day.date === Agenda.isoDate(new Date()) ? Translation.tr("Today")
+                    : Qt.formatDate(new Date(day.date + "T12:00:00"), "ddd d MMM")
+                font.weight: Font.DemiBold
+            }
+            SubLabel {
+                Layout.fillWidth: true
+                text: day.items.length ? Translation.tr("%1 item(s)").arg(day.items.length) : Translation.tr("nothing due")
+            }
+        }
+        ListView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 2
+            model: day.items
+            delegate: RowLayout {
+                required property var modelData
+                width: ListView.view.width
+                spacing: 6
+                RippleButton {
+                    implicitWidth: 22; implicitHeight: 22
+                    buttonRadius: 11
+                    onClicked: Agenda.toggle(modelData.id)
+                    contentItem: MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: modelData.done ? "check_circle" : "radio_button_unchecked"
+                        fill: modelData.done ? 1 : 0
+                        iconSize: 18
+                        color: modelData.done ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
                     }
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: modelData.title
+                    font.strikeout: modelData.done
+                    color: modelData.done ? Appearance.colors.colSubtext : Appearance.colors.colOnLayer2
+                }
+                RippleButton {
+                    implicitWidth: 22; implicitHeight: 22
+                    buttonRadius: 11
+                    onClicked: Agenda.remove(modelData.id)
+                    contentItem: MaterialSymbol { anchors.centerIn: parent; text: "close"; iconSize: 16; color: Appearance.colors.colSubtext }
+                }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 28
+            radius: 14
+            color: Appearance.colors.colLayer1
+            TextInput {
+                id: addField
+                anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                verticalAlignment: TextInput.AlignVCenter
+                font.pixelSize: Appearance.font.pixelSize.small
+                font.family: Appearance.font.family.main
+                color: Appearance.colors.colOnLayer1
+                clip: true
+                onAccepted: { Agenda.add(day.date, text); text = ""; }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: addField.text === ""
+                    text: Translation.tr("Add a deadline or to-do, Enter to save")
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colSubtext
                 }
             }
         }
@@ -718,6 +782,43 @@ HoverPanel {
     }
 
     // ------------------------------------------------------------ Cockpits
+    // A small status chip for the Cockpits tab; `pulse` blinks its icon.
+    component CockpitChip: Rectangle {
+        id: chip
+        property string icon
+        property string label
+        property color tint: Appearance.colors.colLayer1
+        property color ink: Appearance.colors.colOnLayer1
+        property bool pulse: false
+        implicitWidth: chipRow.implicitWidth + 14
+        implicitHeight: 24
+        radius: 12
+        color: chip.tint
+        Row {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: 4
+            MaterialSymbol {
+                anchors.verticalCenter: parent.verticalCenter
+                text: chip.icon
+                iconSize: 14
+                color: chip.ink
+                SequentialAnimation on opacity {
+                    running: chip.pulse
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.35; duration: 600 }
+                    NumberAnimation { to: 1; duration: 600 }
+                }
+            }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: chip.label
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: chip.ink
+            }
+        }
+    }
+
     component CockpitsTab: ColumnLayout {
         spacing: 10
 
@@ -745,73 +846,165 @@ HoverPanel {
                         anchors.centerIn: parent
                         spacing: 6
                         MaterialSymbol { text: "add"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnSecondaryContainer }
-                        StyledText { text: Translation.tr("Pick or add"); color: Appearance.colors.colOnSecondaryContainer }
+                        StyledText { text: Translation.tr("Add a repo"); color: Appearance.colors.colOnSecondaryContainer }
                     }
                 }
             }
         }
 
+        // CI, pull requests and running agents per repo (scripts/ashura/cockpit-status),
+        // polled while this tab is open; GitHub answers are cached for two minutes.
+        Process {
+            id: statusProc
+            property var data: ({})
+            command: [Quickshell.shellPath("scripts/ashura/cockpit-status")]
+            stdout: StdioCollector { onStreamFinished: { try { statusProc.data = JSON.parse(text).repos ?? {}; } catch (e) {} } }
+        }
+        Timer {
+            interval: 20000; repeat: true; triggeredOnStart: true
+            running: root.shown && root.tab === 3
+            onTriggered: if (!statusProc.running) statusProc.running = true
+        }
+
+        // Panel style C3: a row per repo with a small git line (history, the
+        // remote's marker, your unpushed commits past it) and chips for changed
+        // files, CI, pull requests and agents. Hover lifts the row, spreads the
+        // line and brings in the actions.
         StyledListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 6
+            spacing: 8
             model: Cockpit.cockpits
-            delegate: Card {
+            delegate: Item {
                 id: row
                 required property var modelData
                 readonly property bool onStage: Cockpit.current === modelData.id
                 readonly property int windows: Cockpit.repos[modelData.id]?.windows ?? 0
+                readonly property var git: modelData.git ?? {}
+                readonly property var extra: statusProc.data[modelData.id] ?? ({})
+                readonly property bool hot: rowHover.containsMouse || goBtn.hovered || closeBtn.hovered
                 width: ListView.view.width
-                height: 56
-                color: onStage ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer2
-                MaterialSymbol {
-                    id: rowIcon
-                    anchors.left: parent.left
-                    anchors.leftMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: row.onStage ? "rocket_launch" : "folder"
-                    iconSize: Appearance.font.pixelSize.larger
-                    color: Appearance.colors.colPrimary
-                }
-                Column {
-                    anchors.left: rowIcon.right
-                    anchors.leftMargin: 12
-                    anchors.right: rowButtons.left
-                    anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    Label { width: parent.width; elide: Text.ElideRight; text: row.modelData.name }
-                    SubLabel {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        text: {
-                            const g = row.modelData.git ?? {};
-                            const bits = [g.branch ?? ""];
-                            if (g.dirty) bits.push(`${g.dirty} changed`);
-                            if (g.ahead) bits.push(`${g.ahead} unpushed`);
-                            bits.push(row.windows ? `${row.windows} window${row.windows > 1 ? "s" : ""}` : "closed");
-                            return bits.filter(b => b).join(" · ");
+                height: 64
+
+                Card {
+                    id: rowCard
+                    anchors.fill: parent
+                    anchors.topMargin: row.hot ? 0 : 3
+                    anchors.bottomMargin: row.hot ? 3 : 0
+                    color: row.onStage ? Appearance.colors.colSecondaryContainer
+                        : row.hot ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+                    Behavior on anchors.topMargin { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on anchors.bottomMargin { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 160 } }
+
+                    MouseArea { id: rowHover; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                    Column {
+                        id: nameCol
+                        anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                        width: 130
+                        Label { width: parent.width; elide: Text.ElideRight; text: row.modelData.name; font.weight: Font.DemiBold }
+                        SubLabel { width: parent.width; elide: Text.ElideRight; text: row.git.branch ?? ""; font.family: Appearance.font.family.monospace }
+                    }
+
+                    // The git line.
+                    Item {
+                        id: gitLine
+                        anchors { left: nameCol.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                        width: 222; height: 30
+                        property real gap: row.hot ? 15 : 11
+                        Behavior on gap { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        readonly property real originX: 8 + gap * 5
+                        Rectangle { y: 14; x: 2; width: gitLine.originX + gitLine.gap * Math.min(6, row.git.ahead ?? 0) + 8; height: 2; radius: 1; color: Appearance.colors.colOutlineVariant }
+                        Repeater {   // history
+                            model: 5
+                            delegate: Rectangle { required property int index; x: 8 + index * gitLine.gap - 4; y: 11; width: 8; height: 8; radius: 4; color: Appearance.colors.colSubtext }
+                        }
+                        Rectangle {   // the remote's marker
+                            x: gitLine.originX; y: 5; width: 2; height: 20; radius: 1; color: Appearance.colors.colOnLayer2
+                            StyledText { anchors { top: parent.bottom; horizontalCenter: parent.horizontalCenter } text: "origin"; font.pixelSize: 9; color: Appearance.colors.colSubtext }
+                        }
+                        Repeater {   // unpushed
+                            model: Math.min(6, row.git.ahead ?? 0)
+                            delegate: Rectangle {
+                                required property int index
+                                x: gitLine.originX + gitLine.gap * (index + 1) - 5; y: 10; width: 10; height: 10; radius: 5
+                                color: Appearance.colors.colPrimary
+                            }
+                        }
+                        StyledText {
+                            visible: (row.git.ahead ?? 0) > 6
+                            x: gitLine.originX + gitLine.gap * 7; anchors.verticalCenter: parent.verticalCenter
+                            text: `+${(row.git.ahead ?? 0) - 6}`
+                            font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colPrimary
                         }
                     }
-                }
-                Row {
-                    id: rowButtons
-                    anchors.right: parent.right
-                    anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    RippleButton {
-                        implicitWidth: 36; implicitHeight: 36; buttonRadius: 18
-                        onClicked: { root.pinned = false; row.onStage ? Cockpit.toggle() : Cockpit.open(row.modelData.id); }
-                        contentItem: MaterialSymbol { anchors.centerIn: parent; text: row.onStage ? "swap_horiz" : "play_arrow"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnLayer2 }
-                        StyledToolTip { text: row.onStage ? Translation.tr("Go in / out") : Translation.tr("Open in the cockpit") }
+
+                    // Chips: changed files, CI, pull requests, agents (CockpitChip).
+                    Row {
+                        anchors { left: gitLine.right; leftMargin: 10; right: actions.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        spacing: 5
+                        clip: true
+                        CockpitChip {
+                            visible: (row.git.dirty ?? 0) + (row.git.untracked ?? 0) > 0
+                            icon: "edit_note"; label: `${(row.git.dirty ?? 0) + (row.git.untracked ?? 0)}`
+                            tint: "#e2b25c"; ink: "#2a1d08"
+                        }
+                        CockpitChip {
+                            readonly property string st: row.extra.ci?.state ?? "none"
+                            visible: st !== "none"
+                            icon: st === "success" ? "check_circle" : st === "failure" ? "cancel" : "pending"
+                            label: st === "success" ? "CI" : st === "failure" ? Translation.tr("CI failed") : Translation.tr("CI running")
+                            tint: st === "success" ? "#7fcf8a" : st === "failure" ? Appearance.colors.colError : Appearance.colors.colLayer1
+                            ink: st === "success" ? "#0f2412" : st === "failure" ? Appearance.colors.colOnError : Appearance.colors.colOnLayer1
+                            pulse: st === "running"
+                        }
+                        CockpitChip {
+                            readonly property var prs: row.extra.prs ?? ({ open: 0 })
+                            visible: prs.open > 0
+                            icon: "merge"
+                            label: prs.mine ? `#${prs.mine.number}${prs.mine.draft ? " draft" : ""}` : Translation.tr("%1 PR").arg(prs.open)
+                        }
+                        Repeater {
+                            model: row.extra.agents ?? []
+                            delegate: CockpitChip {
+                                required property var modelData
+                                icon: "smart_toy"
+                                label: `${modelData.name} · ${modelData.busy ? Translation.tr("working") : Translation.tr("idle")}`
+                                tint: modelData.busy ? Appearance.colors.colPrimary : Appearance.colors.colLayer1
+                                ink: modelData.busy ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+                                pulse: modelData.busy
+                            }
+                        }
+                        CockpitChip {
+                            visible: row.windows > 0
+                            icon: "select_window"; label: `${row.windows}`
+                        }
                     }
-                    RippleButton {
-                        visible: row.windows > 0
-                        implicitWidth: 36; implicitHeight: 36; buttonRadius: 18
-                        onClicked: Cockpit.close(row.modelData.id)
-                        contentItem: MaterialSymbol { anchors.centerIn: parent; text: "close"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnLayer2 }
-                        StyledToolTip { text: Translation.tr("Close this repo's windows") }
+
+                    // Actions, in on hover (and always for the repo on stage).
+                    Row {
+                        id: actions
+                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        spacing: 4
+                        opacity: row.hot || row.onStage ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        RippleButton {
+                            id: goBtn
+                            implicitWidth: 36; implicitHeight: 36; buttonRadius: 18
+                            onClicked: { root.pinned = false; row.onStage ? Cockpit.toggle() : Cockpit.open(row.modelData.id); }
+                            contentItem: MaterialSymbol { anchors.centerIn: parent; text: row.onStage ? "swap_horiz" : "play_arrow"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnLayer2 }
+                            StyledToolTip { text: row.onStage ? Translation.tr("Go in / out") : Translation.tr("Open in the cockpit") }
+                        }
+                        RippleButton {
+                            id: closeBtn
+                            visible: row.windows > 0
+                            implicitWidth: 36; implicitHeight: 36; buttonRadius: 18
+                            onClicked: Cockpit.close(row.modelData.id)
+                            contentItem: MaterialSymbol { anchors.centerIn: parent; text: "close"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnLayer2 }
+                            StyledToolTip { text: Translation.tr("Close this repo's windows") }
+                        }
                     }
                 }
             }
@@ -819,7 +1012,7 @@ HoverPanel {
                 shown: Cockpit.cockpits.length === 0
                 icon: "rocket_launch"
                 title: Translation.tr("No cockpits yet")
-                description: Translation.tr("Super+Space, then pick a repo to add")
+                description: Translation.tr("Add a repo with the button above")
             }
         }
     }
