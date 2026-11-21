@@ -413,17 +413,34 @@ HoverPanel {
 
     // ------------------------------------------------------------ Performance
     // After caelestia's Performance tab: numbers and rings, no graphs.
+    // Power profile colours: green for saving, the theme's colour for balanced,
+    // warm for performance. The battery card fills in the active one.
+    function profileColour(profile) {
+        return profile === PowerProfile.PowerSaver ? "#7fcf8a"
+            : profile === PowerProfile.Performance ? "#ff8a5c" : Appearance.colors.colPrimary;
+    }
+    function profileInk(profile) {
+        return profile === PowerProfile.PowerSaver ? "#0f2412"
+            : profile === PowerProfile.Performance ? "#2b1206" : Appearance.colors.colOnPrimary;
+    }
+
+    // The text of the battery card; the card itself is the gauge (BatteryCard).
+    // "Plugged in" covers a full battery or one held below 100% by the charge
+    // limit (UPower then reports "fully charged" or "pending", not "charging").
     component BatteryBlock: ColumnLayout {
+        id: batt
+        readonly property bool onAc: !UPower.onBattery
         spacing: 2
         RowLayout {
             spacing: 4
             MaterialSymbol {
-                text: Battery.isCharging ? "battery_charging_full" : Battery.percentage > 0.8 ? "battery_full"
-                    : Battery.percentage > 0.5 ? "battery_5_bar" : Battery.percentage > 0.2 ? "battery_3_bar" : "battery_1_bar"
-                iconSize: Appearance.font.pixelSize.huge
-                color: Battery.isLowAndNotCharging ? Appearance.colors.colError : Appearance.colors.colPrimary
+                visible: batt.onAc
+                text: "bolt"
+                fill: 1
+                iconSize: Appearance.font.pixelSize.larger
+                color: Appearance.colors.colOnLayer2
             }
-            SubLabel { text: Battery.isCharging ? Translation.tr("Charging") : Battery.isPluggedIn ? Translation.tr("Plugged in") : Translation.tr("Battery") }
+            SubLabel { text: Battery.isCharging ? Translation.tr("Charging") : batt.onAc ? Translation.tr("Plugged in") : Translation.tr("On battery") }
         }
         Item { Layout.fillHeight: true }
         Label {
@@ -434,7 +451,7 @@ HoverPanel {
         }
         SubLabel {
             readonly property real secs: Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty
-            visible: secs > 0
+            visible: secs > 0 && (Battery.isCharging || !batt.onAc)
             text: `${Math.floor(secs / 3600)}h ${Math.floor(secs % 3600 / 60)}m ${Battery.isCharging ? Translation.tr("to full") : Translation.tr("left")}`
         }
     }
@@ -541,11 +558,26 @@ HoverPanel {
             usage: root.stats.gpuUsage ?? 0
             temp: root.stats.gpuTemp ?? -1
         }
-        // Battery, tall, with the power profile under it
+        // Battery, tall, with the power profile under it. The card is the
+        // battery: it fills from the bottom to the charge level, in the colour
+        // of the active power profile.
         Card {
+            id: battCard
             Layout.row: 0; Layout.column: 2; Layout.rowSpan: 2
             Layout.preferredWidth: 200
             Layout.fillHeight: true
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: parent.height * Battery.percentage
+                readonly property bool full: Battery.percentage > 0.97
+                bottomLeftRadius: battCard.radius
+                bottomRightRadius: battCard.radius
+                topLeftRadius: full ? battCard.radius : 0
+                topRightRadius: full ? battCard.radius : 0
+                color: Qt.alpha(root.profileColour(PowerProfiles.profile), Battery.isLowAndNotCharging ? 0.5 : 0.22)
+                Behavior on height { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: 300 } }
+            }
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 14
@@ -566,14 +598,15 @@ HoverPanel {
                         implicitHeight: 34
                         buttonRadius: 17
                         toggled: active
-                        colBackgroundToggled: Appearance.colors.colPrimary
+                        colBackgroundToggled: root.profileColour(modelData.profile)
+                        colBackgroundToggledHover: root.profileColour(modelData.profile)
                         onClicked: PowerProfiles.profile = modelData.profile
                         contentItem: RowLayout {
                             anchors.centerIn: parent
                             spacing: 6
                             MaterialSymbol { text: modelData.icon; iconSize: Appearance.font.pixelSize.larger
-                                color: active ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer2 }
-                            StyledText { text: modelData.name; color: active ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer2 }
+                                color: active ? root.profileInk(modelData.profile) : Appearance.colors.colOnLayer2 }
+                            StyledText { text: modelData.name; color: active ? root.profileInk(modelData.profile) : Appearance.colors.colOnLayer2 }
                         }
                     }
                 }
@@ -602,6 +635,10 @@ HoverPanel {
                         Label { text: Translation.tr("Storage"); font.pixelSize: Appearance.font.pixelSize.large }
                         SubLabel {
                             text: storageCard.disk ? `${root.bytes(storageCard.disk.used)} / ${root.bytes(storageCard.disk.total)}` : "--"
+                        }
+                        SubLabel {   // what is left on the selected disk
+                            text: storageCard.disk ? Translation.tr("%1 free").arg(root.bytes(storageCard.disk.total - storageCard.disk.used)) : ""
+                            color: Appearance.colors.colPrimary
                         }
                         Flow {
                             Layout.fillWidth: true
