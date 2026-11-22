@@ -164,7 +164,7 @@ Singleton {
                 property int cornerStyle: 0 // 0: Hug | 1: Float | 2: Plain rectangle
                 property bool floatStyleShadow: true // Show shadow behind bar when cornerStyle == 1 (Float)
                 property bool borderless: false // true for no grouping of items
-                property string topLeftIcon: "spark" // Options: "distro" or any icon name in ~/.config/quickshell/ashura/assets/icons
+                property string topLeftIcon: "ashura" // "ashura" (the kanji), "distro", or any icon name in assets/icons
                 property bool showBackground: true
                 property bool verbose: true
                 property bool vertical: false
@@ -421,8 +421,11 @@ Singleton {
                             { "size": 2, "type": "network" },
                             { "size": 2, "type": "bluetooth"  },
                             { "size": 2, "type": "audio" },
-                            { "size": 1, "type": "mic" },
-                            { "size": 1, "type": "idleInhibitor" }
+                            { "size": 2, "type": "mic" },
+                            { "size": 1, "type": "idleInhibitor" },
+                            { "size": 1, "type": "screenSnip" },
+                            { "size": 1, "type": "onScreenKeyboard" },
+                            { "size": 1, "type": "darkMode" }
                         ]
                     }
                 }
