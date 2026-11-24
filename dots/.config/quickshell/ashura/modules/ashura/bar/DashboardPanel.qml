@@ -103,10 +103,28 @@ HoverPanel {
             }
         }
 
+        // A tab change slides the new tab in from the side you moved towards
+        // while it fades up: one short motion.
         StackLayout {
+            id: tabStack
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: root.tab
+            property int shownTab: 0
+            property real slide: 0
+            transform: Translate { x: tabStack.slide }
+            onCurrentIndexChanged: {
+                swapAnim.stop();
+                tabStack.slide = (currentIndex > tabStack.shownTab ? 1 : -1) * 16;
+                tabStack.opacity = 0.2;
+                tabStack.shownTab = currentIndex;
+                swapAnim.start();
+            }
+            ParallelAnimation {
+                id: swapAnim
+                NumberAnimation { target: tabStack; property: "slide"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { target: tabStack; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
+            }
 
             DashTab {}
             PerformanceTab {}
@@ -129,8 +147,8 @@ HoverPanel {
     }
 
     // ------------------------------------------------------------ Dashboard
-    // The Dashboard tab: the 12 hour ring and you on the left, the calendar
-    // with the agenda inside it in the middle (AgendaCalendar), the player on
+    // The Dashboard tab: the 12 hour ring on the left; you, then the calendar
+    // with the agenda inside it (AgendaCalendar) in the middle; the player on
     // the right.
     component DashTab: GridLayout {
         id: dash
@@ -138,79 +156,97 @@ HoverPanel {
         rowSpacing: 10
         columnSpacing: 10
 
-        // The 12 hour ring.
+        // The 12 hour ring, the full height on the left, with the next agenda
+        // item under it and the gif at the bottom, level with the bongo cat.
         Card {
-            Layout.row: 0; Layout.column: 0
+            id: clockCard
+            Layout.row: 0; Layout.column: 0; Layout.rowSpan: 2
             Layout.preferredWidth: 250
             Layout.fillHeight: true
-            DayRing { anchors.centerIn: parent }
-        }
-
-        // You: picture and gif on top, name and uptime under them.
-        Card {
-            Layout.row: 1; Layout.column: 0
-            Layout.preferredWidth: 250
-            Layout.preferredHeight: 150
-            clip: true
-            Rectangle {
-                id: faceBox
-                x: 14; y: 14
-                width: 56; height: 56; radius: 28
-                color: Appearance.colors.colSecondaryContainer
-                clip: true
-                MaterialSymbol {
+            Item {
+                id: ringArea
+                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: gif.top }
+                Column {
                     anchors.centerIn: parent
-                    visible: face.status !== Image.Ready
-                    text: "person"
-                    iconSize: 30
-                    color: Appearance.colors.colOnSecondaryContainer
-                }
-                Image {
-                    id: face
-                    anchors.fill: parent
-                    source: `file://${Directories.home.replace("file://", "")}/.face`
-                    fillMode: Image.PreserveAspectCrop
-                    visible: false
-                    cache: false
-                }
-                OpacityMask {
-                    anchors.fill: parent
-                    visible: face.status === Image.Ready
-                    source: face
-                    maskSource: Rectangle { width: 56; height: 56; radius: 28 }
+                    spacing: 10
+                    DayRing { anchors.horizontalCenter: parent.horizontalCenter }
+                    NextEvent { anchors.horizontalCenter: parent.horizontalCenter; width: clockCard.width - 24 }
                 }
             }
             AnimatedImage {
-                anchors { right: parent.right; top: parent.top; margins: 8 }
-                width: 70; height: 70
+                id: gif
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
+                width: 180; height: 116
                 fillMode: Image.PreserveAspectFit
                 // Settings, Desktop: any gif; empty means the bundled one.
                 source: AshuraSettings.dashboardGif !== "" ? `file://${AshuraSettings.dashboardGif}` : Quickshell.shellPath("assets/ashura/dashboard.gif")
                 playing: root.shown && root.tab === 0
             }
-            Column {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
-                spacing: 3
-                Label {
-                    width: parent.width
-                    elide: Text.ElideRight
-                    text: `${SystemInfo.username}@${hostFile.text().trim() || "arch"}`
-                    font.pixelSize: Appearance.font.pixelSize.large
-                    font.weight: Font.DemiBold
+        }
+
+        // You, with your picture beside you (about 28% of the tab's height).
+        Card {
+            Layout.row: 0; Layout.column: 1
+            Layout.fillWidth: true
+            Layout.preferredHeight: 134
+            clip: true
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 16
+                Rectangle {
+                    width: 104
+                    height: 104
+                    radius: 52
+                    color: Appearance.colors.colSecondaryContainer
+                    clip: true
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        visible: face.status !== Image.Ready
+                        text: "person"
+                        iconSize: 52
+                        color: Appearance.colors.colOnSecondaryContainer
+                    }
+                    Image {
+                        id: face
+                        anchors.fill: parent
+                        source: `file://${Directories.home.replace("file://", "")}/.face`
+                        fillMode: Image.PreserveAspectCrop
+                        visible: false
+                        cache: false
+                    }
+                    OpacityMask {
+                        anchors.fill: parent
+                        visible: face.status === Image.Ready
+                        source: face
+                        maskSource: Rectangle { width: 104; height: 104; radius: 52 }
+                    }
                 }
-                RowLayout {
-                    spacing: 6
-                    MaterialSymbol { text: "deployed_code"; color: Appearance.colors.colPrimary; iconSize: Appearance.font.pixelSize.small }
-                    SubLabel { text: `${SystemInfo.distroName} · Hyprland` }
-                    MaterialSymbol { text: "timer"; color: Appearance.colors.colPrimary; iconSize: Appearance.font.pixelSize.small }
-                    SubLabel { text: Translation.tr("up %1").arg(DateTime.uptime) }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    Label {
+                        text: `${SystemInfo.username}@${hostFile.text().trim() || "arch"}`
+                        font.pixelSize: Appearance.font.pixelSize.huge
+                    }
+                    RowLayout {
+                        spacing: 6
+                        MaterialSymbol { text: "deployed_code"; color: Appearance.colors.colPrimary; iconSize: Appearance.font.pixelSize.normal }
+                        SubLabel { text: `${SystemInfo.distroName} · Hyprland` }
+                    }
+                    RowLayout {
+                        spacing: 6
+                        MaterialSymbol { text: "timer"; color: Appearance.colors.colPrimary; iconSize: Appearance.font.pixelSize.normal }
+                        SubLabel { text: Translation.tr("up %1").arg(DateTime.uptime) }
+                    }
                 }
             }
         }
 
-        // The month with the agenda inside it.
+        // The month with the agenda inside it (AgendaCalendar).
         Card {
-            Layout.row: 0; Layout.column: 1; Layout.rowSpan: 2
+            Layout.row: 1; Layout.column: 1
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -226,6 +262,56 @@ HoverPanel {
         }
     }
 
+    // The next open agenda item and how long until it is due (or how long
+    // overdue), as one line under the ring. Quiet when nothing is coming.
+    component NextEvent: Rectangle {
+        id: ne
+        property date now: new Date()
+        Timer { interval: 30000; running: root.shown; repeat: true; triggeredOnStart: true; onTriggered: ne.now = new Date() }
+        readonly property var next: {
+            let best = null;
+            for (const it of Agenda.items) {
+                if (it.done) continue;
+                const due = new Date(`${it.date}T${it.time || "23:59"}:00`);
+                // Overdue by more than a day drops out; the calendar still shows it.
+                if (due.getTime() < ne.now.getTime() - 86400000) continue;
+                if (!best || due < best.due) best = { title: it.title, due: due };
+            }
+            return best;
+        }
+        readonly property int mins: ne.next ? Math.round((ne.next.due.getTime() - ne.now.getTime()) / 60000) : 0
+        function span(m) {
+            const a = Math.abs(m), d = Math.floor(a / 1440), h = Math.floor((a % 1440) / 60), mm = a % 60;
+            return d > 0 ? `${d} d ${h} h` : h > 0 ? `${h} h ${mm} min` : `${mm} min`;
+        }
+        implicitHeight: 34
+        radius: 17
+        color: ne.next && ne.mins < 0 ? Appearance.colors.colErrorContainer : Appearance.colors.colLayer1
+        RowLayout {
+            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+            spacing: 6
+            MaterialSymbol {
+                text: !ne.next ? "event_available" : ne.mins < 0 ? "warning" : "event_upcoming"
+                iconSize: Appearance.font.pixelSize.normal
+                color: ne.next && ne.mins < 0 ? Appearance.colors.colOnErrorContainer : Appearance.colors.colPrimary
+            }
+            StyledText {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: ne.next ? ne.next.title : Translation.tr("Nothing coming up")
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: ne.next && ne.mins < 0 ? Appearance.colors.colOnErrorContainer : Appearance.colors.colOnLayer1
+            }
+            StyledText {
+                visible: ne.next !== null
+                text: ne.mins < 0 ? Translation.tr("%1 late").arg(ne.span(ne.mins)) : Translation.tr("in %1").arg(ne.span(ne.mins))
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                font.family: Appearance.font.family.numbers
+                color: ne.next && ne.mins < 0 ? Appearance.colors.colOnErrorContainer : Appearance.colors.colSubtext
+            }
+        }
+    }
+
     // A 12 hour clock face. The ring starts at the top (12 o'clock). From
     // midnight to noon the morning colour grows over a grey track; at noon
     // the full morning ring becomes the track and the afternoon colour grows
@@ -236,7 +322,11 @@ HoverPanel {
         readonly property date now: DateTime.clock.date
         readonly property bool pm: ring.now.getHours() >= 12
         readonly property real frac: ((ring.now.getHours() % 12) * 3600 + ring.now.getMinutes() * 60 + ring.now.getSeconds()) / 43200
-        readonly property color amColor: "#5b9cf0"
+        // Both from the wallpaper's palette: the afternoon is the accent, the
+        // morning the accent's opposite hue, so the two always contrast.
+        readonly property color pmColor0: Appearance.colors.colPrimary
+        readonly property color amColor: Qt.hsla(((pmColor0.hslHue < 0 ? 0.6 : pmColor0.hslHue) + 0.5) % 1,
+            Math.max(0.5, pmColor0.hslSaturation), Math.min(0.7, Math.max(0.45, pmColor0.hslLightness)), 1)
         readonly property color pmColor: Appearance.colors.colPrimary
         readonly property real r: 88
         Repeater {
@@ -273,7 +363,9 @@ HoverPanel {
             spacing: 0
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.formatDateTime(ring.now, AshuraSettings.clock24h ? "HH:mm" : "h:mm")
+                // A 12 hour face: AM/PM is under it. (Qt's "h" stays 0 to 23
+                // unless the format itself has AP, so the hour is worked out.)
+                text: `${(ring.now.getHours() + 11) % 12 + 1}:${String(ring.now.getMinutes()).padStart(2, "0")}`
                 font.pixelSize: 44
                 font.family: Appearance.font.family.numbers
                 font.weight: Font.DemiBold
@@ -374,6 +466,8 @@ HoverPanel {
                 }
             }
         }
+        // Pushes the cat to the bottom, level with the gif in the clock card.
+        Item { Layout.fillHeight: true }
         // The bongo cat (caelestia's), drumming only while music plays.
         AnimatedImage {
             visible: AshuraSettings.dashboardBongoCat
