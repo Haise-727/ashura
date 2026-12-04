@@ -377,7 +377,14 @@ Singleton {
                     }
                 }
                 property JsonObject quickToggles: JsonObject {
-                    property string style: "android" // Options: classic, android
+                    property string style: "classic" // Options: classic, android
+                    // Ashura: the classic look is a grid of round buttons with
+                    // labels. Pick which toggles show (and their order) with the
+                    // sidebar's edit button; perRow sets how many fit a row.
+                    property JsonObject classic: JsonObject {
+                        property int perRow: 5
+                        property list<string> toggles: ["network", "bluetooth", "audio", "mic", "notifications", "nightLight", "gameMode", "idleInhibitor", "darkMode", "onScreenKeyboard"]
+                    }
                     property JsonObject android: JsonObject {
                         // Ashura: four columns so every row is full: two wide
                         // pills, then a wide pill and two squares.
