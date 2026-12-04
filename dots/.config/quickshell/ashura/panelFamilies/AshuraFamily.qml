@@ -7,7 +7,6 @@ import qs.modules.ashura.bar
 import qs.modules.ashura.cheatsheet
 import qs.modules.ashura.lock
 import qs.modules.ashura.notificationPopup
-import qs.modules.ashura.onScreenDisplay
 import qs.modules.ashura.onScreenKeyboard
 import qs.modules.ashura.overview
 import qs.modules.ashura.polkit
@@ -34,7 +33,6 @@ Scope {
     PanelLoader { component: Cheatsheet {} }
     PanelLoader { component: Lock {} }
     PanelLoader { component: NotificationPopup {} }
-    // The on-screen display is the edge sliders (EdgeHovers).
     PanelLoader { component: OnScreenKeyboard {} }
     PanelLoader { component: Overview {} }
     PanelLoader { component: Polkit {} }
