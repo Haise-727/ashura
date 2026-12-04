@@ -26,8 +26,9 @@ HoverPanel {
     id: root
     namespace: "quickshell:dashboard"
     centerOnScreen: true
-    // Hangs from the bar; hover the middle half of the very top edge of the
-    // screen to open it. Leaving it closes it at once (the short grace only
+    // Hangs from the bar; hover the very top edge of the screen above the
+    // workspaces or the clock to open it (BarContent sets the span; the half
+    // below is the fallback). Leaving it closes it at once (the short grace only
     // covers the hand-over from the edge strip to the panel).
     attached: true
     triggerFraction: 0.5

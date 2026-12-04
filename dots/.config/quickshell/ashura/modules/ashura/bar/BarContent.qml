@@ -156,6 +156,10 @@ Item { // Bar content region
                 id: dashboardPanel
                 anchorItem: rightCenterGroup
                 holdHovered: middleHover.hovered
+                // The top-edge strip runs from the workspaces to the end of
+                // the clock; the edge above the media pill opens nothing.
+                triggerFromX: { middleSection.x; middleCenterGroup.x; middleSection.width; return middleCenterGroup.mapToItem(null, 0, 0).x; }
+                triggerToX: { middleSection.x; rightCenterGroup.x; rightCenterGroup.width; return rightCenterGroup.mapToItem(null, rightCenterGroup.width, 0).x; }
             }
 
             BarGroup {

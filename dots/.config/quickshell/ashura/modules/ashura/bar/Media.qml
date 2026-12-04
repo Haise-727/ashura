@@ -37,7 +37,8 @@ Item {
             } else if (event.button === Qt.ForwardButton || event.button === Qt.RightButton) {
                 activePlayer.next();
             } else if (event.button === Qt.LeftButton) {
-                GlobalStates.mediaControlsOpen = !GlobalStates.mediaControlsOpen
+                // Ashura: the music bar at the bottom edge (EdgeHovers).
+                Hyprland.dispatch(`hl.dsp.global("quickshell:musicBarToggle")`);
             }
         }
     }
