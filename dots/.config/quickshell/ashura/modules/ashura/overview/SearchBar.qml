@@ -136,7 +136,8 @@ RowLayout {
         Layout.bottomMargin: 4
         Layout.rightMargin: 4
         toggled: SongRec.running
-        onClicked: SongRec.toggleRunning()
+        // Ashura: the listening card shows under the bar, so the launcher steps aside.
+        onClicked: { SongRec.toggleRunning(); GlobalStates.overviewOpen = false; }
         text: "music_cast"
 
         StyledToolTip {

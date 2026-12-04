@@ -23,7 +23,6 @@ Singleton {
         } else {
             recognizeMusicProc.running = !root.running
         }
-        musicReconizedProc.running = false
     }
 
     function toggleMonitorSource(source) {
@@ -41,8 +40,19 @@ Singleton {
         }
     }
     readonly property string monitorSourceString: monitorSourceToString(monitorSource)
-    property var recognizedTrack: ({ title:"", subtitle:"", url:""})
+    property var recognizedTrack: ({ title:"", subtitle:"", url:"", cover:""})
     property bool manuallyStopped: false
+
+    // Ashura: what the listening card (modules/ashura/songRec) shows.
+    //   "idle"  nothing   "listening"  bars + countdown
+    //   "found" the song  "none"       no match
+    property string status: "idle"
+    property real startedAt: 0
+    onRunningChanged: {
+        if (running) { root.status = "listening"; root.startedAt = Date.now(); }
+        else if (root.status === "listening") root.status = "idle";   // stopped by hand
+    }
+    function dismiss() { root.status = "idle"; }
 
     function handleRecognition(jsonText) {
         try {
@@ -50,12 +60,18 @@ Singleton {
             root.recognizedTrack = {
                 title: obj.track.title,
                 subtitle: obj.track.subtitle,
-                url: obj.track.url
+                url: obj.track.url,
+                cover: obj.track.images?.coverarthq ?? obj.track.images?.coverart ?? ""
             }
-            musicReconizedProc.running = true
+            root.status = "found"
         } catch(e) {
-            Quickshell.execDetached(["notify-send", Translation.tr("Couldn't recognize music"), Translation.tr("Perhaps what you're listening to is too niche"), "-a", "Shell"])
+            root.status = "none"
         }
+    }
+    function openShazam() { Qt.openUrlExternally(root.recognizedTrack.url); }
+    function openYouTube() {
+        Qt.openUrlExternally("https://www.youtube.com/results?search_query="
+            + encodeURIComponent(root.recognizedTrack.title + " " + root.recognizedTrack.subtitle));
     }
 
     Process {
@@ -66,6 +82,7 @@ Singleton {
             onStreamFinished: {
                 if (root.manuallyStopped) {
                     root.manuallyStopped = false
+                    root.status = "idle"
                     return
                 }
                 handleRecognition(this.text)
@@ -74,29 +91,6 @@ Singleton {
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 1) {
                 Quickshell.execDetached(["notify-send", Translation.tr("Couldn't recognize music"), Translation.tr("Make sure you have songrec installed"), "-a", "Shell"])
-            }
-        }
-    }
-
-    Process {
-        id: musicReconizedProc
-        running: false
-        command: [
-            "notify-send",
-            Translation.tr("Music Recognized"), 
-            root.recognizedTrack.title + " - " + root.recognizedTrack.subtitle, 
-            "-A", "Shazam",
-            "-A", "YouTube",
-            "-a", "Shell"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (this.text === "") return
-                if (this.text == 0) {
-                    Qt.openUrlExternally(root.recognizedTrack.url);
-                } else {
-                    Qt.openUrlExternally("https://www.youtube.com/results?search_query=" + root.recognizedTrack.title + " - " + root.recognizedTrack.subtitle);
-                }
             }
         }
     }
