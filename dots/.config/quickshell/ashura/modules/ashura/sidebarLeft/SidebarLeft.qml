@@ -12,6 +12,8 @@ Scope { // Scope
     id: root
     property bool detach: false
     property bool pin: false
+    // Ashura: the gallery tabs (Booru, Images) ask for the wide sidebar
+    property bool wide: false
     property Component contentComponent: SidebarLeftContent {}
     property Item sidebarContent
 
@@ -89,7 +91,7 @@ Scope { // Scope
             visible: GlobalStates.sidebarLeftOpen
             
             property bool extend: false
-            property real sidebarWidth: panelWindow.extend ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth
+            property real sidebarWidth: (panelWindow.extend || root.wide) ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth
             property var contentParent: sidebarLeftBackground
 
             function hide() {
