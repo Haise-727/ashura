@@ -18,8 +18,8 @@ import Quickshell.Hyprland
 //                    edge or the panel -> the full right sidebar.
 //                    The same sliders pop up when volume or brightness changes
 //                    (replaces the old on-screen display).
-//   left    hover -> a rail of icons (translator, booru, screen
-//           translate); an icon opens the sidebar on that tab. Click -> sidebar.
+//   left    hover -> a rail of icons (translator, booru); an icon opens the
+//           sidebar on that tab. Click -> sidebar.
 //   bottom  hover -> the music card; it stays while the pointer is on it.
 //
 // The left strip is on the Top layer, so fullscreen windows cover it; the right
@@ -317,12 +317,11 @@ Scope {
                                 Repeater {
                                     model: [
                                         { icon: "g_translate", tab: "translator" },
-                                        { icon: "photo_library", tab: "booru" },
-                                        { icon: "document_scanner", tab: "" }   // translate what is on screen
+                                        { icon: "photo_library", tab: "booru" }
                                     ]
                                     delegate: RippleButton {
                                         required property var modelData
-                                        readonly property bool current: modelData.tab !== "" && GlobalStates.sidebarLeftTab === modelData.tab
+                                        readonly property bool current: GlobalStates.sidebarLeftTab === modelData.tab
                                         implicitWidth: 52
                                         implicitHeight: 52
                                         buttonRadius: Appearance.rounding.normal
@@ -330,11 +329,6 @@ Scope {
                                         colBackgroundToggled: Appearance.colors.colPrimary
                                         colBackgroundToggledHover: Appearance.colors.colPrimaryHover
                                         onClicked: {
-                                            if (modelData.tab === "") {
-                                                root.railOpen = false;
-                                                Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.global("quickshell:screenTranslate")']);
-                                                return;
-                                            }
                                             GlobalStates.sidebarLeftTab = modelData.tab;
                                             root.openSidebar("left");
                                         }

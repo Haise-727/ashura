@@ -12,7 +12,6 @@ import qs.modules.ashura.overview
 import qs.modules.ashura.polkit
 import qs.modules.ashura.regionSelector
 import qs.modules.ashura.screenCorners
-import qs.modules.ashura.screenTranslator
 import qs.modules.ashura.sessionScreen
 import qs.modules.ashura.sidebarLeft
 import qs.modules.ashura.sidebarRight
@@ -38,7 +37,6 @@ Scope {
     PanelLoader { component: Polkit {} }
     PanelLoader { component: RegionSelector {} }
     PanelLoader { component: ScreenCorners {} }
-    PanelLoader { component: ScreenTranslator {} }
     PanelLoader { component: SessionScreen {} }
     PanelLoader { component: SidebarLeft {} }
     PanelLoader { component: SidebarRight {} }
