@@ -242,7 +242,7 @@ Singleton {
             }
 
             property JsonObject launcher: JsonObject {
-                property list<string> pinnedApps: [ "org.kde.dolphin", "kitty", "cmake-gui"]
+                property list<string> pinnedApps: [] // Ashura: right click an app in the launcher grid to pin it
             }
 
             property JsonObject light: JsonObject {
