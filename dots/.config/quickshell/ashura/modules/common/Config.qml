@@ -305,10 +305,6 @@ Singleton {
                 }
             }
 
-            property JsonObject osd: JsonObject {
-                property int timeout: 1000
-            }
-
             property JsonObject osk: JsonObject {
                 property string layout: "qwerty_full"
                 property bool pinnedOnStartup: false

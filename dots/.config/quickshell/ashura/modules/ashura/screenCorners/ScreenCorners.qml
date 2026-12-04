@@ -115,14 +115,6 @@ Scope {
                             Audio.sink.audio.volume = Math.min(Audio.maxVolume, Audio.sink.audio.volume + step); // Ashura: up to 150%
                         }
                     }
-                    onMovedAway: {
-                        if (!Config.options.sidebar.cornerOpen.valueScroll)
-                            return;
-                        if (cornerWidget.isLeft)
-                            GlobalStates.osdBrightnessOpen = false;
-                        else
-                            GlobalStates.osdVolumeOpen = false;
-                    }
 
                     Loader {
                         active: Config.options.sidebar.cornerOpen.visualize

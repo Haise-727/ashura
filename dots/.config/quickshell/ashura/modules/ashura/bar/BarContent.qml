@@ -59,7 +59,6 @@ Item { // Bar content region
         implicitHeight: Appearance.sizes.baseBarHeight
 
         // Ashura: no brightness scroll on the bar
-        onMovedAway: GlobalStates.osdBrightnessOpen = false
         onPressed: event => {
             if (event.button === Qt.LeftButton)
                 GlobalStates.sidebarLeftOpen = !GlobalStates.sidebarLeftOpen;
@@ -191,7 +190,6 @@ Item { // Bar content region
         implicitHeight: Appearance.sizes.baseBarHeight
 
         // Ashura: no volume scroll on the bar
-        onMovedAway: GlobalStates.osdVolumeOpen = false;
         onPressed: event => {
             if (event.button === Qt.LeftButton) {
                 GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
