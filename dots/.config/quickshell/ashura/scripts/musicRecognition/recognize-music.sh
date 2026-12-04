@@ -34,6 +34,7 @@ fi
 mkfifo "$FIFO"
 
 cleanup() {
+    kill "$TIMER_PID" 2>/dev/null || true
     kill "$SONGREC_PID" 2>/dev/null || true
     wait "$SONGREC_PID" 2>/dev/null
     rm -f "$FIFO"
@@ -44,6 +45,7 @@ songrec listen --audio-device "$AUDIO_DEVICE" --request-interval "$INTERVAL" --j
 SONGREC_PID=$!
 
 ( sleep "$TOTAL_DURATION" && kill "$SONGREC_PID" 2>/dev/null ) &
+TIMER_PID=$!
 
 while IFS= read -r line; do
     # songrec 0.7 prints compact JSON ("matches":[{...), older versions put a
