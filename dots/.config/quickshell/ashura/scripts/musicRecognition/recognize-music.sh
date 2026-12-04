@@ -46,7 +46,9 @@ SONGREC_PID=$!
 ( sleep "$TOTAL_DURATION" && kill "$SONGREC_PID" 2>/dev/null ) &
 
 while IFS= read -r line; do
-    if echo "$line" | grep -q '"matches": \['; then
+    # songrec 0.7 prints compact JSON ("matches":[{...), older versions put a
+    # space after the colon; an empty list means no match yet.
+    if echo "$line" | grep -Eq '"matches": ?\[\{'; then
         echo "$line"
         exit 0
     fi
