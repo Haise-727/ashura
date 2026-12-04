@@ -23,8 +23,10 @@ Singleton {
     property bool wantMusic: false        // the bottom-edge music card
     property bool wantRing: false         // the ring around the dashboard's cover
     property bool wantWave: false         // the wave border round the focused window
+    property bool wantListen: false       // music recognition: runs even with no player (the song may come from anywhere)
     readonly property bool playing: MprisController.activePlayer?.isPlaying ?? false
-    readonly property bool running: (wantEdge || wantShader || wantBorder || wantDashboard || wantMusic || wantRing || wantWave) && playing
+    readonly property bool running: ((wantEdge || wantShader || wantBorder || wantDashboard || wantMusic || wantRing || wantWave) && playing)
+        || wantListen
 
     property list<real> points: []
     property real bass: 0
