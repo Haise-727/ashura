@@ -68,9 +68,12 @@ GroupButton {
     property color colText: (toggled && !(altAction && expandedSize) && enabled) ? Appearance.colors.colOnPrimary : ColorUtils.transparentize(Appearance.colors.colOnLayer2, enabled ? 0 : 0.7)
     property color colIcon: expandedSize ? ((root.toggled) ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer3) : colText
 
+    // Ashura: a left click anywhere switches the toggle on or off. The menu
+    // (Wi-Fi list, Bluetooth devices...) opens with a right click
+    // (RippleButton's altAction).
     onClicked: {
-        if (root.expandedSize && root.altAction) root.altAction();
-        else root.mainAction();
+        if (root.mainAction) root.mainAction();
+        else if (root.altAction) root.altAction();
     }
 
     contentItem: RowLayout {
