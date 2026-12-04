@@ -101,7 +101,9 @@ Item {
 
             LoaderedQuickPanelImplementation {
                 styleName: "classic"
-                sourceComponent: ClassicQuickPanel {}
+                sourceComponent: ClassicQuickPanel {
+                    editMode: root.editMode
+                }
             }
 
             LoaderedQuickPanelImplementation {
@@ -266,41 +268,29 @@ Item {
         }
     }
 
+    // Ashura: the sidebar's header. The day in large type with the uptime
+    // under it, and the shell buttons as plain round icons on the right.
     component SystemButtonRow: Item {
-        implicitHeight: Math.max(uptimeContainer.implicitHeight, systemButtonsRow.implicitHeight)
+        implicitHeight: Math.max(dayColumn.implicitHeight, systemButtonsRow.implicitHeight)
 
-        Rectangle {
-            id: uptimeContainer
+        ColumnLayout {
+            id: dayColumn
             anchors {
-                top: parent.top
-                bottom: parent.bottom
                 left: parent.left
+                leftMargin: 6
+                verticalCenter: parent.verticalCenter
             }
-            color: Appearance.colors.colLayer1
-            radius: height / 2
-            implicitWidth: uptimeRow.implicitWidth + 24
-            implicitHeight: uptimeRow.implicitHeight + 8
-            
-            Row {
-                id: uptimeRow
-                anchors.centerIn: parent
-                spacing: 8
-                CustomIcon {
-                    id: distroIcon
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 25
-                    height: 25
-                    source: SystemInfo.distroIcon
-                    colorize: true
-                    color: Appearance.colors.colOnLayer0
-                }
-                StyledText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    color: Appearance.colors.colOnLayer0
-                    text: Translation.tr("Up %1").arg(DateTime.uptime)
-                    textFormat: Text.MarkdownText
-                }
+            spacing: 0
+            StyledText {
+                text: Qt.locale().toString(DateTime.clock.date, "dddd")
+                font.pixelSize: Appearance.font.pixelSize.huge
+                font.weight: Font.DemiBold
+                color: Appearance.colors.colOnLayer0
+            }
+            StyledText {
+                text: Qt.locale().toString(DateTime.clock.date, "d MMMM") + "  ·  " + Translation.tr("up %1").arg(DateTime.uptime)
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: Appearance.colors.colSubtext
             }
         }
 
@@ -311,16 +301,16 @@ Item {
                 bottom: parent.bottom
                 right: parent.right
             }
-            color: Appearance.colors.colLayer1
-            padding: 4
+            color: "transparent"
+            padding: 0
+            spacing: 2
 
             QuickToggleButton {
                 toggled: root.editMode
-                visible: Config.options.sidebar.quickToggles.style === "android"
                 buttonIcon: "edit"
                 onClicked: root.editMode = !root.editMode
                 StyledToolTip {
-                    text: Translation.tr("Edit quick toggles") + (root.editMode ? Translation.tr("\nLMB to enable/disable\nRMB to toggle size\nScroll to swap position") : "")
+                    text: Translation.tr("Edit quick toggles") + (root.editMode && Config.options.sidebar.quickToggles.style === "android" ? Translation.tr("\nLMB to enable/disable\nRMB to toggle size\nScroll to swap position") : "")
                 }
             }
             QuickToggleButton {
