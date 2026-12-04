@@ -3,11 +3,12 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.services
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
+// Ashura: new notifications as toasts at the top right, newest on top, each
+// with a line that runs out as it times out (NotificationToast).
 Scope {
     id: notificationPopup
 
@@ -27,23 +28,42 @@ Scope {
         }
 
         mask: Region {
-            item: listview.contentItem
+            item: list.contentItem
         }
 
         color: "transparent"
-        implicitWidth: Appearance.sizes.notificationPopupWidth
+        implicitWidth: 380 + 24
 
-        NotificationListView {
-            id: listview
+        ListView {
+            id: list
             anchors {
-                top: parent.top
-                bottom: parent.bottom
-                right: parent.right
-                rightMargin: 4
-                topMargin: 4
+                fill: parent
+                topMargin: 8
+                rightMargin: 10
+                leftMargin: 14
             }
-            implicitWidth: parent.width - Appearance.sizes.elevationMargin * 2
-            popup: true
+            spacing: 8
+            interactive: false
+            model: ScriptModel {
+                values: Notifications.popupList.slice().reverse()
+                objectProp: "notificationId"
+            }
+            delegate: NotificationToast {
+                required property var modelData
+                width: ListView.view.width
+                notif: modelData
+            }
+            add: Transition {
+                NumberAnimation { property: "x"; from: 420; duration: 320; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 220 }
+            }
+            remove: Transition {
+                NumberAnimation { property: "x"; to: 420; duration: 240; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; to: 0; duration: 200 }
+            }
+            displaced: Transition {
+                NumberAnimation { property: "y"; duration: 240; easing.type: Easing.OutCubic }
+            }
         }
     }
 }
