@@ -168,23 +168,7 @@ Singleton {
                 property bool showBackground: true
                 property bool verbose: true
                 property bool vertical: false
-                property JsonObject resources: JsonObject {
-                    property bool alwaysShowSwap: true
-                    property bool alwaysShowCpu: true
-                    property int memoryWarningThreshold: 95
-                    property int swapWarningThreshold: 85
-                    property int cpuWarningThreshold: 90
-                }
                 property list<string> screenList: [] // List of names, like "eDP-1", find out with 'hyprctl monitors' command
-                property JsonObject utilButtons: JsonObject {
-                    property bool showScreenSnip: true
-                    property bool showColorPicker: false
-                    property bool showMicToggle: false
-                    property bool showKeyboardToggle: true
-                    property bool showDarkModeToggle: true
-                    property bool showPerformanceProfileToggle: false
-                    property bool showScreenRecord: false
-                }
                 property JsonObject workspaces: JsonObject {
                     property bool monochromeIcons: true
                     property int shown: 10
@@ -305,10 +289,6 @@ Singleton {
                 }
             }
 
-            property JsonObject osd: JsonObject {
-                property int timeout: 1000
-            }
-
             property JsonObject osk: JsonObject {
                 property string layout: "qwerty_full"
                 property bool pinnedOnStartup: false
@@ -333,9 +313,6 @@ Singleton {
                     property real opacity: 0.3
                     property real contentRegionOpacity: 0.8
                     property int selectionPadding: 5
-                }
-                property JsonObject rect: JsonObject {
-                    property bool showAimLines: true
                 }
                 property JsonObject circle: JsonObject {
                     property int strokeWidth: 6
@@ -399,18 +376,6 @@ Singleton {
                         property string username: "[unset]"
                     }
                 }
-                property JsonObject cornerOpen: JsonObject {
-                    property bool enable: true
-                    property bool bottom: false
-                    property bool valueScroll: false // Ashura: no volume/brightness scroll at the top corners
-                    property bool clickless: false
-                    property int cornerRegionWidth: 250
-                    property int cornerRegionHeight: 5
-                    property bool visualize: false
-                    property bool clicklessCornerEnd: false // Ashura: edge hovers open the sidebars; a hover here fought the bar's volume icon
-                    property int clicklessCornerVerticalOffset: 1
-                }
-
                 property JsonObject quickToggles: JsonObject {
                     property string style: "android" // Options: classic, android
                     property JsonObject android: JsonObject {
@@ -460,13 +425,6 @@ Singleton {
                 property bool secondPrecision: false
             }
 
-            property JsonObject updates: JsonObject {
-                property bool enableCheck: true
-                property int checkInterval: 120 // minutes
-                property int adviseUpdateThreshold: 75 // packages
-                property int stronglyAdviseUpdateThreshold: 200 // packages
-            }
-            
             property JsonObject wallpaperSelector: JsonObject {
                 property bool useSystemFileDialog: false
             }

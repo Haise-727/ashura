@@ -14,8 +14,6 @@ Singleton {
     property bool sidebarLeftOpen: false
     property string sidebarLeftTab: ""   // Ashura: "translator" or "booru"; the edge rail picks the tab to open on
     property bool sidebarRightOpen: false
-    property bool osdBrightnessOpen: false
-    property bool osdVolumeOpen: false
     property bool oskOpen: false
     property bool overlayOpen: false
     property bool overviewOpen: false
@@ -24,7 +22,6 @@ Singleton {
     property bool screenLocked: false
     property bool screenLockContainsCharacters: false
     property bool screenUnlockFailed: false
-    property bool screenTranslatorOpen: false
     property bool sessionOpen: false
     property bool superDown: false
     property bool superReleaseMightTrigger: true

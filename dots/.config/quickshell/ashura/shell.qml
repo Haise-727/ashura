@@ -28,7 +28,6 @@ ShellRoot {
         ConflictKiller.load()
         Cliphist.refresh()
         Wallpapers.load()
-        Updates.load()
         AutoPause.load() // Ashura: one player at a time
         BorderPulse.load() // Ashura: window border follows the music
     }
