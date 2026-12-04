@@ -314,9 +314,6 @@ Singleton {
                     property real contentRegionOpacity: 0.8
                     property int selectionPadding: 5
                 }
-                property JsonObject rect: JsonObject {
-                    property bool showAimLines: true
-                }
                 property JsonObject circle: JsonObject {
                     property int strokeWidth: 6
                     property int padding: 10
@@ -379,18 +376,6 @@ Singleton {
                         property string username: "[unset]"
                     }
                 }
-                property JsonObject cornerOpen: JsonObject {
-                    property bool enable: true
-                    property bool bottom: false
-                    property bool valueScroll: false // Ashura: no volume/brightness scroll at the top corners
-                    property bool clickless: false
-                    property int cornerRegionWidth: 250
-                    property int cornerRegionHeight: 5
-                    property bool visualize: false
-                    property bool clicklessCornerEnd: false // Ashura: edge hovers open the sidebars; a hover here fought the bar's volume icon
-                    property int clicklessCornerVerticalOffset: 1
-                }
-
                 property JsonObject quickToggles: JsonObject {
                     property string style: "android" // Options: classic, android
                     property JsonObject android: JsonObject {
