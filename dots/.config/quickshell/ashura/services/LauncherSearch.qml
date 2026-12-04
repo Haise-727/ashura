@@ -290,6 +290,7 @@ Singleton {
                 iconType: LauncherSearchResult.IconType.System,
                 verb: Translation.tr("Open"),
                 execute: () => {
+                    AppLaunches.record(entry.id); // Ashura: for the app grid's order
                     if (!entry.runInTerminal)
                         entry.execute();
                     else {

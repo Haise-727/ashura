@@ -130,6 +130,21 @@ Scope {
                     visible: (panelWindow.searchingText == "")
                 }
             }
+
+            // Ashura: the app grid under the workspaces (layout C). Typing
+            // swaps both for the search results.
+            Loader {
+                id: appGridLoader
+                Layout.row: 2
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 14
+                active: GlobalStates.overviewOpen
+                visible: panelWindow.searchingText == ""
+                sourceComponent: AppGrid {
+                    gridWidth: Math.max(900, overviewLoader.item?.implicitWidth ?? 1200)
+                    implicitHeight: Math.max(240, Math.min(420, panelWindow.height - 120 - (overviewLoader.item?.implicitHeight ?? 400) - 90))
+                }
+            }
         }
     }
 
