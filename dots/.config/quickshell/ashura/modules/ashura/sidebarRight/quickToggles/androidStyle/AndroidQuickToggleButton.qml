@@ -68,9 +68,12 @@ GroupButton {
     property color colText: (toggled && !(altAction && expandedSize) && enabled) ? Appearance.colors.colOnPrimary : ColorUtils.transparentize(Appearance.colors.colOnLayer2, enabled ? 0 : 0.7)
     property color colIcon: expandedSize ? ((root.toggled) ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer3) : colText
 
+    // Ashura: a left click anywhere switches the toggle on or off. The menu
+    // (Wi-Fi list, Bluetooth devices...) opens from the arrow at the right end
+    // of a wide pill, or with a right click (RippleButton's altAction).
     onClicked: {
-        if (root.expandedSize && root.altAction) root.altAction();
-        else root.mainAction();
+        if (root.mainAction) root.mainAction();
+        else if (root.altAction) root.altAction();
     }
 
     contentItem: RowLayout {
@@ -174,6 +177,29 @@ GroupButton {
                     elide: Text.ElideRight
                     text: root.statusText
                 }
+            }
+        }
+
+        // Opens the menu (only on wide pills that have one)
+        MouseArea {
+            id: menuArrow
+            visible: root.expandedSize && root.altAction && !root.editMode
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: 26
+            implicitHeight: 26
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.altAction()
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: ColorUtils.transparentize(root.colText, menuArrow.containsPress ? 0.8 : menuArrow.containsMouse ? 0.9 : 1)
+            }
+            MaterialSymbol {
+                anchors.centerIn: parent
+                text: "chevron_right"
+                iconSize: 20
+                color: root.colText
             }
         }
     }
