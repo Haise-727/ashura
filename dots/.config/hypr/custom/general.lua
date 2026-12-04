@@ -6,7 +6,12 @@ hl.config({
         -- keyboard, so this leaves NO Alt key at all; custom/keybinds.lua gives
         -- every Alt bind an Alt-free twin. Super binds match the Mod4 bit,
         -- so they all answer to Right Alt with no further changes.
-        kb_options = "altwin:swap_ralt_rwin",
+        --
+        -- ashura:kp_qw makes the numpad / type q and the numpad * type w,
+        -- spares for the unreliable Q and W keys (which keep working too).
+        -- It is defined in ~/.config/xkb (rules/evdev, symbols/ashura_keys);
+        -- where those files are missing, xkb ignores the option.
+        kb_options = "altwin:swap_ralt_rwin,ashura:kp_qw",
     },
 })
 
