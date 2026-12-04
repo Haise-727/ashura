@@ -147,11 +147,15 @@ Scope {
                     StyledText {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        font.pixelSize: Appearance.font.pixelSize.small
+                        // Shazam only knows released music: covers, edits and other
+                        // YouTube-only songs are not in it (two lines for that hint).
+                        wrapMode: root.status === "none" ? Text.WordWrap : Text.NoWrap
+                        maximumLineCount: 2
+                        font.pixelSize: root.status === "none" ? Appearance.font.pixelSize.smaller : Appearance.font.pixelSize.small
                         color: Appearance.colors.colSubtext
                         text: root.listening ? Translation.tr("%1 s left · click the circle to stop").arg(root.left)
                             : root.status === "found" ? SongRec.recognizedTrack.subtitle
-                            : Translation.tr("Try again on a louder, clearer part")
+                            : Translation.tr("Could be out only on YouTube. Try Google's \"Search a song\" on your phone.")
                     }
 
                     // Countdown line while listening; buttons once there is a song.
