@@ -123,7 +123,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.fillWidth: true
                 Layout.fillHeight: expanded
-                Layout.preferredHeight: expanded ? -1 : 190
+                Layout.preferredHeight: expanded ? -1 : 250
                 radius: Appearance.rounding.normal
                 color: Appearance.colors.colLayer1
                 clip: true
