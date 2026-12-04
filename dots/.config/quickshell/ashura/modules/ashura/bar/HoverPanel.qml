@@ -15,6 +15,9 @@ import Quickshell.Hyprland
 //   triggerFraction    > 0: a thin strip on the very top edge of the screen,
 //                      that fraction of its width, centred, opens it (the
 //                      dashboard: the middle half of the top edge)
+//   triggerFromX/ToX   when both are >= 0, the strip spans exactly these
+//                      x positions on the screen instead (the dashboard:
+//                      from the workspaces to the end of the clock)
 //
 //   attached       the panel hangs flush from the bar (square top corners) and
 //                  the bar's band above it counts as part of the panel, so the
@@ -31,6 +34,9 @@ Scope {
     property bool centerOnScreen: false
     property bool attached: false
     property real triggerFraction: 0
+    property real triggerFromX: -1
+    property real triggerToX: -1
+    readonly property bool triggerSpan: root.triggerFromX >= 0 && root.triggerToX > root.triggerFromX
     property string namespace: "quickshell:hoverPanel"
     property int openDelay: 0                 // ms of hover before opening
     property int graceMs: 250
@@ -102,9 +108,11 @@ Scope {
             color: "transparent"
             WlrLayershell.namespace: `${root.namespace}:trigger`
             WlrLayershell.layer: WlrLayer.Overlay
-            implicitWidth: Math.round((screen?.width ?? 1920) * root.triggerFraction)
+            implicitWidth: root.triggerSpan ? Math.round(root.triggerToX - root.triggerFromX)
+                : Math.round((screen?.width ?? 1920) * root.triggerFraction)
             implicitHeight: 3
-            margins.left: Math.round(((screen?.width ?? 1920) - implicitWidth) / 2)
+            margins.left: root.triggerSpan ? Math.round(root.triggerFromX)
+                : Math.round(((screen?.width ?? 1920) - implicitWidth) / 2)
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true

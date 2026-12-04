@@ -2,13 +2,13 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-import qs.modules.ashura.mediaControls
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
+import Quickshell.Hyprland
 
 // Ashura edge hovers. Thin strips in the middle of three screen edges, each with a
 // small highlight that grows while the pointer is on it (as in the old Ashura
@@ -67,8 +67,18 @@ Scope {
     property bool musicOpen: false
     readonly property bool musicShown: AshuraSettings.edgeBottom && !GlobalStates.overviewOpen && !GlobalStates.screenLocked
         && root.musicOpen
+    // Pinned: opened by Super+M or a click on the bar's media pill. It stays
+    // until the same key or click again, or until the pointer has been on it
+    // and leaves. If the pointer never comes, it closes by itself after 6 s.
+    property bool musicPinned: false
+    function toggleMusic() {
+        root.musicPinned = !root.musicPinned;
+        if (root.musicPinned) musicPinTimeout.restart();
+        root.updateMusic();
+    }
+    Timer { id: musicPinTimeout; interval: 6000; onTriggered: if (!root.musicHovered) { root.musicPinned = false; root.updateMusic(); } }
     function updateMusic() {
-        if (root.bottomEdgeHovered) root.musicOpen = true;
+        if (root.bottomEdgeHovered || root.musicPinned) root.musicOpen = true;
         else if (!root.musicHovered && !bottomGrace.running) root.musicOpen = false;
     }
     onMusicOpenChanged: if (!musicOpen) root.musicHovered = false
@@ -78,7 +88,11 @@ Scope {
     onRightEdgeHoveredChanged: { if (!rightEdgeHovered) rightGrace.restart(); root.updateSliders(); }
     onSlidersHoveredChanged: { if (!slidersHovered) rightGrace.restart(); root.updateSliders(); }
     onBottomEdgeHoveredChanged: { if (!bottomEdgeHovered) bottomGrace.restart(); root.updateMusic(); }
-    onMusicHoveredChanged: { if (!musicHovered) bottomGrace.restart(); root.updateMusic(); }
+    onMusicHoveredChanged: {
+        if (!musicHovered) { root.musicPinned = false; bottomGrace.restart(); }
+        else musicPinTimeout.stop();
+        root.updateMusic();
+    }
 
     // On-screen display: a ripple out of the right edge when a value changes
     // (EdgeRipple). Not during the first seconds, while devices report their
@@ -422,5 +436,13 @@ Scope {
         target: "edgeHovers"
         function toggle(): void { root.enabled = !root.enabled; }
         function osd(): void { root.osdArmed = true; root.osd("volume"); }
+        function music(): void { root.toggleMusic(); }
+    }
+
+    // Super+M (and the bar's media pill) show the music bar.
+    GlobalShortcut {
+        name: "musicBarToggle"
+        description: "Show or hide the music bar"
+        onPressed: root.toggleMusic()
     }
 }

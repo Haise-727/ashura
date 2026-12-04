@@ -49,6 +49,9 @@ unbind("SUPER + S", "CTRL + SUPER + S", "SUPER + mouse:275")
 -- Super+S is the screenshot tool (Super+Shift+S still works too).
 hl.bind("SUPER + S", hl.dsp.global("quickshell:regionScreenshot"), { description = "Utilities: Screenshot" })
 
+-- Super+M shows the music bar at the bottom edge (press again to hide).
+hl.bind("SUPER + M", global("quickshell:musicBarToggle"), { description = "Media: Show the music bar" })
+
 -- Super+D is the cockpit (custom/cockpit.lua). Maximize moves to
 -- Super+Shift+D.
 local cockpit = require("custom.cockpit")
