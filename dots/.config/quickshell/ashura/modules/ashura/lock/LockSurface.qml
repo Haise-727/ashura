@@ -18,7 +18,8 @@ MouseArea {
     property bool active: false
     property bool showInputField: active || context.currentText.length > 0
     readonly property bool requirePasswordToPower: Config.options.lock.security.requirePasswordToPower
-    property bool oskOpen: false        // Ashura: on-screen keyboard (LockKeyboard)
+    // Ashura: on-screen keyboard (LockKeyboard); open at once if the desktop one was.
+    property bool oskOpen: GlobalStates.oskOpen
 
     // Force focus on entry
     function forceFieldFocus() {

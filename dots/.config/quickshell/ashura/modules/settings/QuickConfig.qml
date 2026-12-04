@@ -9,18 +9,19 @@ import qs.modules.common.widgets
 import qs.modules.common.functions
 
 ContentPage {
+    id: quickPage
     forceWidth: true
 
+    // A random osu! seasonal background, downloaded to ~/Pictures/Wallpapers.
     Process {
-        id: randomWallProc
-        property string status: ""
-        property string scriptPath: `${Directories.scriptPath}/colors/random/random_konachan_wall.sh`
-        command: ["bash", "-c", FileUtils.trimFileProtocol(randomWallProc.scriptPath)]
-        stdout: SplitParser {
-            onRead: data => {
-                randomWallProc.status = data.trim();
-            }
-        }
+        id: osuWallProc
+        command: ["bash", "-c", FileUtils.trimFileProtocol(`${Directories.scriptPath}/colors/random/random_osu_wall.sh`)]
+    }
+
+    // Ashura: wallpaper buttons use Ashura's own picker and random pick
+    // (the shell's GlobalShortcuts; this settings window is its own process).
+    function shellShortcut(name) {
+        Quickshell.execDetached(["hyprctl", "dispatch", `hl.dsp.global("quickshell:${name}")`]);
     }
 
     component SmallLightDarkPreferenceButton: RippleButton {
@@ -36,19 +37,20 @@ ContentPage {
         }
         contentItem: Item {
             anchors.centerIn: parent
-            ColumnLayout {
+            // Ashura: icon beside the word, so it fits under four buttons.
+            RowLayout {
                 anchors.centerIn: parent
-                spacing: 0
+                spacing: 6
                 MaterialSymbol {
-                    Layout.alignment: Qt.AlignHCenter
-                    iconSize: 30
+                    Layout.alignment: Qt.AlignVCenter
+                    iconSize: 22
                     text: dark ? "dark_mode" : "light_mode"
                     color: smallLightDarkPreferenceButton.colText
                 }
                 StyledText {
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.alignment: Qt.AlignVCenter
                     text: dark ? Translation.tr("Dark") : Translation.tr("Light")
-                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.pixelSize: Appearance.font.pixelSize.small
                     color: smallLightDarkPreferenceButton.colText
                 }
             }
@@ -87,33 +89,34 @@ ContentPage {
 
             ColumnLayout {
                 RippleButtonWithIcon {
-                    enabled: !randomWallProc.running
-                    visible: Config.options.policies.weeb === 1
                     Layout.fillWidth: true
                     buttonRadius: Appearance.rounding.small
-                    materialIcon: "ifl"
-                    mainText: randomWallProc.running ? Translation.tr("Be patient...") : Translation.tr("Random: Konachan")
-                    onClicked: {
-                        randomWallProc.scriptPath = `${Directories.scriptPath}/colors/random/random_konachan_wall.sh`;
-                        randomWallProc.running = true;
-                    }
+                    materialIcon: "shuffle"
+                    mainText: Translation.tr("Random from my wallpapers")
+                    onClicked: quickPage.shellShortcut("ashuraWallpaperRandom")
                     StyledToolTip {
-                        text: Translation.tr("Random SFW Anime wallpaper from Konachan\nImage is saved to ~/Pictures/Wallpapers")
+                        text: Translation.tr("A random wallpaper from your folder, with its palette (Super+W)")
                     }
                 }
                 RippleButtonWithIcon {
-                    enabled: !randomWallProc.running
-                    visible: Config.options.policies.weeb === 1
+                    enabled: !osuWallProc.running
                     Layout.fillWidth: true
                     buttonRadius: Appearance.rounding.small
                     materialIcon: "ifl"
-                    mainText: randomWallProc.running ? Translation.tr("Be patient...") : Translation.tr("Random: osu! seasonal")
-                    onClicked: {
-                        randomWallProc.scriptPath = `${Directories.scriptPath}/colors/random/random_osu_wall.sh`;
-                        randomWallProc.running = true;
-                    }
+                    mainText: osuWallProc.running ? Translation.tr("Be patient...") : Translation.tr("Random: osu! seasonal")
+                    onClicked: osuWallProc.running = true
                     StyledToolTip {
                         text: Translation.tr("Random osu! seasonal background\nImage is saved to ~/Pictures/Wallpapers")
+                    }
+                }
+                RippleButtonWithIcon {
+                    Layout.fillWidth: true
+                    buttonRadius: Appearance.rounding.small
+                    materialIcon: "view_carousel"
+                    mainText: Translation.tr("Pick a wallpaper")
+                    onClicked: quickPage.shellShortcut("ashuraWallpaperPicker")
+                    StyledToolTip {
+                        text: Translation.tr("Ashura's wallpaper picker (Super+Shift+W)")
                     }
                 }
                 RippleButtonWithIcon {

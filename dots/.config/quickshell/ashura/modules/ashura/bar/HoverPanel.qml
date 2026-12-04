@@ -139,19 +139,27 @@ Scope {
         implicitHeight: root.band + root.contentHeight + Appearance.sizes.elevationMargin * 2
         margins {
             top: root.attached ? 0 : Appearance.sizes.barHeight - Appearance.sizes.elevationMargin
-            left: {
-                const w = win.screen?.width ?? 1920;
-                let x;
-                if (root.centerOnScreen || !root.anchorItem?.QsWindow || !root.anchorItem?.Window?.window || !root.shown)
-                    x = (w - win.implicitWidth) / 2;     // the bar item may not be in its window yet
-                else {
-                    // The bar item may not be in its window yet at start-up.
-                    try { x = root.anchorItem.QsWindow.mapFromItem(root.anchorItem, root.anchorItem.width / 2, 0).x - win.implicitWidth / 2; }
-                    catch (e) { x = (w - win.implicitWidth) / 2; }
-                }
-                return Math.max(0, Math.min(w - win.implicitWidth, x));
-            }
+            left: win.placeX
         }
+        // Where the panel sits. Worked out when it opens and then KEPT while it
+        // closes: falling back to the screen centre on close made a panel under
+        // the volume icon jump sideways as it faded (the mixer glitch).
+        property real placeX: 0
+        function place() {
+            const w = win.screen?.width ?? 1920;
+            let x = (w - win.implicitWidth) / 2;
+            if (!root.centerOnScreen && root.anchorItem?.QsWindow && root.anchorItem?.Window?.window) {
+                // The bar item may not be in its window yet at start-up.
+                try { x = root.anchorItem.QsWindow.mapFromItem(root.anchorItem, root.anchorItem.width / 2, 0).x - win.implicitWidth / 2; }
+                catch (e) {}
+            }
+            win.placeX = Math.max(0, Math.min(w - win.implicitWidth, x));
+        }
+        Connections {
+            target: root
+            function onShownChanged() { if (root.shown) win.place(); }
+        }
+        Component.onCompleted: win.place()
         mask: Region { item: root.shown ? inputArea : noInput }
         // Input only on the card and its corners, not on the band over the bar.
         Item {
