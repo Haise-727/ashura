@@ -6,7 +6,6 @@ import qs.modules.ashura.background
 import qs.modules.ashura.bar
 import qs.modules.ashura.cheatsheet
 import qs.modules.ashura.lock
-import qs.modules.ashura.mediaControls
 import qs.modules.ashura.notificationPopup
 import qs.modules.ashura.onScreenDisplay
 import qs.modules.ashura.onScreenKeyboard
@@ -34,7 +33,6 @@ Scope {
     PanelLoader { component: ShaderWallpaperLayer {} } // shader live wallpaper, above the background
     PanelLoader { component: Cheatsheet {} }
     PanelLoader { component: Lock {} }
-    PanelLoader { component: MediaControls {} }
     PanelLoader { component: NotificationPopup {} }
     // The on-screen display is the edge sliders (EdgeHovers).
     PanelLoader { component: OnScreenKeyboard {} }
