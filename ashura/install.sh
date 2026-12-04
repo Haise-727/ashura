@@ -56,6 +56,7 @@ PKGS=(
     hyprsunset                                      # night light toggle
     pavucontrol-qt                                  # volume mixer app
     songrec                                         # music recognition button
+    ydotool                                         # on-screen keyboard presses keys through it
     nautilus kdialog                                # file manager, dialogs
     bc ripgrep rsync wget xdg-user-dirs go-yq eza jq
     adw-gtk-theme                                   # GTK theme the palette recolours
@@ -168,6 +169,18 @@ if [ "$PACKAGES" = 1 ] && ! systemctl is-enabled ashura-epp.service >/dev/null 2
     run sudo install -m 644 "$REPO/ashura/system/ashura-epp.service" /etc/systemd/system/ashura-epp.service
     run sudo systemctl daemon-reload
     run sudo systemctl enable --now ashura-epp.service
+fi
+
+# The on-screen keyboard (Super+K) presses keys through ydotoold, which must run
+# as your user and needs write access to /dev/uinput.
+if [ "$PACKAGES" = 1 ] && command -v ydotoold >/dev/null; then
+    say "On-screen keyboard backend (ydotoold user service)"
+    run systemctl --user enable --now ydotool.service
+    if [ ! -w /dev/uinput ]; then
+        note "/dev/uinput is not writable for you, so the on-screen keyboard cannot type."
+        note "Fix (then log out and in): sudo usermod -aG input $USER"
+        note "(the input group can read every keyboard; Ashura does not do this for you)"
+    fi
 fi
 
 earlier=$(ls -d "$TARGET"/.local/state/ashura/backup-* 2>/dev/null | head -1 || true)
