@@ -13,6 +13,10 @@ import Quickshell.Hyprland
 Scope { // Scope
     id: root
     property bool pinned: Config.options?.osk.pinnedOnStartup ?? false
+    // Position (Ashura): x from the left (-1 = centred), y from the edge it docks to.
+    property real posX: -1
+    property real posY: 0
+    property bool atTop: false
 
     component OskControlButton: GroupButton { // Pin button
         baseWidth: 40
@@ -35,16 +39,26 @@ Scope { // Scope
             id: oskRoot
             visible: oskLoader.active && !GlobalStates.screenLocked
 
+            // Ashura: a floating window you can move, so it never covers what
+            // you type. Drag the grip, or use the arrow button to jump between
+            // the bottom and the top of the screen. Where it was is kept until
+            // the shell restarts.
             anchors {
-                bottom: true
+                bottom: !root.atTop
+                top: root.atTop
                 left: true
-                right: true
             }
+            readonly property real maxX: Math.max(0, (screen?.width ?? 1920) - implicitWidth)
+            readonly property real maxY: Math.max(0, (screen?.height ?? 1080) - implicitHeight - Appearance.sizes.barHeight)
+            margins.left: Math.round(Math.max(0, Math.min(maxX, root.posX < 0 ? maxX / 2 : root.posX)))
+            margins.bottom: root.atTop ? 0 : Math.round(Math.max(0, Math.min(maxY, root.posY)))
+            margins.top: root.atTop ? Math.round(Appearance.sizes.barHeight + Math.max(0, Math.min(maxY, root.posY))) : 0
 
             function hide() {
                 GlobalStates.oskOpen = false
             }
-            exclusiveZone: root.pinned ? implicitHeight - Appearance.sizes.hyprlandGapsOut : 0
+            // Pinned reserves space only where it docks (no offset from the edge).
+            exclusiveZone: root.pinned && root.posY <= 0 ? implicitHeight - Appearance.sizes.hyprlandGapsOut : 0
             implicitWidth: oskBackground.width + Appearance.sizes.elevationMargin * 2
             implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin * 2
             WlrLayershell.namespace: "quickshell:osk"
@@ -88,7 +102,53 @@ Scope { // Scope
                     id: oskRowLayout
                     anchors.centerIn: parent
                     spacing: 5
+                    // Grip: drag to move the keyboard.
+                    Rectangle {
+                        Layout.fillHeight: true
+                        Layout.topMargin: 6
+                        Layout.bottomMargin: 6
+                        implicitWidth: 22
+                        radius: Appearance.rounding.full
+                        color: gripArea.pressed ? Appearance.colors.colLayer2Active
+                            : gripArea.containsMouse ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+                        MaterialSymbol {
+                            anchors.centerIn: parent
+                            text: "drag_indicator"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colSubtext
+                        }
+                        MouseArea {
+                            id: gripArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            property point last
+                            onPressed: mouse => {
+                                last = mapToItem(null, mouse.x, mouse.y);
+                                if (root.posX < 0) root.posX = oskRoot.margins.left;
+                            }
+                            // The window moves under the pointer, so each step
+                            // applies only the movement since the last one.
+                            onPositionChanged: mouse => {
+                                if (!pressed) return;
+                                const p = mapToItem(null, mouse.x, mouse.y);
+                                const dx = p.x - last.x, dy = p.y - last.y;
+                                root.posX = Math.max(0, Math.min(oskRoot.maxX, root.posX + dx));
+                                root.posY = Math.max(0, Math.min(oskRoot.maxY, root.posY + (root.atTop ? dy : -dy)));
+                                last = Qt.point(p.x - dx, p.y - dy);
+                            }
+                        }
+                    }
                     VerticalButtonGroup {
+                        OskControlButton { // Ashura: jump between the bottom and the top
+                            onClicked: () => { root.atTop = !root.atTop; root.posY = 0; }
+                            contentItem: MaterialSymbol {
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.atTop ? "vertical_align_bottom" : "vertical_align_top"
+                                iconSize: Appearance.font.pixelSize.larger
+                            }
+                            StyledToolTip { text: root.atTop ? Translation.tr("Move to the bottom") : Translation.tr("Move to the top") }
+                        }
                         OskControlButton { // Pin button
                             toggled: root.pinned
                             downAction: () => root.pinned = !root.pinned

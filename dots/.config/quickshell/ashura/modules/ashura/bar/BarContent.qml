@@ -289,6 +289,23 @@ Item { // Bar content region
                             id: notificationUnreadCount
                         }
                     }
+                    // Ashura: on-screen keyboard toggle. Its own click area, so a
+                    // click here does not also open the sidebar.
+                    MaterialSymbol {
+                        id: oskIcon
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.rightMargin: indicatorsRowLayout.realSpacing
+                        text: "keyboard"
+                        fill: GlobalStates.oskOpen ? 1 : 0
+                        iconSize: Appearance.font.pixelSize.larger
+                        color: GlobalStates.oskOpen ? Appearance.colors.colPrimary : rightSidebarButton.colText
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: mouse => { mouse.accepted = true; GlobalStates.oskOpen = !GlobalStates.oskOpen; }
+                        }
+                    }
                     // The network icon with its traffic as sliding chevrons.
                     NetworkIndicator {
                         Layout.alignment: Qt.AlignVCenter
