@@ -371,6 +371,8 @@ Scope {
                 side: "bottom"; screenRef: perScreen.modelData; edgeOn: AshuraSettings.edgeBottom
                 overFullscreen: true                     // so does the music bar
                 onHoveredChanged: root.bottomEdgeHovered = hovered
+                // A click on the bottom edge opens the full music player
+                onClicked: GlobalStates.musicPlayerOpen = true
             }
             // The music bar: hangs from the bottom edge, joined to it by
             // inverted corners (as the dashboard hangs from the bar). Always

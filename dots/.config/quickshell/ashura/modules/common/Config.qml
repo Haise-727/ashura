@@ -241,6 +241,12 @@ Singleton {
                 }
             }
 
+            property JsonObject musicPlayer: JsonObject {
+                // Ashura: extra sources added with the full player's + button
+                // ("soundcloud", "radio")
+                property list<string> extraSources: []
+            }
+
             property JsonObject launcher: JsonObject {
                 property list<string> pinnedApps: ["firefox", "spotify-launcher", "code", "foot", "thunar", "vesktop", "steam"] // Ashura: the launcher grid; + adds, right click removes
             }
