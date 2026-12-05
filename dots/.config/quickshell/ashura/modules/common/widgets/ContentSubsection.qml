@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.modules.common
 import qs.modules.common.widgets
 
+// A labelled block inside a settings card. The info icon shows a tooltip.
 ColumnLayout {
     id: root
     property string title: ""
@@ -10,19 +11,21 @@ ColumnLayout {
     default property alias contentData: sectionContent.data
 
     Layout.fillWidth: true
-    Layout.topMargin: 4
-    spacing: 2
+    Layout.topMargin: 6
+    Layout.leftMargin: 4
+    Layout.rightMargin: 4
+    spacing: 4
 
     RowLayout {
+        visible: root.title.length > 0
+        spacing: 4
         ContentSubsectionLabel {
-            visible: root.title && root.title.length > 0
             text: root.title
         }
         MaterialSymbol {
-            visible: root.tooltip && root.tooltip.length > 0
+            visible: root.tooltip.length > 0
             text: "info"
-            iconSize: Appearance.font.pixelSize.large
-            
+            iconSize: Appearance.font.pixelSize.normal
             color: Appearance.colors.colSubtext
             MouseArea {
                 id: infoMouseArea
@@ -41,6 +44,6 @@ ColumnLayout {
     ColumnLayout {
         id: sectionContent
         Layout.fillWidth: true
-        spacing: 2
+        spacing: 4
     }
 }
