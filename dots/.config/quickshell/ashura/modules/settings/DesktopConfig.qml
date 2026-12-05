@@ -147,8 +147,9 @@ ContentPage {
         }
         ConfigSwitch {
             buttonIcon: "music_note"
-            text: Translation.tr("Bottom edge: the music bar")
-            subtext: Translation.tr("Click the very bottom for the full player")
+            // The top edge when the bar is at the bottom (EdgeHovers)
+            text: Config.options.bar.bottom ? Translation.tr("Top edge: the music bar") : Translation.tr("Bottom edge: the music bar")
+            subtext: Config.options.bar.bottom ? Translation.tr("Click the very top for the full player") : Translation.tr("Click the very bottom for the full player")
             checked: AshuraSettings.edgeBottom
             onCheckedChanged: AshuraSettings.edgeBottom = checked
         }

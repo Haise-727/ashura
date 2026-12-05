@@ -121,7 +121,7 @@ Singleton {
 
     property string mathResult: ""
     property bool clipboardWorkSafetyActive: {
-        return Config.options.workSafety.enable.clipboard && WorkSafety.inPublic;
+        return Config.options.workSafety.enable.clipboard;
     }
 
     function containsUnsafeLink(entry) {

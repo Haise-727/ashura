@@ -71,7 +71,8 @@ Singleton {
 
     function findCmd(folder, exts, exclude) {
         const names = exts.map(e => `-iname '*.${e}'`).join(" -o ");
-        const skip = exclude ? `-not -path '${StringUtils.shellSingleQuoteEscape(exclude)}/*'` : "";
+        // Originals that ashura-upscale kept in a "lo res" folder are not listed.
+        const skip = (exclude ? `-not -path '${StringUtils.shellSingleQuoteEscape(exclude)}/*' ` : "") + "-not -path '*/lo res/*'";
         return ["bash", "-c", `find -L '${StringUtils.shellSingleQuoteEscape(folder)}' -type f \\( ${names} \\) ${skip} 2>/dev/null | sort`];
     }
     Process {
@@ -88,7 +89,7 @@ Singleton {
     }
 
     function random(live) {
-        const list = WorkSafety.visible(live ? root.lives : root.images); // not a hidden one in public
+        const list = WorkSafety.visible(live ? root.lives : root.images); // not a hidden one (WorkSafety)
         if (list.length === 0) return;
         const current = Config.options.background.wallpaperPath;
         let pick = list[Math.floor(Math.random() * list.length)];

@@ -55,7 +55,7 @@ ApplicationWindow {
           about: Translation.tr("Lock screen, battery warnings and suspend"),
           component: "modules/settings/LockConfig.qml" },
         { group: Translation.tr("System"), name: Translation.tr("System"), icon: "tune",
-          about: Translation.tr("Sound, night light, time, screenshots, apps, privacy"),
+          about: Translation.tr("Sound, night light, time, screenshots, apps, hidden pictures"),
           component: "modules/settings/SystemConfig.qml" },
         { group: Translation.tr("System"), name: Translation.tr("Advanced"), icon: "construction",
           about: Translation.tr("The config file, colour generation, workarounds"),

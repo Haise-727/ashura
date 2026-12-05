@@ -6,8 +6,8 @@ import QtQuick
 import Quickshell
 
 /*
- * Privacy in public (Settings, System). Pictures can be marked as anime or
- * 18+ in two ways, whichever is easier for a given picture:
+ * Hidden pictures (Settings, System). A picture can be marked as anime or
+ * 18+ in two ways, whichever is easier for it:
  *
  *   by name     a tag right before the extension: Makima.anime.png,
  *               Whatever.sus.jpg. The file stays a normal png or jpg; only
@@ -15,21 +15,14 @@ import Quickshell
  *   by folder   everything inside a folder chosen for that kind (and in its
  *               subfolders).
  *
- * On a public network (its name has one of the network words, or "every
- * network" is on), a marked picture of a kind that is set to hide is hidden:
- * the wallpaper turns to a plain colour, the wallpaper pickers leave it out
- * and the Images tab covers it.
+ * With a kind's "hide" switch on, its pictures are left out of the wallpaper
+ * picker (Super+Shift+W) and the random wallpaper (Super+W). Nothing else
+ * changes: the current wallpaper stays as it is.
  */
 Singleton {
     id: root
 
     readonly property var options: Config.options.workSafety
-    readonly property string networkName: Network.networkName.toLowerCase()
-
-    // On a network where marked pictures should not show.
-    readonly property bool inPublic: root.options.everywhere
-        || (root.networkName !== "" && StringUtils.stringListContainsSubstring(root.networkName, root.options.triggerCondition.networkNameKeywords))
-
     readonly property var tags: ({ anime: ["anime"], adult: ["sus"] })
 
     // "anime", "adult", or "" for a picture that is not marked.
@@ -51,15 +44,14 @@ Singleton {
         if (!f.endsWith("/")) f += "/";
         return path.startsWith(f);
     }
-    // Whether this picture should be kept off the screen right now.
+    // Whether the pickers should leave this picture out.
     function hidden(path) {
-        if (!root.inPublic) return false;
         const k = root.kind(path);
         return k !== "" && (root.options[k]?.hide ?? false);
     }
     // A list of paths without the hidden ones.
     function visible(paths) {
-        if (!root.inPublic) return paths;
+        if (!root.options.anime.hide && !root.options.adult.hide) return paths;
         return Array.from(paths).filter(p => !root.hidden(p));
     }
 }

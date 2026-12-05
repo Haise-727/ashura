@@ -452,24 +452,23 @@ Singleton {
                 property int arbitraryRaceConditionDelay: 20 // milliseconds
             }
 
-            // Privacy in public: services/WorkSafety.qml
+            // Hidden pictures: services/WorkSafety.qml
             property JsonObject workSafety: JsonObject {
-                property bool everywhere: false // treat every network as public
                 // Pictures marked by a name tag (Name.anime.png, Name.sus.jpg)
-                // or kept in one of these folders.
+                // or kept in one of these folders; hide = left out of the
+                // wallpaper picker and the random wallpaper.
                 property JsonObject anime: JsonObject {
-                    property bool hide: true
+                    property bool hide: false
                     property list<string> folders: []
                 }
                 property JsonObject adult: JsonObject {
-                    property bool hide: true
+                    property bool hide: false
                     property list<string> folders: []
                 }
                 property JsonObject enable: JsonObject {
                     property bool clipboard: false
                 }
                 property JsonObject triggerCondition: JsonObject {
-                    property list<string> networkNameKeywords: ["airport", "cafe", "college", "company", "eduroam", "free", "guest", "public", "school", "university"]
                     property list<string> linkKeywords: ["hentai", "porn", "sukebei", "hitomi.la", "rule34", "gelbooru", "fanbox", "dlsite"]
                 }
             }

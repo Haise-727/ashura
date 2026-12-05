@@ -6,7 +6,7 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 
-// Sound, night light, time, screenshots, the apps the shell opens, privacy,
+// Sound, night light, time, screenshots, the apps the shell opens, hidden pictures,
 // scrolling and the system monitor.
 ContentPage {
     forceWidth: true
@@ -274,8 +274,8 @@ ContentPage {
 
     ContentSection {
         icon: "shield_person"
-        title: Translation.tr("Privacy in public")
-        description: Translation.tr("Mark pictures as anime or 18+ by name or by folder. On a public network (a college or cafe Wi-Fi), Ashura hides the marked ones: the wallpaper turns to a plain colour, and the wallpaper pickers and the Images tab leave them out.")
+        title: Translation.tr("Hidden pictures")
+        description: Translation.tr("Mark pictures as anime or 18+ by name or by folder. A kind that is hidden is left out of the wallpaper picker (Super+Shift+W) and the random wallpaper (Super+W).")
 
         ConfigSwitch {
             buttonIcon: "animated_images"
@@ -310,7 +310,7 @@ ContentPage {
         ConfigSwitch {
             buttonIcon: "content_paste"
             text: Translation.tr("Hide clipboard images from 18+ sites")
-            subtext: Translation.tr("Ones copied from a link with a word from the list below")
+            subtext: Translation.tr("In the launcher's clipboard list: ones copied from a link with a word below")
             checked: Config.options.workSafety.enable.clipboard
             onCheckedChanged: Config.options.workSafety.enable.clipboard = checked
         }
@@ -320,20 +320,6 @@ ContentPage {
             enabled: Config.options.workSafety.enable.clipboard
             values: Config.options.workSafety.triggerCondition.linkKeywords
             onEdited: list => Config.options.workSafety.triggerCondition.linkKeywords = list
-        }
-        ConfigStringList {
-            icon: "wifi"
-            text: Translation.tr("Public network words")
-            subtext: Translation.tr("A Wi-Fi whose name has one of these counts as public")
-            values: Config.options.workSafety.triggerCondition.networkNameKeywords
-            onEdited: list => Config.options.workSafety.triggerCondition.networkNameKeywords = list
-        }
-        ConfigSwitch {
-            buttonIcon: "public"
-            text: Translation.tr("Treat every network as public")
-            subtext: WorkSafety.inPublic ? Translation.tr("Marked pictures are hidden right now") : Translation.tr("For showing your screen at home: hides the marked pictures now")
-            checked: Config.options.workSafety.everywhere
-            onCheckedChanged: Config.options.workSafety.everywhere = checked
         }
     }
 

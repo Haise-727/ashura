@@ -1,46 +1,40 @@
 #!/usr/bin/env python3
-"""ashura-upscale: make a small wallpaper sharp at the screen's size.
+"""ashura-upscale: make small wallpapers sharp at the screen's size.
 
-The wallpaper picker offers it when a picture is smaller than the screen
-(services/Upscaler.qml). The upscaled copy is kept apart from your pictures;
-the wallpaper setting keeps naming the original, and the background shows
-the copy in its place (so privacy marks, the pickers and the colours all keep
-working on the original file).
+The upscaled picture takes the original's place, under the same name and in
+the same format, so the wallpaper setting, the pickers and anything that
+syncs your folder keep working. The original is moved into a folder called
+"lo res" next to it (made when needed), so nothing is lost: `restore` puts it
+back. The wallpaper pickers never list what is inside a "lo res" folder.
 
   ashura-upscale info IMG                 {"w":..,"h":..}  (fast, no GPU)
   ashura-upscale guess IMG                {"type":"anime|flat|photo","scores":{..}}
-  ashura-upscale run IMG [--model KEY] [--type T] [--width W --height H]
-                                          upscales so it covers W x H, prints {"out":..}
-  ashura-upscale models                   the models, what each is for, installed or not
-  ashura-upscale status                   {"ready":..,"models":[..],"copies":N,"bytes":N}
-  ashura-upscale install [KEY ...]        makes the venv, downloads the models + CLIP
-  ashura-upscale forget IMG               drops the copy of one picture
-  ashura-upscale clear                    drops every copy
+  ashura-upscale run IMG --model KEY [--width W --height H]
+                                          upscales one picture so it covers W x H
+  ashura-upscale folder DIR [--model KEY|auto] [--anime K --flat K --photo K]
+                        [--width W --height H]
+                                          every picture in DIR (and its subfolders)
+                                          smaller than W x H; progress in
+                                          ~/.cache/ashura/upscale-job.json
+  ashura-upscale cancel                   stops a folder job after the current picture
+  ashura-upscale restore IMG              puts the original back from "lo res"
+  ashura-upscale models                   the models, what each is for, size, installed
+  ashura-upscale status [IMG]             {"ready":..,"models":[..]} (+ that picture's upscale)
+  ashura-upscale install [KEY ...]        the venv, CLIP and the default models (or KEYs)
+  ashura-upscale download KEY             one model (run also downloads a missing one)
 
-Guessing the type: CLIP ViT-L/14 (OpenAI weights, through open_clip) compares
+Guessing the kind: CLIP ViT-L/14 (OpenAI weights, through open_clip) compares
 the picture with a few descriptions of each kind. On a test of 32 pictures it
 put every anime wallpaper, the photo and the flat vector picture in the right
 kind. It cannot tell flat-colour anime from detailed anime (nor could a
-flatness measure), so that choice is a model choice inside "anime", made in
-the prompt or in Settings, Wallpapers.
+flatness measure), so that is a model choice inside "anime".
 
 Models (tested 2026-12-05 on anime, flat and photo pictures shrunk to a
-quarter and saved as JPEG):
-  ultrasharp2   4x UltraSharpV2 (Kim2091, CC BY-NC-SA 4.0): sharp, clean detail;
-                the best all-rounder for anime art and flat art
-  unidat        4x NomosUniDAT otf (Phhofm, CC BY 4.0): as sharp, but brushy and
-                painterly; the most natural on photos
-  anime6b       4x RealESRGAN anime 6B (xinntao, BSD-3): clean lines and flat
-                fills; best on flat-colour anime, smooths texture away
-  animesharp4   2x AnimeSharpV4 RCAN (Kim2091, CC BY-NC-SA 4.0): crisp edges on
-                flat art; a faint grid on heavily compressed JPEGs
-  apisr         4x APISR DAT GAN (Kiteretsu77, GPL-3.0): bold inked lines; for
-                old, blurry anime screenshots (over-inks good sources)
-  animevideov3  4x RealESR animevideo v3 (xinntao, BSD-3): very fast and soft
-The models are downloaded at install and never committed (some licences do
-not allow passing them on).
+quarter and saved as JPEG). Only the
+defaults (UltraSharp V2, UniDAT) come with the install; any other is
+downloaded the first time it is chosen. They are never committed: some
+licences do not allow passing them on.
 """
-import hashlib
 import json
 import os
 import shutil
@@ -54,50 +48,45 @@ VENV = os.path.join(BASE, "venv")
 VENV_PY = os.path.join(VENV, "bin", "python")
 MODELS_DIR = os.path.join(BASE, "models")
 HF_HOME = os.path.join(MODELS_DIR, "hf")
-OUT_DIR = os.path.join(HOME, ".local", "share", "ashura", "upscaled")
-INDEX = os.path.join(OUT_DIR, "index.json")
+INDEX = os.path.join(BASE, "upscaled.json")      # picture -> how it was upscaled
 GUESSES = os.path.join(HOME, ".cache", "ashura", "upscale-guess.json")
+JOB = os.path.join(HOME, ".cache", "ashura", "upscale-job.json")
 CLIP = ("ViT-L-14", "openai")
+LORES = "lo res"
+EXTS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}
 
 MODELS = {
     "ultrasharp2": {
-        "file": "4x-UltraSharpV2.safetensors",
+        "file": "4x-UltraSharpV2.safetensors", "mb": 134,
         "url": "https://huggingface.co/Kim2091/UltraSharpV2/resolve/main/4x-UltraSharpV2.safetensors",
         "name": "UltraSharp V2", "licence": "CC BY-NC-SA 4.0",
         "for": "Sharp, clean detail. The best all-rounder for anime and flat art.",
     },
     "unidat": {
-        "file": "4xNomosUniDAT_otf.safetensors",
+        "file": "4xNomosUniDAT_otf.safetensors", "mb": 148,
         "url": "https://github.com/Phhofm/models/releases/download/4xNomosUniDAT_otf/4xNomosUniDAT_otf.safetensors",
         "name": "Nomos UniDAT", "licence": "CC BY 4.0",
         "for": "As sharp, but brushy and painterly. The most natural on photos.",
     },
     "anime6b": {
-        "file": "RealESRGAN_x4plus_anime_6B.pth",
+        "file": "RealESRGAN_x4plus_anime_6B.pth", "mb": 18,
         "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
         "name": "Real-ESRGAN Anime 6B", "licence": "BSD-3-Clause",
         "for": "Clean lines and flat fills. Best on flat-colour anime; smooths texture away.",
     },
     "animesharp4": {
-        "file": "2x-AnimeSharpV4_RCAN.safetensors",
+        "file": "2x-AnimeSharpV4_RCAN.safetensors", "mb": 30,
         "url": "https://huggingface.co/Kim2091/2x-AnimeSharpV4/resolve/main/2x-AnimeSharpV4_RCAN.safetensors",
         "name": "AnimeSharp V4", "licence": "CC BY-NC-SA 4.0",
         "for": "Crisp edges on flat art. A faint grid on heavily compressed JPEGs.",
     },
     "apisr": {
-        "file": "4x_APISR_DAT_GAN_generator.pth",
+        "file": "4x_APISR_DAT_GAN_generator.pth", "mb": 84,
         "url": "https://github.com/Kiteretsu77/APISR/releases/download/v0.3.0/4x_APISR_DAT_GAN_generator.pth",
         "name": "APISR", "licence": "GPL-3.0",
         "for": "Bold inked lines. For old, blurry anime screenshots; over-inks good ones.",
     },
-    "animevideov3": {
-        "file": "realesr-animevideov3.pth",
-        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth",
-        "name": "AnimeVideo v3", "licence": "BSD-3-Clause",
-        "for": "Very fast (a fraction of a second) but soft.",
-    },
 }
-# What each kind uses unless Settings says otherwise (Upscaler.qml passes it).
 DEFAULTS = {"anime": "ultrasharp2", "flat": "ultrasharp2", "photo": "unidat"}
 
 PROMPTS = {
@@ -135,8 +124,8 @@ def load_json(path, default):
 
 
 def save_json(path, obj):
-    # Written in place, not swapped in by a rename: the shell watches the
-    # index (Upscaler.qml), and a rename leaves its watch on the old file.
+    # Written in place, not swapped in by a rename: the shell watches these
+    # files, and a rename leaves its watch on the old file.
     os.makedirs(os.path.dirname(path), exist_ok=True)
     data = json.dumps(obj, indent=1)
     with open(path, "w") as f:
@@ -148,6 +137,172 @@ def stamp(img):
     return f"{st.st_size}|{int(st.st_mtime)}"
 
 
+def lores_of(img):
+    d, name = os.path.split(img)
+    return os.path.join(d, LORES, name)
+
+
+def in_lores(img):
+    return LORES in os.path.dirname(img).split(os.sep)
+
+
+def model_path(key):
+    return os.path.join(MODELS_DIR, MODELS[key]["file"])
+
+
+def download(key):
+    dest = model_path(key)
+    if os.path.exists(dest):
+        return
+    m = MODELS[key]
+    print(json.dumps({"downloading": key, "mb": m["mb"]}), file=sys.stderr, flush=True)
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dest + ".part", m["url"]], check=True)
+    os.replace(dest + ".part", dest)
+
+
+# ------------------------------------------------------------------ guessing
+class Guesser:
+    """CLIP, loaded once for any number of pictures."""
+
+    def __init__(self):
+        os.environ.setdefault("HF_HOME", HF_HOME)
+        import torch
+        import open_clip
+        self.torch = torch
+        self.dev = "cuda" if torch.cuda.is_available() else "cpu"
+        self.model, _, self.prep = open_clip.create_model_and_transforms(
+            CLIP[0], pretrained=CLIP[1], device=self.dev, precision="fp16" if self.dev == "cuda" else "fp32")
+        tok = open_clip.get_tokenizer(CLIP[0])
+        self.kinds = list(PROMPTS)
+        with torch.no_grad():
+            texts = []
+            for k in self.kinds:
+                e = self.model.encode_text(tok(PROMPTS[k]).to(self.dev))
+                e = e / e.norm(dim=-1, keepdim=True)
+                e = e.mean(0)
+                texts.append(e / e.norm())
+            self.texts = torch.stack(texts)
+
+    def __call__(self, img):
+        img = os.path.realpath(img)
+        cache = load_json(GUESSES, {})
+        hit = cache.get(img)
+        if hit and hit.get("stamp") == stamp(img):
+            return hit["type"], hit["scores"]
+        from PIL import Image
+        with self.torch.no_grad():
+            x = self.prep(Image.open(img).convert("RGB"))[None].to(self.dev)
+            if self.dev == "cuda":
+                x = x.half()
+            e = self.model.encode_image(x)
+            e = e / e.norm(dim=-1, keepdim=True)
+            p = (100 * e @ self.texts.T).softmax(-1)[0].float().cpu().tolist()
+        scores = {k: round(v, 3) for k, v in zip(self.kinds, p)}
+        kind = max(scores, key=scores.get)
+        cache = load_json(GUESSES, {})
+        cache[img] = {"stamp": stamp(img), "type": kind, "scores": scores}
+        save_json(GUESSES, cache)
+        return kind, scores
+
+
+# ------------------------------------------------------------------ upscaling
+class Upscaler:
+    """One model on the GPU at a time; loads another when asked for it."""
+
+    def __init__(self):
+        import torch
+        import spandrel
+        import spandrel_extra_arches
+        spandrel_extra_arches.install()
+        self.torch, self.spandrel = torch, spandrel
+        self.dev = "cuda" if torch.cuda.is_available() else "cpu"
+        self.key, self.m = None, None
+
+    def use(self, key):
+        if key == self.key:
+            return
+        download(key)
+        self.m = None
+        if self.dev == "cuda":
+            self.torch.cuda.empty_cache()
+        m = self.spandrel.ModelLoader().load_from_file(model_path(key)).eval().to(self.dev)
+        if self.dev == "cuda" and m.supports_half:
+            m.model.half()
+        self.key, self.m = key, m
+
+    def once(self, img, tile=512, pad=24):
+        """One pass of the model, in tiles (so big pictures fit in the GPU)."""
+        import numpy as np
+        from PIL import Image
+        torch, m, dev = self.torch, self.m, self.dev
+        x = torch.from_numpy(np.asarray(img).astype(np.float32) / 255).permute(2, 0, 1)[None].to(dev)
+        if dev == "cuda" and m.supports_half:
+            x = x.half()
+        _, _, h, w = x.shape
+        s = m.scale
+        res = torch.zeros((1, 3, h * s, w * s), device=dev, dtype=x.dtype)
+        with torch.inference_mode():
+            for y0 in range(0, h, tile):
+                for x0 in range(0, w, tile):
+                    y1, x1 = min(y0 + tile, h), min(x0 + tile, w)
+                    ya, xa = max(y0 - pad, 0), max(x0 - pad, 0)
+                    yb, xb = min(y1 + pad, h), min(x1 + pad, w)
+                    o = m(x[:, :, ya:yb, xa:xb])
+                    res[:, :, y0 * s:y1 * s, x0 * s:x1 * s] = \
+                        o[:, :, (y0 - ya) * s:(y0 - ya + y1 - y0) * s, (x0 - xa) * s:(x0 - xa + x1 - x0) * s]
+        a = (res.float().clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
+        return Image.fromarray(a)
+
+    def picture(self, img, key, width, height):
+        """Upscales IMG in place; the original goes to "lo res" next to it.
+        A picture upscaled before starts again from its original."""
+        from PIL import Image
+        img = os.path.realpath(img)
+        fmt = EXTS.get(os.path.splitext(img)[1].lower())
+        if not fmt:
+            raise ValueError("only jpg, png and webp pictures")
+        if in_lores(img):
+            raise ValueError(f'this is an original kept in "{LORES}"')
+        lo = lores_of(img)
+        src_path = lo if os.path.exists(lo) else img
+        t = time.time()
+        with Image.open(src_path) as im:
+            src = im.convert("RGB")
+        s = max(width / src.width, height / src.height)
+        if s <= 1.05:
+            raise ValueError("already as big as the screen")
+        tw, th = round(src.width * s), round(src.height * s)
+        self.use(key)
+        up = src
+        while up.width < tw or up.height < th:   # a 2x model on a quarter-size picture runs twice
+            up = self.once(up)
+        up = up.resize((tw, th), Image.LANCZOS)
+        # Written next to the picture under a name the pickers ignore, then
+        # swapped in: the original is moved away only once the new one exists.
+        d, name = os.path.split(img)
+        tmp = os.path.join(d, f".{name}.part")
+        opts = {"quality": 95, "subsampling": 0} if fmt == "JPEG" else {"quality": 95} if fmt == "WEBP" else {}
+        up.save(tmp, fmt, **opts)
+        if src_path == img:
+            os.makedirs(os.path.dirname(lo), exist_ok=True)
+            os.replace(img, lo)
+        os.replace(tmp, img)
+        index = load_json(INDEX, {})
+        index[img] = {"model": key, "from": [src.width, src.height], "size": [tw, th],
+                      "seconds": round(time.time() - t, 1)}
+        save_json(INDEX, index)
+        return round(time.time() - t, 1)
+
+
+def needs(img, width, height):
+    """Smaller than the screen (covering it needs more than 5 % zoom)?"""
+    from PIL import Image
+    src = lores_of(img) if os.path.exists(lores_of(img)) else img
+    with Image.open(src) as im:
+        return max(width / im.width, height / im.height) > 1.05
+
+
 # ------------------------------------------------------------------ commands
 def cmd_info(img):
     from PIL import Image
@@ -156,167 +311,125 @@ def cmd_info(img):
 
 
 def cmd_guess(img):
-    img = os.path.realpath(img)
-    cache = load_json(GUESSES, {})
-    hit = cache.get(img)
-    if hit and hit.get("stamp") == stamp(img):
-        out({"type": hit["type"], "scores": hit["scores"]})
-        return
-    os.environ.setdefault("HF_HOME", HF_HOME)
-    import torch
-    import open_clip
-    from PIL import Image
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
-    model, _, prep = open_clip.create_model_and_transforms(CLIP[0], pretrained=CLIP[1], device=dev,
-                                                           precision="fp16" if dev == "cuda" else "fp32")
-    tok = open_clip.get_tokenizer(CLIP[0])
-    kinds = list(PROMPTS)
-    with torch.no_grad():
-        texts = []
-        for k in kinds:
-            e = model.encode_text(tok(PROMPTS[k]).to(dev))
-            e = e / e.norm(dim=-1, keepdim=True)
-            e = e.mean(0)
-            texts.append(e / e.norm())
-        texts = torch.stack(texts)
-        x = prep(Image.open(img).convert("RGB"))[None].to(dev)
-        if dev == "cuda":
-            x = x.half()
-        e = model.encode_image(x)
-        e = e / e.norm(dim=-1, keepdim=True)
-        p = (100 * e @ texts.T).softmax(-1)[0].float().cpu().tolist()
-    scores = {k: round(v, 3) for k, v in zip(kinds, p)}
-    kind = max(scores, key=scores.get)
-    cache[img] = {"stamp": stamp(img), "type": kind, "scores": scores}
-    save_json(GUESSES, cache)
+    kind, scores = Guesser()(img)
     out({"type": kind, "scores": scores})
 
 
-def load_model(key):
-    import spandrel
-    import spandrel_extra_arches
-    spandrel_extra_arches.install()
-    path = os.path.join(MODELS_DIR, MODELS[key]["file"])
-    if not os.path.exists(path):
-        fail(f"model {key} is not installed: ashura-upscale install {key}")
-    m = spandrel.ModelLoader().load_from_file(path).eval()
-    return m
-
-
-def upscale_once(m, img, dev, tile=512, pad=24):
-    """One pass of the model, in tiles (so big pictures fit in the GPU)."""
-    import numpy as np
-    import torch
-    from PIL import Image
-    x = torch.from_numpy(np.asarray(img).astype(np.float32) / 255).permute(2, 0, 1)[None].to(dev)
-    half = dev == "cuda" and m.supports_half
-    if half:
-        x = x.half()
-    _, _, h, w = x.shape
-    s = m.scale
-    res = torch.zeros((1, 3, h * s, w * s), device=dev, dtype=x.dtype)
-    with torch.inference_mode():
-        for y0 in range(0, h, tile):
-            for x0 in range(0, w, tile):
-                y1, x1 = min(y0 + tile, h), min(x0 + tile, w)
-                ya, xa = max(y0 - pad, 0), max(x0 - pad, 0)
-                yb, xb = min(y1 + pad, h), min(x1 + pad, w)
-                o = m(x[:, :, ya:yb, xa:xb])
-                res[:, :, y0 * s:y1 * s, x0 * s:x1 * s] = \
-                    o[:, :, (y0 - ya) * s:(y0 - ya + y1 - y0) * s, (x0 - xa) * s:(x0 - xa + x1 - x0) * s]
-    a = (res.float().clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
-    return Image.fromarray(a)
-
-
-def copy_path(img, key):
-    # <OUT_DIR>/<model>/<the original's full path>.png: one copy per model,
-    # and the original can always be read back from the name.
-    return os.path.join(OUT_DIR, key) + os.path.realpath(img) + ".png"
-
-
-def cmd_run(img, key, kind, width, height):
-    img = os.path.realpath(img)
-    if not key:
-        key = DEFAULTS.get(kind or "anime", "ultrasharp2")
+def cmd_run(img, key, width, height):
     if key not in MODELS:
         fail(f"unknown model {key}")
-    dest = copy_path(img, key)
-    index = load_json(INDEX, {})
-    if os.path.exists(dest) and index.get(img, {}).get("stamp") == stamp(img) \
-            and index[img].get("model") == key and index[img].get("target") == [width, height]:
-        out({"out": dest, "cached": True})
+    try:
+        secs = Upscaler().picture(img, key, width, height)
+    except (ValueError, OSError, subprocess.CalledProcessError) as e:
+        fail(str(e))
+    out({"out": os.path.realpath(img), "seconds": secs})
+
+
+def cmd_folder(folder, opts, width, height):
+    folder = os.path.realpath(os.path.expanduser(folder))
+    choice = opts.get("model", "auto")
+    per_kind = {k: opts.get(k, v) for k, v in DEFAULTS.items()}
+    job = {"state": "running", "dir": folder, "done": 0, "total": 0, "failed": 0,
+           "current": "", "started": int(time.time()), "pid": os.getpid()}
+    save_json(JOB, job)
+    # The pictures that need it, skipping originals kept in "lo res".
+    todo = []
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d != LORES and not d.startswith("."))
+        for f in sorted(files):
+            p = os.path.join(root, f)
+            if os.path.splitext(f)[1].lower() in EXTS and not f.startswith("."):
+                try:
+                    if needs(p, width, height):
+                        todo.append(p)
+                except OSError:
+                    pass
+    job["total"] = len(todo)
+    save_json(JOB, job)
+    if not todo:
+        job["state"] = "done"
+        save_json(JOB, job)
+        out(job)
         return
-    import torch
-    from PIL import Image
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
-    t = time.time()
-    src = Image.open(img).convert("RGB")
-    # The size that covers the screen, keeping the picture's shape.
-    s = max(width / src.width, height / src.height)
-    if s <= 1:
-        fail("already as big as the screen")
-    tw, th = round(src.width * s), round(src.height * s)
-    m = load_model(key).to(dev)
-    if dev == "cuda" and m.supports_half:
-        m.model.half()
-    up = src
-    while up.width < tw or up.height < th:   # a 2x model on a quarter-size picture runs twice
-        up = upscale_once(m, up, dev)
-    up = up.resize((tw, th), Image.LANCZOS)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    up.save(dest + ".tmp.png", optimize=False)
-    os.replace(dest + ".tmp.png", dest)
-    # One copy per picture: drop a copy made with another model.
-    old = index.get(img, {}).get("out")
-    if old and old != dest and os.path.exists(old):
-        os.remove(old)
-    index[img] = {"out": dest, "model": key, "stamp": stamp(img), "target": [width, height],
-                  "from": [src.width, src.height], "size": [tw, th], "seconds": round(time.time() - t, 1)}
+    # Kinds first (CLIP once), then by model (each model loaded once).
+    plan = []
+    if choice == "auto":
+        g = Guesser()
+        for p in todo:
+            plan.append((per_kind[g(p)[0]], p))
+        del g
+    else:
+        plan = [(choice, p) for p in todo]
+    plan.sort(key=lambda x: x[0])
+    up = Upscaler()
+    for key, p in plan:
+        if load_json(JOB, {}).get("state") == "cancelling":
+            job["state"] = "cancelled"
+            save_json(JOB, job)
+            out(job)
+            return
+        job["current"] = p
+        job["model"] = key
+        save_json(JOB, job)
+        try:
+            up.picture(p, key, width, height)
+        except Exception as e:   # one bad picture must not stop the rest
+            job["failed"] += 1
+            job["lastError"] = f"{os.path.basename(p)}: {e}"
+        job["done"] += 1
+        save_json(JOB, job)
+    job["state"] = "done"
+    job["current"] = ""
+    save_json(JOB, job)
+    out(job)
+
+
+def cmd_cancel():
+    job = load_json(JOB, {})
+    if job.get("state") == "running":
+        job["state"] = "cancelling"
+        save_json(JOB, job)
+    out({"ok": True})
+
+
+def cmd_restore(img):
+    img = os.path.realpath(img)
+    lo = lores_of(img)
+    if not os.path.exists(lo):
+        fail("no original kept for this picture")
+    os.replace(lo, img)
+    try:
+        os.rmdir(os.path.dirname(lo))   # only when nothing else is in it
+    except OSError:
+        pass
+    index = load_json(INDEX, {})
+    index.pop(img, None)
     save_json(INDEX, index)
-    out({"out": dest, "cached": False, "seconds": round(time.time() - t, 1)})
+    out({"ok": True})
 
 
 def cmd_models():
-    out([{"key": k, "name": v["name"], "for": v["for"], "licence": v["licence"],
-          "installed": os.path.exists(os.path.join(MODELS_DIR, v["file"]))} for k, v in MODELS.items()])
+    out([{"key": k, "name": v["name"], "for": v["for"], "licence": v["licence"], "mb": v["mb"],
+          "installed": os.path.exists(model_path(k))} for k, v in MODELS.items()])
 
 
-def cmd_status():
-    present = [k for k, v in MODELS.items() if os.path.exists(os.path.join(MODELS_DIR, v["file"]))]
-    index = load_json(INDEX, {})
-    copies = [v["out"] for v in index.values() if os.path.exists(v.get("out", ""))]
-    out({"ready": os.path.exists(VENV_PY) and len(present) > 0, "models": present,
-         "copies": len(copies), "bytes": sum(os.path.getsize(p) for p in copies)})
-
-
-def cmd_forget(img):
-    img = os.path.realpath(img)
-    index = load_json(INDEX, {})
-    entry = index.pop(img, None)
-    if entry and os.path.exists(entry.get("out", "")):
-        os.remove(entry["out"])
-    save_json(INDEX, index)
-    out({"ok": True})
-
-
-def cmd_clear():
-    index = load_json(INDEX, {})
-    for model in MODELS:
-        d = os.path.join(OUT_DIR, model)
-        if os.path.isdir(d):
-            shutil.rmtree(d)
-    if index:
-        save_json(INDEX, {})
-    out({"ok": True})
+def cmd_status(img=None):
+    present = [k for k in MODELS if os.path.exists(model_path(k))]
+    s = {"ready": os.path.exists(VENV_PY), "models": present}
+    if img:
+        img = os.path.realpath(img)
+        entry = load_json(INDEX, {}).get(img)
+        s["upscaled"] = entry if entry and os.path.exists(lores_of(img)) else None
+    out(s)
 
 
 def cmd_install(keys):
-    """Makes the venv (torch with CUDA, spandrel, open_clip) and downloads the
-    models. Safe to run again: it skips what is there."""
-    keys = keys or list(MODELS)
+    """Makes the venv (torch with CUDA, spandrel, open_clip), downloads CLIP and
+    the default models (or the ones named). Safe to run again."""
+    keys = keys or sorted(set(DEFAULTS.values()))
     os.makedirs(MODELS_DIR, exist_ok=True)
     if not os.path.exists(VENV_PY):
-        print("making the venv (torch with CUDA, a few GB)...", flush=True)
+        print("making the venv (PyTorch with CUDA, several GB)...", flush=True)
         subprocess.run(["uv", "venv", "--python", "3.12", VENV], check=True)
     subprocess.run(["uv", "pip", "install", "--python", VENV_PY,
                     "--index-strategy", "unsafe-best-match",
@@ -327,17 +440,25 @@ def cmd_install(keys):
         if k not in MODELS:
             print(f"unknown model {k}", flush=True)
             continue
-        dest = os.path.join(MODELS_DIR, MODELS[k]["file"])
-        if os.path.exists(dest):
-            continue
-        print(f"downloading {MODELS[k]['name']} ({MODELS[k]['licence']})...", flush=True)
-        subprocess.run(["curl", "-fL", "--retry", "3", "-o", dest + ".part", MODELS[k]["url"]], check=True)
-        os.replace(dest + ".part", dest)
-    print("downloading CLIP for guessing the kind of picture...", flush=True)
+        if not os.path.exists(model_path(k)):
+            print(f"downloading {MODELS[k]['name']} ({MODELS[k]['mb']} MB, {MODELS[k]['licence']})...", flush=True)
+            download(k)
+    print("downloading CLIP for guessing the kind of picture (1.6 GB)...", flush=True)
     env = dict(os.environ, HF_HOME=HF_HOME)
     subprocess.run([VENV_PY, "-c", f"import open_clip; open_clip.create_model_and_transforms('{CLIP[0]}', pretrained='{CLIP[1]}')"],
                    check=True, env=env)
-    print("done", flush=True)
+    print("done. Other models download the first time you choose them.", flush=True)
+
+
+def opts_of(rest):
+    opts, i = {}, 0
+    while i < len(rest):
+        if rest[i].startswith("--") and i + 1 < len(rest):
+            opts[rest[i][2:]] = rest[i + 1]
+            i += 2
+        else:
+            i += 1
+    return opts
 
 
 def main():
@@ -349,29 +470,29 @@ def main():
     if cmd == "install":
         cmd_install(rest)
         return
-    if cmd in ("models", "status", "clear"):
-        pass
-    else:
+    if cmd not in ("models", "status", "cancel"):
         reexec_in_venv()
+    o = opts_of(rest[1:])
+    size = (int(o.get("width", 1920)), int(o.get("height", 1080)))
     if cmd == "info":
         cmd_info(rest[0])
     elif cmd == "guess":
         cmd_guess(rest[0])
     elif cmd == "run":
-        img, opts = rest[0], {}
-        i = 1
-        while i < len(rest):
-            opts[rest[i].lstrip("-")] = rest[i + 1]
-            i += 2
-        cmd_run(img, opts.get("model"), opts.get("type"), int(opts.get("width", 1920)), int(opts.get("height", 1080)))
+        cmd_run(rest[0], o.get("model", "ultrasharp2"), *size)
+    elif cmd == "folder":
+        cmd_folder(rest[0], o, *size)
+    elif cmd == "cancel":
+        cmd_cancel()
+    elif cmd == "restore":
+        cmd_restore(rest[0])
     elif cmd == "models":
         cmd_models()
     elif cmd == "status":
-        cmd_status()
-    elif cmd == "forget":
-        cmd_forget(rest[0])
-    elif cmd == "clear":
-        cmd_clear()
+        cmd_status(rest[0] if rest else None)
+    elif cmd == "download":
+        download(rest[0])
+        out({"ok": True})
     else:
         fail(f"unknown command {cmd}")
 

@@ -13,8 +13,8 @@
 # Usage:
 #   ashura/install.sh              install (asks for sudo for packages)
 #   ashura/install.sh --dry-run    print what would happen, change nothing
-#   ashura/install.sh --upscale    also install the wallpaper upscaler (about 5 GB:
-#                                  PyTorch with CUDA, the models, CLIP)
+#   ashura/install.sh --upscale    also install the wallpaper upscaler (about 8 GB:
+#                                  PyTorch with CUDA, CLIP, two default models)
 #   ashura/install.sh --no-packages --home DIR
 #                                  rehearse the file steps on another folder
 set -euo pipefail
@@ -361,14 +361,15 @@ done
 # ----------------------------------------------------------------- 8. upscaler (optional)
 # Small wallpapers can be upscaled on the GPU (the shell asks first, every time).
 # Big download, so only with --upscale; Settings, Wallpapers has an Install
-# button that runs the same thing later. Some models' licences do not allow
-# passing them on, so they are downloaded here, never shipped in the repo.
+# button that runs the same thing later. Only the two default models come
+# now; the others download the first time they are chosen. Some models'
+# licences do not allow passing them on, so none is shipped in the repo.
 if [ "$UPSCALE" = 1 ]; then
     say "Wallpaper upscaler (PyTorch with CUDA, the models, CLIP)"
     [ "$DRY" = 1 ] || printf 'rm -rf "$T/.local/share/ashura/upscale" "$T/.local/share/ashura/upscaled"\n' >> "$ROLLBACK"
     run env HOME="$TARGET" "$TARGET/.config/quickshell/ashura/scripts/ashura/ashura-upscale" install
 else
-    note "Wallpaper upscaling not installed (about 5 GB): Settings, Wallpapers, Install, or rerun with --upscale"
+    note "Wallpaper upscaling not installed (about 8 GB): Settings, Wallpapers, Install, or rerun with --upscale"
 fi
 
 # ----------------------------------------------------------------- done

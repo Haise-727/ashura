@@ -41,7 +41,7 @@ MouseArea {
     }
 
     function selectWallpaperPath(filePath) {
-        if (filePath && filePath.length > 0 && !WorkSafety.hidden(filePath)) { // not a hidden one (Enter on it)
+        if (filePath && filePath.length > 0) {
             Wallpapers.select(filePath, root.useDarkMode);
             filterField.text = "";
         }

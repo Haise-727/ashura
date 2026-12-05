@@ -111,9 +111,6 @@ Item {
                 required property string fileName
                 required property string filePath
                 required property bool fileIsDir
-                // Marked and on a public network (WorkSafety): covered, and it
-                // does not open.
-                readonly property bool covered: !fileIsDir && WorkSafety.hidden(filePath)
                 width: grid.cellWidth
                 height: grid.cellHeight
 
@@ -128,20 +125,13 @@ Item {
                     Image {
                         id: thumb
                         anchors.fill: parent
-                        visible: !cell.fileIsDir && !cell.covered
-                        source: cell.fileIsDir || cell.covered ? "" : `file://${cell.filePath}`
+                        visible: !cell.fileIsDir
+                        source: cell.fileIsDir ? "" : `file://${cell.filePath}`
                         sourceSize.width: 320
                         sourceSize.height: 320
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: true
-                    }
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        visible: cell.covered
-                        text: "visibility_off"
-                        iconSize: 32
-                        color: Appearance.colors.colSubtext
                     }
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -167,7 +157,6 @@ Item {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: event => {
                         if (cell.fileIsDir) { root.folder = cell.filePath; return; }
-                        if (cell.covered) return;
                         if (event.button === Qt.RightButton) {
                             Quickshell.execDetached(["bash", "-c", `wl-copy < '${StringUtils.shellSingleQuoteEscape(cell.filePath)}'`]);
                             copiedTimerText.restart();
@@ -179,7 +168,7 @@ Item {
                 HoverHandler { id: cellHover }
                 // Hover: name and actions
                 Rectangle {
-                    visible: !cell.fileIsDir && !cell.covered && cellHover.hovered
+                    visible: !cell.fileIsDir && cellHover.hovered
                     bottomLeftRadius: tile.radius
                     bottomRightRadius: tile.radius
                     anchors { left: tile.left; right: tile.right; bottom: tile.bottom }
