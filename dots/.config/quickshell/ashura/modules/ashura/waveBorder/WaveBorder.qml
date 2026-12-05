@@ -55,7 +55,8 @@ Scope {
                 // bass at the middle of the top and bottom edges, highs at the corners
                 const half = Math.abs(((f + 0.125) % 0.5) - 0.25) * 4;
                 const band = Math.min(Math.max(0, bands - 1), Math.round(half * (bands - 1)));
-                const target = bands > 0 ? Math.min(1, (pts[band] ?? 0) / peak) : 0;
+                // drops (CavaFeed) push the wave higher for a few seconds
+                const target = bands > 0 ? Math.min(1, (pts[band] ?? 0) / peak * (1 + CavaFeed.dropPulse * 0.6)) : 0;
                 const cur = root.levels[k] ?? 0;
                 next.push(cur + (target - cur) * (target > cur ? 0.35 : 0.06));
             }
