@@ -41,12 +41,8 @@ Variants {
         // Wallpaper
         property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
         property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
-        property bool wallpaperSafetyTriggered: {
-            const enabled = Config.options.workSafety.enable.wallpaper;
-            const sensitiveWallpaper = (CF.StringUtils.stringListContainsSubstring(wallpaperPath.toLowerCase(), Config.options.workSafety.triggerCondition.fileKeywords));
-            const sensitiveNetwork = (CF.StringUtils.stringListContainsSubstring(Network.networkName.toLowerCase(), Config.options.workSafety.triggerCondition.networkNameKeywords));
-            return enabled && sensitiveWallpaper && sensitiveNetwork;
-        }
+        // Privacy in public: a marked wallpaper turns to a plain colour (WorkSafety)
+        property bool wallpaperSafetyTriggered: WorkSafety.hidden(Config.options.background.wallpaperPath)
         readonly property real parallaxRation: Config.options.background.parallax.workspaceZoom
         property real minSuitableScale: 1 // Some reasonable init, to be updated
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
@@ -83,7 +79,9 @@ Variants {
             right: true
         }
         color: {
-            if (!bgRoot.wallpaperSafetyTriggered || bgRoot.wallpaperIsVideo)
+            // Hidden (privacy in public): opaque, so a video wallpaper
+            // playing underneath is covered too.
+            if (!bgRoot.wallpaperSafetyTriggered)
                 return "transparent";
             return CF.ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75);
         }
@@ -226,6 +224,7 @@ Variants {
 
             // Ashura: the wallpaper's character follows the pointer (empty desktop only)
             CharacterParallax {
+                visible: !bgRoot.wallpaperSafetyTriggered
                 wallpaperItem: wallpaper
                 monitor: bgRoot.monitor
             }

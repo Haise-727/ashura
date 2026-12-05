@@ -121,9 +121,7 @@ Singleton {
 
     property string mathResult: ""
     property bool clipboardWorkSafetyActive: {
-        const enabled = Config.options.workSafety.enable.clipboard;
-        const sensitiveNetwork = (StringUtils.stringListContainsSubstring(Network.networkName.toLowerCase(), Config.options.workSafety.triggerCondition.networkNameKeywords));
-        return enabled && sensitiveNetwork;
+        return Config.options.workSafety.enable.clipboard && WorkSafety.inPublic;
     }
 
     function containsUnsafeLink(entry) {

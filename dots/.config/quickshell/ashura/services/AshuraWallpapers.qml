@@ -88,7 +88,7 @@ Singleton {
     }
 
     function random(live) {
-        const list = live ? root.lives : root.images;
+        const list = WorkSafety.visible(live ? root.lives : root.images); // not a hidden one in public
         if (list.length === 0) return;
         const current = Config.options.background.wallpaperPath;
         let pick = list[Math.floor(Math.random() * list.length)];

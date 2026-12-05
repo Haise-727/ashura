@@ -85,7 +85,11 @@ Item {
             readonly property bool atBottom: root.anchor.startsWith("bottom")
             readonly property bool atLeft: root.anchor.endsWith("left")
             readonly property bool atRight: root.anchor.endsWith("right")
-            readonly property bool bright: root.luma >= 0.5
+            // A wallpaper hidden on this network is a plain colour instead
+            // (Background.qml): read the brightness of that colour.
+            readonly property bool bright: WorkSafety.hidden(root.wallpaper)
+                ? ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75).hslLightness >= 0.5
+                : root.luma >= 0.5
             // The wallpaper colour's hue at a fixed lightness: light ink on dark
             // regions, dark ink on bright ones, whether the theme is light or
             // dark (the primary alone was dark-on-dark in light mode).

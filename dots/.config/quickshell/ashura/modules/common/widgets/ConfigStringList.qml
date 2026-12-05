@@ -1,11 +1,15 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Io
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 
 // A settings row for a list of words (sites, keywords, monitor names):
 // each one is a chip with an x, and a field adds more (Enter).
+// folders: true makes it a list of folders, with a Browse button that opens
+// a folder chooser (kdialog, else zenity); home is shown as ~.
 ColumnLayout {
     id: root
     property string text: ""
@@ -13,7 +17,23 @@ ColumnLayout {
     property string subtext: ""
     property var values: []
     property string placeholder: Translation.tr("Add…")
+    property bool folders: false
     signal edited(var values)
+
+    readonly property string home: FileUtils.trimFileProtocol(Directories.home)
+    function add(word) {
+        word = word.trim();
+        if (root.folders) word = word.replace(/^~(?=\/|$)/, root.home).replace(/\/+$/, "");
+        if (word !== "" && !Array.from(root.values).includes(word))
+            root.edited(Array.from(root.values).concat([word]));
+    }
+    Process {
+        id: chooser
+        // kdialog draws its own dialog; zenity (GTK) waits for a file chooser
+        // portal and never shows without one.
+        command: ["bash", "-c", 'if command -v kdialog >/dev/null; then exec kdialog --getexistingdirectory "$1" --title "$2"; fi; exec zenity --file-selection --directory --title "$2" --filename "$1/"', "_", root.home, root.text]
+        stdout: StdioCollector { onStreamFinished: if (text.trim() !== "") root.add(text.trim()) }
+    }
 
     Layout.fillWidth: true
     Layout.leftMargin: 8
@@ -70,7 +90,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 4
                     StyledText {
-                        text: String(chip.modelData)
+                        text: root.folders ? String(chip.modelData).replace(root.home, "~") : String(chip.modelData)
                         font.pixelSize: Appearance.font.pixelSize.small
                         color: Appearance.colors.colOnSecondaryContainer
                     }
@@ -110,9 +130,7 @@ ColumnLayout {
                 font.pixelSize: Appearance.font.pixelSize.small
                 color: Appearance.colors.colOnLayer1
                 onAccepted: {
-                    const word = text.trim();
-                    if (word !== "" && !Array.from(root.values).includes(word))
-                        root.edited(Array.from(root.values).concat([word]));
+                    root.add(text);
                     text = "";
                 }
                 StyledText {
@@ -122,6 +140,22 @@ ColumnLayout {
                     font.pixelSize: Appearance.font.pixelSize.small
                     color: Appearance.colors.colSubtext
                 }
+            }
+        }
+        RippleButton {
+            visible: root.folders
+            implicitHeight: 30
+            implicitWidth: browseRow.implicitWidth + 24
+            buttonRadius: 15
+            colBackground: Appearance.colors.colSecondaryContainer
+            colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+            onClicked: chooser.running = true
+            contentItem: RowLayout {
+                id: browseRow
+                anchors.centerIn: parent
+                spacing: 4
+                MaterialSymbol { text: "folder_open"; iconSize: 16; color: Appearance.colors.colOnSecondaryContainer }
+                StyledText { text: Translation.tr("Browse…"); font.pixelSize: Appearance.font.pixelSize.small; color: Appearance.colors.colOnSecondaryContainer }
             }
         }
     }
