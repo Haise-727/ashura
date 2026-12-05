@@ -69,23 +69,6 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
         spacing: 6
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 8
-            spacing: 10
-            StyledText {
-                text: Translation.tr("Your apps")
-                font.pixelSize: Appearance.font.pixelSize.normal
-                font.weight: Font.DemiBold
-                color: Appearance.colors.colOnLayer0
-            }
-            StyledText {
-                Layout.fillWidth: true
-                text: Translation.tr("drag to move · right click to remove · + to add · type to search everything")
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colSubtext
-            }
-        }
         Grid {
             id: yourGrid
             Layout.alignment: Qt.AlignHCenter
