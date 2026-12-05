@@ -11,6 +11,7 @@ ContentPage {
     ContentSection {
         icon: "spoke"
         title: Translation.tr("Place and style")
+        description: Translation.tr("At the bottom, the dashboard, volume and battery panels rise out of the bar, and the music bar and full player move to the top edge.")
 
         ConfigRow {
             ContentSubsection {
