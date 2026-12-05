@@ -273,11 +273,32 @@ Item {
     component SystemButtonRow: Item {
         implicitHeight: Math.max(dayColumn.implicitHeight, systemButtonsRow.implicitHeight)
 
+        // The Ashura mark (the kanji the bar uses), then the day
+        Rectangle {
+            id: sidebarLogo
+            anchors {
+                left: parent.left
+                leftMargin: 4
+                verticalCenter: parent.verticalCenter
+            }
+            implicitWidth: 46
+            implicitHeight: 46
+            radius: 23
+            color: Appearance.colors.colPrimaryContainer
+            Text {
+                anchors.centerIn: parent
+                text: "阿"
+                font.family: "Noto Serif CJK JP"
+                font.pixelSize: 26
+                font.weight: Font.Bold
+                color: Appearance.colors.colOnPrimaryContainer
+            }
+        }
         ColumnLayout {
             id: dayColumn
             anchors {
-                left: parent.left
-                leftMargin: 6
+                left: sidebarLogo.right
+                leftMargin: 12
                 verticalCenter: parent.verticalCenter
             }
             spacing: 0

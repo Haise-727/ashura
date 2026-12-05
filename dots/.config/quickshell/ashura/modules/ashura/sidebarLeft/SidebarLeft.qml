@@ -117,16 +117,25 @@ Scope { // Scope
             }
 
             onVisibleChanged: {
-                if (visible) {
+                if (visible && !root.pin) {
                     GlobalFocusGrab.addDismissable(panelWindow);
                 } else {
                     GlobalFocusGrab.removeDismissable(panelWindow);
                 }
             }
+            // Ashura: pinned = out of the click-outside-to-close group
+            Connections {
+                target: root
+                function onPinChanged() {
+                    if (root.pin) GlobalFocusGrab.removeDismissable(panelWindow);
+                    else if (panelWindow.visible) GlobalFocusGrab.addDismissable(panelWindow);
+                }
+            }
             Connections {
                 target: GlobalFocusGrab
+                // Ashura: a pinned sidebar stays when you click elsewhere
                 function onDismissed() {
-                    panelWindow.hide();
+                    if (!root.pin) panelWindow.hide();
                 }
             }
 

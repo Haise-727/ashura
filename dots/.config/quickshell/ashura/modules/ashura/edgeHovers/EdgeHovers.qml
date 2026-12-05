@@ -309,6 +309,13 @@ Scope {
                             color: Appearance.colors.colLayer0
                             topRightRadius: Appearance.rounding.large
                             bottomRightRadius: Appearance.rounding.large
+                            // A click on the rail itself (not an icon) opens the
+                            // sidebar on the tool it had last.
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.openSidebar("left")
+                            }
 
                             ColumnLayout {
                                 id: railCol
@@ -317,17 +324,17 @@ Scope {
                                 Repeater {
                                     model: [
                                         { icon: "g_translate", tab: "translator" },
-                                        { icon: "photo_library", tab: "booru" }
+                                        { icon: "bookmark_heart", tab: "booru" },
+                                        { icon: "photo_library", tab: "images" }
                                     ]
                                     delegate: RippleButton {
                                         required property var modelData
-                                        readonly property bool current: GlobalStates.sidebarLeftTab === modelData.tab
+                                        // No lasting highlight: the rail only shows while
+                                        // the sidebar is closed, so nothing is "current".
+                                        readonly property bool current: false
                                         implicitWidth: 52
                                         implicitHeight: 52
                                         buttonRadius: Appearance.rounding.normal
-                                        toggled: current
-                                        colBackgroundToggled: Appearance.colors.colPrimary
-                                        colBackgroundToggledHover: Appearance.colors.colPrimaryHover
                                         onClicked: {
                                             GlobalStates.sidebarLeftTab = modelData.tab;
                                             root.openSidebar("left");
