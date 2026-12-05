@@ -63,6 +63,7 @@ Singleton {
         } else {
             localAdapter.items = localAdapter.items.concat([{
                 title: root.title, artist: root.artist,
+                art: root.artFor(root.player), ref: root.refByTitle[root.title] ?? "",
                 url: String(root.player?.metadata?.["xesam:url"] ?? ""),
                 from: root.player?.identity ?? "", at: new Date().toISOString()
             }]);
@@ -97,6 +98,18 @@ Singleton {
         const m = Object.assign({}, root.artByTitle);
         m[title] = url;
         root.artByTitle = m;
+    }
+    // The full player's YouTube id (or page / file) by title, for likes
+    property var refByTitle: ({})
+    function rememberRef(title, ref) {
+        const m = Object.assign({}, root.refByTitle);
+        m[title] = ref;
+        root.refByTitle = m;
+    }
+    // Fill in a liked song's cover and YouTube id once found
+    function setLikedMatch(title, artist, art, ref) {
+        localAdapter.items = localAdapter.items.map(it => (it.title === title && it.artist === artist)
+            ? Object.assign({}, it, { art: it.art || art, ref: it.ref || ref }) : it);
     }
     function artFor(player) {
         if (!player) return "";
