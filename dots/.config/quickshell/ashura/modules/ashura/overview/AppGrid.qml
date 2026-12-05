@@ -10,16 +10,18 @@ import Quickshell.Widgets
 
 // Ashura: your apps, under the workspace overview while nothing is typed.
 // A fixed list you choose (Config launcher.pinnedApps), not one that shifts
-// with use. Click to open, drag-free editing: right click removes an app,
-// the + tile opens a picker to add one. Typing in search swaps this and the
+// with use. Click to open, drag a tile to move it, right click removes an
+// app, and the + tile opens a picker to add one. Typing in search swaps this and the
 // overview for the results, as before.
 Rectangle {
     id: root
     property real gridWidth: 1200
     property bool picking: false
     property string pickQuery: ""
-    readonly property real cellWidth: 108
-    readonly property real cellHeight: 100
+    readonly property real cellWidth: 124
+    readonly property real cellHeight: 116
+    property int dragFrom: -1 // the tile being dragged, while dragging
+    property int dropAt: -1   // where it lands when let go
     readonly property int columns: Math.max(4, Math.floor((gridWidth - 24) / cellWidth))
 
     readonly property var entries: AppSearch.list.slice().sort((a, b) => a.name.localeCompare(b.name))
@@ -45,6 +47,16 @@ Rectangle {
     function remove(id) {
         Config.options.launcher.pinnedApps = Config.options.launcher.pinnedApps.filter(x => x !== id);
     }
+    // Move an app to another place in the list (while dragging)
+    function moveTo(from, to) {
+        const list = Array.from(Config.options.launcher.pinnedApps).filter(id => root.entries.some(e => e.id === id));
+        if (from < 0 || to < 0 || from >= list.length || to >= list.length || from === to) return;
+        const [item] = list.splice(from, 1);
+        list.splice(to, 0, item);
+        // keep ids that are not installed right now at the end, unchanged
+        const missing = Config.options.launcher.pinnedApps.filter(id => !root.entries.some(e => e.id === id));
+        Config.options.launcher.pinnedApps = list.concat(missing);
+    }
     function add(id) {
         if (!Config.options.launcher.pinnedApps.includes(id))
             Config.options.launcher.pinnedApps = Config.options.launcher.pinnedApps.concat([id]);
@@ -69,16 +81,23 @@ Rectangle {
             }
             StyledText {
                 Layout.fillWidth: true
-                text: Translation.tr("right click to remove · + to add · type to search everything")
+                text: Translation.tr("drag to move · right click to remove · + to add · type to search everything")
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 color: Appearance.colors.colSubtext
             }
         }
         Grid {
-            columns: root.columns
+            id: yourGrid
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            columns: Math.min(root.columns, root.pinned.length + 1)
             Repeater {
                 model: root.pinned
                 delegate: AppCell {
+                    required property int index
+                    movable: true
+                    tileIndex: index
                     onActivated: root.launch(modelData)
                     onSecondary: root.remove(modelData.id)
                 }
@@ -191,13 +210,22 @@ Rectangle {
         id: cell
         required property var modelData
         property bool adding: false
+        property bool movable: false
+        property int tileIndex: -1
+        readonly property bool dragging: root.dragFrom === tileIndex && movable
+        readonly property bool dropHere: root.dragFrom >= 0 && root.dropAt === tileIndex && !dragging && movable
         signal activated()
         signal secondary()
         width: root.cellWidth
         height: root.cellHeight
         radius: Appearance.rounding.normal
-        color: cellMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
+        color: dragging ? Appearance.colors.colSecondaryContainer : cellMouse.containsMouse ? Appearance.colors.colLayer1Hover : "transparent"
         Behavior on color { ColorAnimation { duration: 100 } }
+        opacity: dragging ? 0.45 : 1
+        border.width: dropHere ? 2 : 0
+        border.color: Appearance.colors.colPrimary
+        scale: dropHere ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: 120 } }
 
         ColumnLayout {
             anchors.fill: parent
@@ -205,7 +233,7 @@ Rectangle {
             spacing: 6
             IconImage {
                 Layout.alignment: Qt.AlignHCenter
-                implicitSize: 44
+                implicitSize: 52
                 source: Quickshell.iconPath(AppSearch.guessIcon(cell.modelData.icon || cell.modelData.id), "application-x-executable")
                 scale: cellMouse.pressed ? 0.9 : 1
                 Behavior on scale { NumberAnimation { duration: 100 } }
@@ -233,9 +261,32 @@ Rectangle {
             id: cellMouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            cursorShape: cell.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: event => event.button === Qt.RightButton ? cell.secondary() : cell.activated()
+            property point pressAt
+            property bool moved: false
+            onPressed: event => { pressAt = Qt.point(event.x, event.y); moved = false; }
+            onPositionChanged: event => {
+                if (!cell.movable || !pressed || (event.buttons & Qt.LeftButton) === 0) return;
+                if (!moved && Math.hypot(event.x - pressAt.x, event.y - pressAt.y) < 10) return;
+                moved = true;
+                if (root.dragFrom < 0) root.dragFrom = cell.tileIndex;
+                // which tile is under the pointer now (it lands there on release)
+                const p = mapToItem(cell.parent, event.x, event.y);
+                const cols = cell.parent.columns;
+                const col = Math.max(0, Math.min(cols - 1, Math.floor(p.x / root.cellWidth)));
+                const row = Math.max(0, Math.floor(p.y / root.cellHeight));
+                root.dropAt = Math.min(root.pinned.length - 1, row * cols + col);
+            }
+            onReleased: {
+                if (moved && root.dragFrom >= 0 && root.dropAt >= 0) root.moveTo(root.dragFrom, root.dropAt);
+                root.dragFrom = -1;
+                root.dropAt = -1;
+            }
+            onClicked: event => {
+                if (moved) return; // that was a drag
+                event.button === Qt.RightButton ? cell.secondary() : cell.activated();
+            }
         }
         StyledToolTip {
             extraVisibleCondition: cellMouse.containsMouse
