@@ -11,7 +11,10 @@
 #   ashura-play video <ref>                 a video-only stream URL (for the stage)
 #   ashura-play playlists                   your YouTube playlists (Firefox sign-in)
 #   ashura-play list <url>                  the songs of a playlist
+#   ashura-play queue-json '<[{ref,title,thumb}]>'  add many, in order
+#   ashura-play prefetch <ref>              look a song up ahead (the player does this on hover)
 #   ashura-play jump <n>                    play queue item n now
+#   ashura-play remove <n> | move <n> up|down | clear   edit the queue
 #   ashura-play stop
 #
 # <ref> is a YouTube id, a SoundCloud or other page URL, or a local file.
@@ -47,14 +50,26 @@ ensure_mpv() {
     echo $! > "$pidfile"
     for _ in $(seq 40); do [ -S "$sock" ] && break; sleep 0.05; done
 }
-resolve() { # <ref> -> a playable URL or path
+cache="$state/urls"   # ref -> audio URL, kept 3 hours (YouTube links last about 6)
+mkdir -p "$cache"
+key() { printf '%s' "$1" | md5sum | cut -c1-16; }
+lookup() { # <ref> -> the URL from yt-dlp (no cache)
     case "$1" in
-        /*) printf '%s' "$1" ;;
-        radio:*) printf '%s' "${1#radio:}" ;;   # a radio stream, played as is
-        ytdl://*) printf '%s' "$1" ;;           # resolved by mpv when it gets there
         http*) ytdlp --no-warnings -f bestaudio -g "$1" 2>/dev/null | head -1 ;;
         *) ytdlp --no-warnings -f bestaudio -g "https://www.youtube.com/watch?v=$1" 2>/dev/null | head -1 ;;
     esac
+}
+resolve() { # <ref> -> a playable URL or path
+    case "$1" in
+        /*) printf '%s' "$1"; return ;;
+        radio:*) printf '%s' "${1#radio:}"; return ;;   # a radio stream, played as is
+        ytdl://*) printf '%s' "$1"; return ;;           # resolved by mpv when it gets there
+    esac
+    f="$cache/$(key "$1")"
+    if [ -s "$f" ] && [ -n "$(find "$f" -mmin -180 2>/dev/null)" ]; then cat "$f"; return; fi
+    url=$(lookup "$1")
+    [ -n "$url" ] && printf '%s' "$url" > "$f"
+    printf '%s' "$url"
 }
 jstr() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
 add() { # <mode replace|append-play> <ref> <title> <thumb>
@@ -141,9 +156,64 @@ for line in sys.stdin:
     try: d = json.loads(line)
     except Exception: continue
     vid = d.get("id", "")
+    if d.get("title") in ("[Private video]", "[Deleted video]"): continue   # cannot be played
     print(json.dumps({"id": vid, "title": d.get("title", ""), "channel": d.get("channel") or d.get("uploader") or "",
         "duration": d.get("duration") or 0, "thumb": "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg"}))
 '
+        ;;
+    queue-json)
+        # add many songs in order: a JSON list of {ref, title, thumb}. One at a
+        # time, each looked up first, so the queue keeps the list's order and
+        # mpv can fetch every next song ahead (gapless).
+        printf '%s' "${2:?json}" | python3 -c 'import json,sys
+for it in json.load(sys.stdin): print("\t".join([it.get("ref",""), it.get("title","").replace("\t"," "), it.get("thumb","")]))' |
+        while IFS=$'\t' read -r ref title thumb; do
+            [ -n "$ref" ] && add append-play "$ref" "$title" "$thumb"
+        done
+        ;;
+    prefetch)
+        # look a song up ahead (on hover), so a click starts it at once
+        resolve "${2:?ref}" >/dev/null
+        ;;
+    remove)
+        # drop queue item n (mpv and our list stay in the same order)
+        n="${2:?index}"
+        alive || exit 0
+        ipc "{\"command\": [\"playlist-remove\", $n]}" >/dev/null
+        python3 - "$meta" "$n" <<'PY'
+import sys
+p, n = sys.argv[1], int(sys.argv[2])
+try: lines = open(p).read().splitlines()
+except FileNotFoundError: sys.exit()
+if 0 <= n < len(lines): del lines[n]
+open(p, "w").write("\n".join(lines) + ("\n" if lines else ""))
+PY
+        ;;
+    move)
+        # move queue item <from> one place up or down: move <from> up|down
+        n="${2:?index}"; dir="${3:?up|down}"
+        alive || exit 0
+        if [ "$dir" = up ]; then to=$((n - 1)); mpvto=$to; else to=$((n + 1)); mpvto=$((n + 2)); fi
+        [ "$to" -ge 0 ] || exit 0
+        ipc "{\"command\": [\"playlist-move\", $n, $mpvto]}" >/dev/null
+        python3 - "$meta" "$n" "$to" <<'PY'
+import sys
+p, a, b = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+lines = open(p).read().splitlines()
+if 0 <= a < len(lines) and 0 <= b < len(lines):
+    lines.insert(b, lines.pop(a))
+open(p, "w").write("\n".join(lines) + "\n")
+PY
+        ;;
+    clear)
+        # empty the queue after the song that plays now
+        alive || exit 0
+        pos=$(ipc '{"command": ["get_property", "playlist-pos"]}' | python3 -c 'import json,sys
+try: print(json.loads(sys.stdin.readline()).get("data", 0))
+except Exception: print(0)')
+        count=$(wc -l < "$meta")
+        for ((i = count - 1; i > pos; i--)); do ipc "{\"command\": [\"playlist-remove\", $i]}" >/dev/null; done
+        head -n $((pos + 1)) "$meta" > "$meta.tmp" && mv "$meta.tmp" "$meta"
         ;;
     jump)
         alive && ipc "{\"command\": [\"set_property\", \"playlist-pos\", ${2:?index}]}" >/dev/null

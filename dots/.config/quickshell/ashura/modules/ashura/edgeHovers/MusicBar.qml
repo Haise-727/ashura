@@ -23,6 +23,16 @@ Item {
     onVisibleChanged: MusicExtras.wanted = root.visible
     Component.onCompleted: MusicExtras.wanted = root.visible
 
+    // The bar sits over the bottom edge while it is up, so a click on its
+    // empty space (anything but a button or the progress bar) opens the full
+    // player, the same as a click on the edge itself.
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        cursorShape: Qt.PointingHandCursor
+        onClicked: GlobalStates.musicPlayerOpen = true
+    }
+
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
