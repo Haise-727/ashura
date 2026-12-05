@@ -23,6 +23,41 @@ Item {
     onVisibleChanged: MusicExtras.wanted = root.visible
     Component.onCompleted: MusicExtras.wanted = root.visible
 
+    // Visualizers: soft spectrum bars rising behind the content, and the
+    // cover breathing with the bass. They read the shared cava only while
+    // the bar is up and something plays.
+    Binding { target: CavaFeed; property: "wantMusic"; value: root.visible && root.hasPlayer }
+    Row {
+        id: spectrum
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14 }
+        height: parent.height - 10
+        z: -2
+        spacing: 3
+        readonly property int count: 64
+        readonly property real barWidth: (width - spacing * (count - 1)) / count
+        visible: root.hasPlayer && CavaFeed.running
+        Repeater {
+            model: spectrum.count
+            delegate: Item {
+                required property int index
+                width: spectrum.barWidth
+                height: spectrum.height
+                // mirrored: bass in the middle, highs at both ends
+                readonly property int src: Math.round(Math.abs((index / (spectrum.count - 1)) * 2 - 1) * 28)
+                readonly property real level: Math.min(1, (CavaFeed.points[src] ?? 0) / CavaFeed.peak)
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: Math.max(2, parent.height * parent.level * 0.85)
+                    radius: width / 2
+                    color: Appearance.colors.colPrimary
+                    opacity: 0.16 + parent.level * 0.14
+                    Behavior on height { NumberAnimation { duration: 80 } }
+                }
+            }
+        }
+    }
+
     // The bar sits over the bottom edge while it is up, so a click on its
     // empty space (anything but a button or the progress bar) opens the full
     // player, the same as a click on the edge itself.
@@ -85,6 +120,8 @@ Item {
             Rectangle {   // cover
                 Layout.preferredWidth: 58
                 Layout.preferredHeight: 58
+                scale: 1 + (root.player?.isPlaying ? CavaFeed.bass * 0.08 : 0)   // breathes with the bass
+                Behavior on scale { NumberAnimation { duration: 90 } }
                 radius: Appearance.rounding.small
                 color: Appearance.colors.colSecondaryContainer
                 clip: true
