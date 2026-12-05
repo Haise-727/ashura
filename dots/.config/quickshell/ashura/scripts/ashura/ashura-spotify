@@ -193,7 +193,8 @@ def main():
     if cmd == "queue":
         q = api("GET", "/me/player/queue") or {}
         cur = q.get("currently_playing")
-        out({"current": track(cur) if cur else None, "next": [track(t) for t in q.get("queue", [])[:5]]})
+        out({"current": track(cur) if cur else None, "next": [track(t) for t in q.get("queue", [])[:5]],
+             "upcoming": [song(t) for t in q.get("queue", [])[:20] if t]})
     if cmd in ("liked", "like", "unlike") and len(args) == 2:
         tid = urllib.parse.quote(args[1])
         if cmd == "liked":

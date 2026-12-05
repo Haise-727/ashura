@@ -40,6 +40,7 @@ Singleton {
     }
     property bool spotifySignedIn: false
 
+    property var spotifyQueue: []   // what Spotify plays next (it lets apps read and add, not edit)
     property string nextTitle: ""
     property string nextArtist: ""
     property bool spotifyLiked: false
@@ -120,7 +121,7 @@ Singleton {
     // ---- Spotify
     function refresh() {
         if (!root.wanted || !root.isSpotify || !root.spotifySignedIn) {
-            root.nextTitle = ""; root.nextArtist = "";
+            root.nextTitle = ""; root.nextArtist = ""; root.spotifyQueue = [];
             return;
         }
         if (!queueProc.running) queueProc.running = true;
@@ -153,6 +154,7 @@ Singleton {
                     const n = (q.next ?? [])[0];
                     root.nextTitle = n?.title ?? "";
                     root.nextArtist = n?.artist ?? "";
+                    root.spotifyQueue = q.upcoming ?? [];
                 } catch (e) {}
             }
         }
