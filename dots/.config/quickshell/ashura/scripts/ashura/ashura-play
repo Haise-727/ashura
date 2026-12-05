@@ -219,8 +219,10 @@ for it in json.load(sys.stdin): print("\t".join([it.get("ref",""), it.get("title
         done
         ;;
     prefetch)
-        # look a song up ahead (on hover), so a click starts it at once
-        resolve "${2:?ref}" >/dev/null
+        # look songs up ahead (on hover, or the top search results), so a
+        # click starts them at once; one after another, in the background
+        shift
+        for ref in "$@"; do resolve "$ref" >/dev/null; done
         ;;
     remove)
         # drop queue item n (mpv and our list stay in the same order)
