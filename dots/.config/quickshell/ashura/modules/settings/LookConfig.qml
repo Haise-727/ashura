@@ -60,12 +60,30 @@ ContentPage {
             spacing: 12
 
             Item {
+                id: preview
                 implicitWidth: 300
                 implicitHeight: 180
+                readonly property string path: Config.options.background.wallpaperPath
+                // A video shows its thumbnail; a picture hidden on this network
+                // (Privacy in public, System page) shows nothing.
+                readonly property bool covered: WorkSafety.hidden(path)
+                Rectangle {
+                    anchors.fill: parent
+                    visible: preview.covered
+                    radius: Appearance.rounding.normal
+                    color: Appearance.colors.colLayer2
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 4
+                        MaterialSymbol { Layout.alignment: Qt.AlignHCenter; text: "visibility_off"; iconSize: 32; color: Appearance.colors.colSubtext }
+                        StyledText { Layout.alignment: Qt.AlignHCenter; text: Translation.tr("Hidden on this network"); color: Appearance.colors.colSubtext; font.pixelSize: Appearance.font.pixelSize.small }
+                    }
+                }
                 StyledImage {
                     anchors.fill: parent
+                    visible: !preview.covered
                     fillMode: Image.PreserveAspectCrop
-                    source: Config.options.background.wallpaperPath
+                    source: preview.covered ? "" : /\.(mp4|webm|mkv|mov|avi)$/i.test(preview.path) ? Config.options.background.thumbnailPath : preview.path
                     cache: false
                     layer.enabled: true
                     layer.effect: OpacityMask {

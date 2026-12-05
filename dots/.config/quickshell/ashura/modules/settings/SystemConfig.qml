@@ -275,39 +275,65 @@ ContentPage {
     ContentSection {
         icon: "shield_person"
         title: Translation.tr("Privacy in public")
-        description: Translation.tr("On a network whose name has one of the words below (a college or cafe Wi-Fi), Ashura can hide what you would not want on screen.")
+        description: Translation.tr("Mark pictures as anime or 18+ by name or by folder. On a public network (a college or cafe Wi-Fi), Ashura hides the marked ones: the wallpaper turns to a plain colour, and the wallpaper pickers and the Images tab leave them out.")
 
         ConfigSwitch {
-            buttonIcon: "wallpaper"
-            text: Translation.tr("Hide anime wallpapers")
-            subtext: Translation.tr("Ones whose file name has a word from the file list")
-            checked: Config.options.workSafety.enable.wallpaper
-            onCheckedChanged: Config.options.workSafety.enable.wallpaper = checked
+            buttonIcon: "animated_images"
+            text: Translation.tr("Hide anime pictures")
+            subtext: Translation.tr("Named like Makima.anime.png, or kept in one of these folders")
+            checked: Config.options.workSafety.anime.hide
+            onCheckedChanged: Config.options.workSafety.anime.hide = checked
+        }
+        ConfigStringList {
+            folders: true
+            icon: "folder"
+            text: Translation.tr("Anime folders")
+            placeholder: Translation.tr("~/Pictures/…")
+            values: Config.options.workSafety.anime.folders
+            onEdited: list => Config.options.workSafety.anime.folders = list
+        }
+        ConfigSwitch {
+            buttonIcon: "no_adult_content"
+            text: Translation.tr("Hide 18+ pictures")
+            subtext: Translation.tr("Named like Name.sus.jpg, or kept in one of these folders")
+            checked: Config.options.workSafety.adult.hide
+            onCheckedChanged: Config.options.workSafety.adult.hide = checked
+        }
+        ConfigStringList {
+            folders: true
+            icon: "folder"
+            text: Translation.tr("18+ folders")
+            placeholder: Translation.tr("~/Pictures/…")
+            values: Config.options.workSafety.adult.folders
+            onEdited: list => Config.options.workSafety.adult.folders = list
         }
         ConfigSwitch {
             buttonIcon: "content_paste"
-            text: Translation.tr("Hide clipboard images from such sites")
-            subtext: Translation.tr("Ones copied from a link with a word from the link list")
+            text: Translation.tr("Hide clipboard images from 18+ sites")
+            subtext: Translation.tr("Ones copied from a link with a word from the list below")
             checked: Config.options.workSafety.enable.clipboard
             onCheckedChanged: Config.options.workSafety.enable.clipboard = checked
         }
         ConfigStringList {
+            icon: "link"
+            text: Translation.tr("18+ site words")
+            enabled: Config.options.workSafety.enable.clipboard
+            values: Config.options.workSafety.triggerCondition.linkKeywords
+            onEdited: list => Config.options.workSafety.triggerCondition.linkKeywords = list
+        }
+        ConfigStringList {
             icon: "wifi"
-            text: Translation.tr("Network words")
+            text: Translation.tr("Public network words")
+            subtext: Translation.tr("A Wi-Fi whose name has one of these counts as public")
             values: Config.options.workSafety.triggerCondition.networkNameKeywords
             onEdited: list => Config.options.workSafety.triggerCondition.networkNameKeywords = list
         }
-        ConfigStringList {
-            icon: "description"
-            text: Translation.tr("File words")
-            values: Config.options.workSafety.triggerCondition.fileKeywords
-            onEdited: list => Config.options.workSafety.triggerCondition.fileKeywords = list
-        }
-        ConfigStringList {
-            icon: "link"
-            text: Translation.tr("Link words")
-            values: Config.options.workSafety.triggerCondition.linkKeywords
-            onEdited: list => Config.options.workSafety.triggerCondition.linkKeywords = list
+        ConfigSwitch {
+            buttonIcon: "public"
+            text: Translation.tr("Treat every network as public")
+            subtext: WorkSafety.inPublic ? Translation.tr("Marked pictures are hidden right now") : Translation.tr("For showing your screen at home: hides the marked pictures now")
+            checked: Config.options.workSafety.everywhere
+            onCheckedChanged: Config.options.workSafety.everywhere = checked
         }
     }
 
