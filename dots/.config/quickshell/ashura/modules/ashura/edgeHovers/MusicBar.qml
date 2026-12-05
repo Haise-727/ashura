@@ -200,8 +200,8 @@ Item {
                         onClicked: modelData.act()
                         contentItem: MaterialSymbol {
                             anchors.centerIn: parent
-                            // the play glyph sits right of centre; measured, -1 px centres it
-                            anchors.horizontalCenterOffset: modelData.icon === "play_arrow" ? -1 : 0
+                            // the play glyph sits 2 px left of centre at this size; measured, +2 centres it
+                            anchors.horizontalCenterOffset: modelData.icon === "play_arrow" ? 2 : 0
                             text: modelData.icon
                             fill: 1
                             iconSize: modelData.big ? 28 : Appearance.font.pixelSize.huge

@@ -200,6 +200,10 @@ Singleton {
         title = title.replace(/^ *《[^》]*》/, ""); // ??
         title = title.replace(/^ *「[^」]*」/, ""); // OP/ED thingie
         title = title.replace(/^ *『[^』]*』/, ""); // OP/ED thingie
+        // Ashura: hashtags ("Love!#FamilyLove #Ins...") and "(Official Video)"
+        // style notes are noise in a short title
+        title = title.replace(/\s*#[^\s#]+/g, "");
+        title = title.replace(/\s*[\(\[][^\)\]]*(official|music video|lyric video|audio|mv|4k|hd)[^\)\]]*[\)\]]/gi, "");
 
         return title.trim();
     }

@@ -1,8 +1,10 @@
 pragma Singleton
 
 import qs.services
+import qs.modules.common
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
 
 /*
@@ -10,6 +12,8 @@ import Quickshell.Services.Mpris
  *
  * Looks the track up on LRCLIB (free, no key) once per track, keeps the synced
  * (LRC) version, and follows the player's position to give the current line.
+ * No synced lyrics: the YouTube video's own subtitles (songs played by the
+ * full player), then LRCLIB's plain lyrics (t = -1, no current line).
  * YouTube-style titles ("Artist - Song (Official Video)") are cleaned up first.
  */
 Singleton {
@@ -65,12 +69,36 @@ Singleton {
         root.trackKey = key;
         root.index = -1;
         root.lines = [];
+        root.plain = "";
         root.status = "searching";
-        root.ask(c, key, p, true);
+        // LRCLIB queries, best first: title + artist, title alone, the title
+        // without its bracketed part ("いますぐ輪廻（Retry Now）"), the part in brackets
+        const bare = c.title.replace(/\s*[（(【\[][^）)】\]]*[）)】\]]\s*/g, " ").trim();
+        const inner = (c.title.match(/[（(]([^）)]+)[）)]/) ?? [])[1] ?? "";
+        const asks = [];
+        if (c.artist) asks.push({ title: c.title, artist: c.artist });
+        asks.push({ title: c.title, artist: "" });
+        if (bare && bare !== c.title) { if (c.artist) asks.push({ title: bare, artist: c.artist }); asks.push({ title: bare, artist: "" }); }
+        if (inner) asks.push({ title: inner, artist: c.artist });
+        // keyword searches find songs filed under another name ("Retry Now")
+        asks.push({ q: `${c.title} ${c.artist}`.trim() });
+        if (c.artist) asks.push({ q: c.title });
+        root.fallback = [];
+        root.ask(asks, key, p);
     }
-    // Ask LRCLIB; with no synced result for title + artist, ask once more by title alone
-    function ask(c, key, p, withArtist) {
-        const url = `https://lrclib.net/api/search?track_name=${encodeURIComponent(c.title)}` + (withArtist && c.artist ? `&artist_name=${encodeURIComponent(c.artist)}` : "");
+    property string plain: ""   // plain (untimed) lyrics, the last resort
+    // Ask LRCLIB in turn until one gives synced lyrics; then the YouTube
+    // video's own subtitles; then plain lyrics without timing.
+    property var fallback: []   // synced lyrics in another script (a translation), kept while looking further
+    function ask(asks, key, p) {
+        if (asks.length === 0) {
+            if (root.fallback.length > 0) { root.lines = root.fallback; root.status = "found"; return; }
+            root.youtubeSubs(key, p);
+            return;
+        }
+        const q = asks[0];
+        const url = q.q !== undefined ? `https://lrclib.net/api/search?q=${encodeURIComponent(q.q)}`
+            : `https://lrclib.net/api/search?track_name=${encodeURIComponent(q.title)}` + (q.artist ? `&artist_name=${encodeURIComponent(q.artist)}` : "");
         const xhr = new XMLHttpRequest();
         xhr.open("GET", url);
         xhr.onreadystatechange = () => {
@@ -82,18 +110,57 @@ Singleton {
                 return;
             }
             try {
-                const results = JSON.parse(xhr.responseText).filter(r => r.syncedLyrics);
+                const all = JSON.parse(xhr.responseText);
                 const len = p.length > 0 ? p.length : 0;
-                results.sort((x, y) => Math.abs(x.duration - len) - Math.abs(y.duration - len));
-                root.lines = results.length > 0 ? root.parseLrc(results[0].syncedLyrics) : [];
-            } catch (e) {
-                root.lines = [];
-            }
-            if (root.lines.length === 0 && withArtist && c.artist) { root.ask(c, key, p, false); return; }
-            root.status = root.lines.length > 0 ? "found" : "none";
+                // a Japanese (or Chinese, Korean) title wants lyrics in that script
+                // over a translation; then the closest length wins
+                const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+                const wantCjk = cjk.test(p.trackTitle ?? "");
+                const script = r => wantCjk && !cjk.test(r.syncedLyrics || r.plainLyrics || "") ? 1 : 0;
+                const byLength = (x, y) => (script(x) - script(y)) * 1000 + Math.abs(x.duration - len) - Math.abs(y.duration - len);
+                const synced = all.filter(r => r.syncedLyrics).sort(byLength);
+                if (synced.length > 0) {
+                    if (script(synced[0]) === 0) root.lines = root.parseLrc(synced[0].syncedLyrics);
+                    else if (root.fallback.length === 0) root.fallback = root.parseLrc(synced[0].syncedLyrics);
+                }
+                const plainOnes = all.filter(r => r.plainLyrics).sort(byLength);
+                if (root.plain === "" && plainOnes.length > 0) root.plain = plainOnes[0].plainLyrics;
+            } catch (e) {}
+            if (root.lines.length > 0) { root.status = "found"; return; }
+            root.ask(asks.slice(1), key, p);
         };
         xhr.send();
     }
+    // The YouTube id of the track, when the full player started it
+    function youtubeId(p) {
+        const ref = MusicExtras.refByTitle[p?.trackTitle ?? ""] ?? "";
+        return /^[A-Za-z0-9_-]{11}$/.test(ref) ? ref : "";
+    }
+    function youtubeSubs(key, p) {
+        const id = root.youtubeId(p);
+        if (id === "" || subsProc.running) { root.usePlain(); return; }
+        subsProc.key = key;
+        subsProc.command = [`${Directories.scriptPath.replace("file://", "")}/ashura/ashura-play`, "subs", id];
+        subsProc.running = true;
+    }
+    function usePlain() {
+        root.lines = root.plain.split("\n").filter(l => l.trim().length > 0).map(l => ({ t: -1, text: l.trim() }));
+        root.status = root.lines.length > 0 ? "found" : "none";
+    }
+    Process {
+        id: subsProc
+        property string key
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (subsProc.key !== root.trackKey) return;
+                const lines = root.parseLrc(text);
+                if (lines.length > 3) { root.lines = lines; root.status = "found"; }
+                else root.usePlain();
+            }
+        }
+    }
+    // Timed lyrics (a line follows the song) or plain ones
+    readonly property bool synced: root.lines.length > 0 && root.lines[0].t >= 0
 
     Connections {
         target: root.player
@@ -107,7 +174,7 @@ Singleton {
     Timer {
         interval: 250
         repeat: true
-        running: root.playing && root.lines.length > 0
+        running: root.playing && root.synced
         onTriggered: {
             root.player.positionChanged();
             const pos = root.player.position;

@@ -98,12 +98,16 @@ def access_token():
     return tok["access_token"]
 
 
-def api(method, path):
+def api(method, path, body=None):
     at = access_token()
     if not at:
         out({"error": "not signed in"})
-    req = urllib.request.Request("https://api.spotify.com/v1" + path, method=method,
-                                 headers={"Authorization": f"Bearer {at}"})
+    headers = {"Authorization": f"Bearer {at}"}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request("https://api.spotify.com/v1" + path, method=method, data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             body = r.read()
@@ -117,6 +121,22 @@ def api(method, path):
 def track(t):
     return {"id": t.get("id"), "title": t.get("name", ""),
             "artist": ", ".join(a.get("name", "") for a in t.get("artists", [])) or t.get("show", {}).get("name", "")}
+
+
+def song(t):
+    """A track for the full player's lists."""
+    imgs = (t.get("album") or {}).get("images") or []
+    return {"id": t.get("uri", ""), "title": t.get("name", ""),
+            "channel": ", ".join(a.get("name", "") for a in t.get("artists", [])),
+            "duration": round((t.get("duration_ms") or 0) / 1000), "thumb": imgs[0]["url"] if imgs else ""}
+
+
+def device():
+    """The device to play on: the active one, or the first Spotify can see."""
+    devs = (api("GET", "/me/player/devices") or {}).get("devices", [])
+    active = [d for d in devs if d.get("is_active")]
+    pick = (active or devs or [None])[0]
+    return pick.get("id") if pick else None
 
 
 def login():
@@ -181,6 +201,40 @@ def main():
             out({"liked": bool(r and r[0])})
         api("PUT" if cmd == "like" else "DELETE", f"/me/tracks?ids={tid}")
         out({"liked": cmd == "like"})
+    if cmd == "playlists":
+        # yours, with Liked Songs first
+        items = (api("GET", "/me/playlists?limit=50") or {}).get("items", [])
+        res = [{"id": "liked", "title": "Liked Songs", "thumb": "", "count": None}]
+        for pl in items:
+            if not pl:
+                continue
+            imgs = pl.get("images") or []
+            res.append({"id": pl.get("id"), "title": pl.get("name", ""), "thumb": imgs[0]["url"] if imgs else "",
+                        "count": (pl.get("items") or pl.get("tracks") or {}).get("total"), "uri": pl.get("uri")})
+        out(res)
+    if cmd == "tracks" and len(args) == 2:
+        if args[1] == "liked":
+            items = (api("GET", "/me/tracks?limit=50") or {}).get("items", [])
+        else:
+            # /items (the newer path; /tracks answers 403 for new apps), up to 100
+            items = (api("GET", f"/playlists/{urllib.parse.quote(args[1])}/items?limit=100") or {}).get("items", [])
+        tracks = [(i.get("item") or i.get("track")) for i in items if i]
+        out([song(t) for t in tracks if t and t.get("uri", "").startswith("spotify:track:")])
+    if cmd == "search" and len(args) >= 2:
+        q = urllib.parse.quote(" ".join(args[1:]))
+        items = ((api("GET", f"/search?type=track&limit=10&q={q}") or {}).get("tracks") or {}).get("items", [])
+        out([song(t) for t in items if t])
+    if cmd == "play" and len(args) >= 2:
+        # play a track (optionally inside its playlist, so next / previous follow it)
+        dev = device()
+        if not dev:
+            out({"error": "no Spotify device: open the Spotify app once"})
+        body = {"uris": [args[1]]} if len(args) < 3 else {"context_uri": args[2], "offset": {"uri": args[1]}}
+        api("PUT", f"/me/player/play?device_id={urllib.parse.quote(dev)}", body)
+        out({"playing": args[1]})
+    if cmd == "add" and len(args) == 2:
+        api("POST", f"/me/player/queue?uri={urllib.parse.quote(args[1])}")
+        out({"queued": args[1]})
     out({"error": f"unknown command: {' '.join(args)}"})
 
 
