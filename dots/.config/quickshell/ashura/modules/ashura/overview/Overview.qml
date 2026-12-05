@@ -142,7 +142,6 @@ Scope {
                 visible: panelWindow.searchingText == ""
                 sourceComponent: AppGrid {
                     gridWidth: Math.max(900, overviewLoader.item?.implicitWidth ?? 1200)
-                    implicitHeight: Math.max(240, Math.min(420, panelWindow.height - 120 - (overviewLoader.item?.implicitHeight ?? 400) - 90))
                 }
             }
         }
