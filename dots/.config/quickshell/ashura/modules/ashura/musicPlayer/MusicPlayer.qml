@@ -421,6 +421,9 @@ Scope {
                     else if (event.key === Qt.Key_Space && !search.activeFocus) { root.player?.togglePlaying(); event.accepted = true; }
                 }
 
+                // ---------------- Visualizer: a wide spectrum glowing up from the
+                // panel's bottom edge, behind everything (shared cava, only while open)
+                Binding { target: CavaFeed; property: "wantMusic"; value: GlobalStates.musicPlayerOpen }
                 // ---------------- the middle and the right, beside the rail's resting width
                 RowLayout {
                     anchors.fill: parent
@@ -434,6 +437,40 @@ Scope {
                         Layout.fillHeight: true
                         radius: Appearance.rounding.large
                         color: Appearance.colors.colLayer1
+                        clip: true
+
+                        // Visualizer: a spectrum glowing up from the list's bottom edge, behind the songs
+                        Row {
+                            id: sheetSpectrum
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12; bottomMargin: 2 }
+                            height: 120
+                            spacing: 4
+                            readonly property int count: 96
+                            readonly property real barWidth: (width - spacing * (count - 1)) / count
+                            visible: CavaFeed.running
+                            Repeater {
+                                model: sheetSpectrum.count
+                                delegate: Item {
+                                    required property int index
+                                    width: sheetSpectrum.barWidth
+                                    height: sheetSpectrum.height
+                                    // mirrored: bass in the middle, highs at both ends
+                                    readonly property int src: Math.round(Math.abs((index / (sheetSpectrum.count - 1)) * 2 - 1) * 28)
+                                    readonly property real level: Math.min(1, (CavaFeed.points[src] ?? 0) / CavaFeed.peak)
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: Math.max(2, parent.height * parent.level)
+                                        radius: width / 2
+                                        gradient: Gradient {
+                                            GradientStop { position: 0; color: ColorUtils.transparentize(Appearance.colors.colPrimary, 1) }
+                                            GradientStop { position: 1; color: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.55) }
+                                        }
+                                        Behavior on height { NumberAnimation { duration: 80 } }
+                                    }
+                                }
+                            }
+                        }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -788,6 +825,33 @@ Scope {
                                 }
                             }
 
+                            // Visualizer: bars mirrored up and down from a centre line
+                            Row {
+                                id: stageBars
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 260
+                                Layout.preferredHeight: 30
+                                spacing: 3
+                                readonly property int count: 40
+                                Repeater {
+                                    model: stageBars.count
+                                    delegate: Item {
+                                        required property int index
+                                        width: (stageBars.width - stageBars.spacing * (stageBars.count - 1)) / stageBars.count
+                                        height: stageBars.height
+                                        readonly property real level: CavaFeed.running ? Math.min(1, (CavaFeed.points[Math.round(index / stageBars.count * 30)] ?? 0) / CavaFeed.peak) : 0
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: parent.width
+                                            height: Math.max(2, parent.height * parent.level)
+                                            radius: width / 2
+                                            color: Appearance.colors.colPrimary
+                                            opacity: 0.5 + parent.level * 0.5
+                                            Behavior on height { NumberAnimation { duration: 70 } }
+                                        }
+                                    }
+                                }
+                            }
                             StyledText {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
