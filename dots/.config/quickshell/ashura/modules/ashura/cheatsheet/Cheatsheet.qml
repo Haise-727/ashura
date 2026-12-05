@@ -42,8 +42,8 @@ Scope { // Scope
             implicitWidth: cheatsheetBackground.width + Appearance.sizes.elevationMargin * 2
             implicitHeight: cheatsheetBackground.height + Appearance.sizes.elevationMargin * 2
             WlrLayershell.namespace: "quickshell:cheatsheet"
-            // Setting this value makes it take its sweet time to open
-            // WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+            // Ashura: keyboard focus so the search field takes typing at once
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
             color: "transparent"
 
             mask: Region {
@@ -101,7 +101,6 @@ Scope { // Scope
 
                 RippleButton { // Close button
                     id: closeButton
-                    focus: cheatsheetRoot.visible
                     implicitWidth: 40
                     implicitHeight: 40
                     buttonRadius: Appearance.rounding.full
@@ -131,6 +130,7 @@ Scope { // Scope
 
                     Toolbar {
                         Layout.alignment: Qt.AlignHCenter
+                        visible: root.tabButtonList.length > 1 // Ashura: one page, no tab bar
                         enableShadow: false
                         ToolbarTabBar {
                             id: tabBar
