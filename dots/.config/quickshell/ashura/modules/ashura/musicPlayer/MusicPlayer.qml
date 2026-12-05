@@ -291,7 +291,7 @@ Scope {
     Connections {
         target: GlobalStates
         function onMusicPlayerOpenChanged() {
-            if (GlobalStates.musicPlayerOpen) { MusicExtras.wanted = true; MusicExtras.recheck(); root.loadVideo(); }
+            if (GlobalStates.musicPlayerOpen) { root.built = true; MusicExtras.wanted = true; MusicExtras.recheck(); root.loadVideo(); }
             else {
                 keepBuilt.restart();
                 // nobody sees the video while closed: stop it and let go of its stream
@@ -359,6 +359,7 @@ Scope {
         else if (row.kind === "liked") root.playLiked(row.item);
         else if (String(row.ref).startsWith("spotify:")) {
             const ctx = root.openPlaylist && !root.searching && root.openPlaylist.uri ? [root.openPlaylist.uri] : [];
+            root.toast(Translation.tr("Sending to Spotify… (it opens on a free workspace if it is closed)"));
             root.spotify(["play", row.ref].concat(ctx), Translation.tr("Playing on Spotify: %1").arg(row.title));
         }
         else root.play(row.ref, row.title, row.art);
@@ -368,9 +369,13 @@ Scope {
         else root.enqueue(row.ref, row.title, row.art);
     }
 
-    Timer { id: keepBuilt; interval: 60000 }
+    // Built on opening, dropped a minute after closing. A plain flag (not
+    // "open or timer running"): that dropped the window the moment it closed,
+    // before its slide-down could play.
+    property bool built: false
+    Timer { id: keepBuilt; interval: 60000; onTriggered: if (!GlobalStates.musicPlayerOpen) root.built = false }
     LazyLoader {
-        active: GlobalStates.musicPlayerOpen || keepBuilt.running
+        active: root.built
         component: PanelWindow {
             id: win
             visible: GlobalStates.musicPlayerOpen || sheet.y < win.height

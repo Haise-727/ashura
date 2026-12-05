@@ -139,6 +139,18 @@ def device():
     return pick.get("id") if pick else None
 
 
+def free_workspace():
+    """The first workspace after the highest one in use (1, 3, 5, 6 in use -> 7),
+    or 9 when nothing past it is free (10 is the dashboard)."""
+    try:
+        used = [w["id"] for w in json.loads(subprocess.run(["hyprctl", "workspaces", "-j"],
+                capture_output=True, text=True, timeout=5).stdout) if 1 <= w["id"] <= 9 and w.get("windows", 0) > 0]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        used = []
+    nxt = (max(used) + 1) if used else 1
+    return nxt if nxt <= 9 else 9
+
+
 def login():
     cid = client_id()
     if not cid:
@@ -229,7 +241,21 @@ def main():
         # play a track (optionally inside its playlist, so next / previous follow it)
         dev = device()
         if not dev:
-            out({"error": "no Spotify device: open the Spotify app once"})
+            # no device yet: start the Spotify app quietly on a free workspace
+            # and wait for it to come online (it needs a few seconds)
+            ws = free_workspace()
+            subprocess.Popen(["notify-send", "-a", "Ashura", "-t", "4000", "Opening Spotify",
+                              f"On workspace {ws}; the song starts once it is up."],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(["hyprctl", "eval", f'hl.exec_cmd("spotify-launcher", {{ workspace = "{ws} silent" }})'],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(25):
+                time.sleep(2)
+                dev = device()
+                if dev:
+                    break
+            if not dev:
+                out({"error": f"Spotify did not come online (opened on workspace {ws})"})
         body = {"uris": [args[1]]} if len(args) < 3 else {"context_uri": args[2], "offset": {"uri": args[1]}}
         api("PUT", f"/me/player/play?device_id={urllib.parse.quote(dev)}", body)
         out({"playing": args[1]})
