@@ -39,6 +39,10 @@ Scope {
     property var queueItems: []
     property int queuePos: -1
     property bool videoMode: false
+    property bool lyricsMode: false
+    // YouTube shows your playlists until you search (then the results; clearing brings them back)
+    readonly property bool searching: (root.results[root.source]?.length ?? 0) > 0 || (root.busy && searchProc.forSource === root.source)
+    readonly property bool showPlaylistGrid: root.source === "youtube" && !root.openPlaylist && !root.searching
     readonly property var extraSources: Config.options.musicPlayer.extraSources
     readonly property var allExtras: [
         { key: "soundcloud", symbol: "cloud", label: "SoundCloud", dot: "#ff7700" },
@@ -104,11 +108,11 @@ Scope {
         property var rows: []
         interval: 1500
         onTriggered: {
-            for (const r of rows) {
-                MusicExtras.rememberArt(r.title, r.art);
-                Quickshell.execDetached([root.playScript, "queue", /^[A-Za-z0-9_-]{11}$/.test(r.ref) ? `ytdl://${r.ref}` : r.ref, r.title, r.art || ""]);
-            }
-            root.toast(Translation.tr("%1 songs added to the queue").arg(rows.length));
+            for (const r of rows) MusicExtras.rememberArt(r.title, r.art);
+            // one process adds them in order, each looked up ahead (no gaps)
+            Quickshell.execDetached([root.playScript, "queue-json",
+                JSON.stringify(rows.map(r => ({ ref: r.ref, title: r.title, thumb: r.art || "" })))]);
+            root.toast(Translation.tr("%1 songs join the queue").arg(rows.length));
         }
     }
     function playLiked(item) {
@@ -232,7 +236,7 @@ Scope {
         search.text = "";
         root.openPlaylist = null;
         if (source === "local" && !localScan.running) localScan.running = true;
-        if (source === "playlists" && !(root.results["playlists"]?.length > 0)) root.loadPlaylists();
+        if (source === "youtube" && !(root.results["playlists"]?.length > 0)) root.loadPlaylists();
         if (source === "liked") coverFill.next();
     }
     Connections {
@@ -272,13 +276,13 @@ Scope {
                          art: "", dot: MusicExtras.sourceColour("local"), queueable: true,
                          current: (root.player?.trackTitle ?? "") === name.replace(/\.[^.]+$/, "") };
             });
-        case "playlists":
-            if (root.openPlaylist) return (root.results["playlist"] ?? []).filter(r => has(r.title)).map(r => ({
+        case "youtube":
+            if (root.openPlaylist) return (root.results["playlist"] ?? []).map(r => ({
                 kind: "song", ref: r.id, title: r.title, sub: `${r.channel}  ·  ${root.time(r.duration)}`, art: r.thumb, wideArt: true,
                 dot: yt, queueable: true, current: (root.player?.trackTitle ?? "") === r.title }));
-            return (root.results["playlists"] ?? []).filter(r => has(r.title)).map(r => ({
-                kind: "playlist", ref: r.id, title: r.title, sub: Translation.tr("Playlist"), art: r.thumb, wideArt: true, dot: yt }));
-        default: // youtube, soundcloud, radio
+            if (!root.searching) return [];   // the playlist grid shows instead
+            // fall through to the search results
+        default: // youtube search, soundcloud, radio
             return (root.results[root.source] ?? []).map(r => ({
                 kind: "song", ref: r.id, title: r.title,
                 sub: root.source === "radio" ? r.channel : `${r.channel}  ·  ${root.time(r.duration)}`,
@@ -358,7 +362,6 @@ Scope {
                     SourceRow { key: "playing"; symbol: "graphic_eq"; label: Translation.tr("Playing now"); count: MprisController.players.length }
                     SourceRow { key: "liked"; symbol: "favorite"; label: Translation.tr("Liked"); count: MusicExtras.likedSongs.length }
                     SourceRow { key: "youtube"; symbol: "smart_display"; label: "YouTube"; dot: MusicExtras.sourceColour("youtube") }
-                    SourceRow { key: "playlists"; symbol: "playlist_play"; label: Translation.tr("Playlists"); dot: MusicExtras.sourceColour("youtube") }
                     SourceRow { key: "local"; symbol: "folder_open"; label: Translation.tr("Local files"); dot: MusicExtras.sourceColour("local") }
                     SourceRow { key: "spotify"; symbol: "library_music"; label: "Spotify"; dot: MusicExtras.sourceColour("spotify") }
                     Repeater {
@@ -506,7 +509,18 @@ Scope {
                                         font.pixelSize: Appearance.font.pixelSize.normal
                                         color: Appearance.colors.colOnLayer2
                                         readonly property bool searches: ["youtube", "soundcloud", "radio"].includes(root.source)
-                                        onTextChanged: if (!searches) root.query = text; else root.query = ""
+                                        onTextChanged: {
+                                            if (!searches) root.query = text;
+                                            else {
+                                                root.query = "";
+                                                // cleared: back to the playlists / an empty search
+                                                if (text === "" && root.results[root.source]) {
+                                                    const r = Object.assign({}, root.results);
+                                                    delete r[root.source];
+                                                    root.results = r;
+                                                }
+                                            }
+                                        }
                                         onAccepted: if (searches) root.search(text)
                                         Keys.onPressed: event => {
                                             if (event.key === Qt.Key_Escape) {
@@ -527,9 +541,80 @@ Scope {
                         }
 
                         // Every list source
+                        // YouTube without a search: your playlists as big cards
+                        GridView {
+                            id: playlistGrid
+                            visible: root.showPlaylistGrid
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            readonly property int cols: Math.max(2, Math.floor(width / 190))
+                            cellWidth: width / cols
+                            cellHeight: cellWidth * 9 / 16 + 54
+                            model: root.results["playlists"] ?? []
+                            delegate: Item {
+                                id: plCard
+                                required property var modelData
+                                width: playlistGrid.cellWidth
+                                height: playlistGrid.cellHeight
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    radius: Appearance.rounding.normal
+                                    color: plMouse.containsMouse ? Appearance.colors.colLayer2Hover : Appearance.colors.colLayer2
+                                    clip: true
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        spacing: 6
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: (parent.width) * 9 / 16
+                                            color: Appearance.colors.colLayer3
+                                            topLeftRadius: Appearance.rounding.normal
+                                            topRightRadius: Appearance.rounding.normal
+                                            clip: true
+                                            MaterialSymbol { anchors.centerIn: parent; visible: plArt.status !== Image.Ready; text: "playlist_play"; iconSize: 40; color: Appearance.colors.colOnLayer2 }
+                                            Image { id: plArt; anchors.fill: parent; source: plCard.modelData.thumb; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 400 }
+                                            Rectangle {
+                                                anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
+                                                visible: plMouse.containsMouse
+                                                width: 40; height: 40; radius: 20
+                                                color: Appearance.colors.colPrimary
+                                                MaterialSymbol { anchors.centerIn: parent; anchors.horizontalCenterOffset: -1; text: "play_arrow"; fill: 1; iconSize: 26; color: Appearance.colors.colOnPrimary }
+                                            }
+                                        }
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 10
+                                            Layout.rightMargin: 10
+                                            elide: Text.ElideRight
+                                            text: plCard.modelData.title
+                                            font.weight: Font.DemiBold
+                                            color: Appearance.colors.colOnLayer2
+                                        }
+                                        Item { Layout.fillHeight: true }
+                                    }
+                                }
+                                MouseArea {
+                                    id: plMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.openList({ id: plCard.modelData.id, title: plCard.modelData.title })
+                                }
+                            }
+                            Empty {
+                                area: playlistGrid
+                                visible: (root.results["playlists"] ?? []).length === 0
+                                symbol: root.busy ? "hourglass_top" : "playlist_play"
+                                text: root.busy ? Translation.tr("Loading your playlists…")
+                                    : Translation.tr("Search YouTube above. Your playlists show here once Firefox is signed in to YouTube.")
+                            }
+                        }
+
                         ListView {
                             id: list
-                            visible: root.source !== "spotify"
+                            visible: root.source !== "spotify" && !root.showPlaylistGrid
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
@@ -596,8 +681,8 @@ Scope {
 
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: root.videoMode && root.currentIsYoutube ? 340 : 250
-                        implicitHeight: root.videoMode && root.currentIsYoutube ? 191 : 250
+                        implicitWidth: root.lyricsMode || (root.videoMode && root.currentIsYoutube) ? 340 : 250
+                        implicitHeight: root.lyricsMode ? 250 : root.videoMode && root.currentIsYoutube ? 191 : 250
                         Behavior on implicitWidth { NumberAnimation { duration: 200 } }
                         Behavior on implicitHeight { NumberAnimation { duration: 200 } }
                         radius: Appearance.rounding.large
@@ -605,7 +690,7 @@ Scope {
                         clip: true
                         MaterialSymbol {
                             anchors.centerIn: parent
-                            visible: stageArt.status !== Image.Ready && !stageVideoOut.visible
+                            visible: stageArt.status !== Image.Ready && !stageVideoOut.visible && !root.lyricsMode
                             text: "album"
                             iconSize: 90
                             color: Appearance.colors.colOnSecondaryContainer
@@ -613,7 +698,7 @@ Scope {
                         Image {
                             id: stageArt
                             anchors.fill: parent
-                            visible: !stageVideoOut.visible
+                            visible: !stageVideoOut.visible && !root.lyricsMode
                             source: MusicExtras.artFor(root.player)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
@@ -621,7 +706,7 @@ Scope {
                         VideoOutput {
                             id: stageVideoOut
                             anchors.fill: parent
-                            visible: root.videoMode && root.currentIsYoutube && stageVideo.source.toString() !== ""
+                            visible: root.videoMode && !root.lyricsMode && root.currentIsYoutube && stageVideo.source.toString() !== ""
                             fillMode: VideoOutput.PreserveAspectFit
                         }
                         // No audio output: the sound comes from the player, this is picture only
@@ -662,13 +747,72 @@ Scope {
                                 StyledText { text: MusicExtras.sourceName(MusicExtras.source); font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colOnLayer0 }
                             }
                         }
+                        // Lyrics over the stage: synced lines (LRCLIB), the current one bright;
+                        // click a line to jump there
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: root.lyricsMode
+                            color: Appearance.colors.colLayer1Base
+                            ListView {
+                                id: lyricList
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                anchors.topMargin: 40
+                                clip: true
+                                spacing: 6
+                                model: Lyrics.lines
+                                currentIndex: Lyrics.index
+                                highlightRangeMode: ListView.ApplyRange
+                                preferredHighlightBegin: height * 0.35
+                                preferredHighlightEnd: height * 0.5
+                                highlightMoveDuration: 300
+                                delegate: StyledText {
+                                    required property var modelData
+                                    required property int index
+                                    width: ListView.view.width
+                                    wrapMode: Text.Wrap
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: modelData.text
+                                    font.pixelSize: index === Lyrics.index ? Appearance.font.pixelSize.larger : Appearance.font.pixelSize.normal
+                                    font.weight: index === Lyrics.index ? Font.DemiBold : Font.Normal
+                                    color: index === Lyrics.index ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                                    opacity: Math.abs(index - Lyrics.index) > 3 ? 0.5 : 1
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.player?.canSeek) root.player.position = parent.modelData.t
+                                    }
+                                }
+                            }
+                            StyledText {
+                                anchors.centerIn: parent
+                                visible: Lyrics.lines.length === 0
+                                width: parent.width - 40
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                text: Lyrics.status === "searching" ? Translation.tr("Looking for lyrics…") : Translation.tr("No synced lyrics found for this song")
+                                color: Appearance.colors.colSubtext
+                            }
+                        }
+                        // lyrics switch
+                        RippleButton {
+                            visible: root.player !== null
+                            anchors { right: videoSwitch.visible ? videoSwitch.left : parent.right; top: parent.top; margins: 6 }
+                            implicitWidth: 30; implicitHeight: 30; buttonRadius: 15
+                            toggled: root.lyricsMode
+                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.15)
+                            onClicked: { root.lyricsMode = !root.lyricsMode; if (root.lyricsMode) root.videoMode = false; }
+                            contentItem: MaterialSymbol { anchors.centerIn: parent; text: "lyrics"; iconSize: 18; color: root.lyricsMode ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0 }
+                            StyledToolTip { text: root.lyricsMode ? Translation.tr("Hide the lyrics") : Translation.tr("Show the lyrics") }
+                        }
                         // cover / video switch
                         RippleButton {
+                            id: videoSwitch
                             visible: root.currentIsYoutube
                             anchors { right: parent.right; top: parent.top; margins: 6 }
                             implicitWidth: 30; implicitHeight: 30; buttonRadius: 15
                             colBackground: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.15)
-                            onClicked: root.videoMode = !root.videoMode
+                            onClicked: { root.videoMode = !root.videoMode; if (root.videoMode) root.lyricsMode = false; }
                             contentItem: MaterialSymbol { anchors.centerIn: parent; text: root.videoMode ? "image" : "videocam"; iconSize: 18; color: Appearance.colors.colOnLayer0 }
                             StyledToolTip { text: root.videoMode ? Translation.tr("Show the cover") : Translation.tr("Show the video") }
                         }
@@ -781,13 +925,27 @@ Scope {
                             anchors.fill: parent
                             anchors.margins: 10
                             spacing: 4
-                            StyledText {
-                                text: Translation.tr("Up next") + (parent.parent.upcoming.length > 0 ? `  ·  ${parent.parent.upcoming.length}` : "")
-                                font.pixelSize: Appearance.font.pixelSize.smaller
-                                color: Appearance.colors.colSubtext
+                            RowLayout {
+                                Layout.fillWidth: true
+                                StyledText {
+                                    Layout.fillWidth: true
+                                    text: Translation.tr("Up next") + (parent.parent.parent.upcoming.length > 0 ? `  ·  ${parent.parent.parent.upcoming.length}` : "")
+                                    font.pixelSize: Appearance.font.pixelSize.smaller
+                                    color: Appearance.colors.colSubtext
+                                }
+                                RippleButton {
+                                    visible: parent.parent.parent.upcoming.length > 0
+                                    implicitHeight: 24
+                                    implicitWidth: clearText.implicitWidth + 16
+                                    buttonRadius: 12
+                                    colBackground: "transparent"
+                                    colBackgroundHover: Appearance.colors.colLayer1Hover
+                                    onClicked: root.run(["clear"])
+                                    contentItem: StyledText { id: clearText; anchors.centerIn: parent; text: Translation.tr("Clear"); font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext }
+                                }
                             }
                             StyledText {
-                                visible: parent.parent.upcoming.length === 0
+                                visible: parent.parent.upcoming.length === 0 // (parent: the column, its parent: the queue box)
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 text: MusicExtras.nextTitle !== "" ? `${MusicExtras.nextTitle}  ·  ${MusicExtras.nextArtist}`
@@ -820,6 +978,22 @@ Scope {
                                             Image { anchors.fill: parent; source: qRow.modelData.thumb || MusicExtras.artByTitle[qRow.modelData.title] || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 120 }
                                         }
                                         StyledText { Layout.fillWidth: true; elide: Text.ElideRight; text: qRow.modelData.title; font.pixelSize: Appearance.font.pixelSize.small; color: Appearance.colors.colOnLayer1 }
+                                        // move up / down, remove (shown on hover)
+                                        Repeater {
+                                            model: qRow.hovered ? [
+                                                { s: "arrow_upward", a: ["move", String(qRow.modelData.index), "up"], ok: qRow.modelData.index > root.queuePos + 1 },
+                                                { s: "arrow_downward", a: ["move", String(qRow.modelData.index), "down"], ok: qRow.modelData.index < root.queueItems.length - 1 },
+                                                { s: "close", a: ["remove", String(qRow.modelData.index)], ok: true } ] : []
+                                            delegate: RippleButton {
+                                                required property var modelData
+                                                implicitWidth: 26; implicitHeight: 26; buttonRadius: 13
+                                                enabled: modelData.ok
+                                                colBackground: "transparent"
+                                                colBackgroundHover: Appearance.colors.colLayer2Hover
+                                                onClicked: root.run(modelData.a)
+                                                contentItem: MaterialSymbol { anchors.centerIn: parent; text: modelData.s; iconSize: 16; color: parent.enabled ? Appearance.colors.colOnLayer1 : Appearance.colors.colSubtext }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -901,6 +1075,14 @@ Scope {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: song.activated()
+        }
+        // Resting on a song looks it up ahead, so a click starts it at once
+        Timer {
+            readonly property string ref: String(song.row?.ref ?? "")
+            interval: 350
+            running: songMouse.containsMouse && ref !== "" && !ref.startsWith("radio:") && !ref.startsWith("/")
+                && (song.row?.kind === "song" || song.row?.kind === "liked")
+            onTriggered: Quickshell.execDetached([root.playScript, "prefetch", ref])
         }
         RowLayout {
             anchors.fill: parent
