@@ -734,8 +734,8 @@ Scope {
                                 MaterialSymbol {
                                     readonly property bool playing: root.player?.isPlaying ?? false
                                     anchors.centerIn: parent
-                                    // the play triangle looks off centre unless nudged right
-                                    anchors.horizontalCenterOffset: playing ? 0 : 2
+                                    // the play glyph sits right of centre; measured, -1 px centres it
+                                    anchors.horizontalCenterOffset: playing ? 0 : -1
                                     text: playing ? "pause" : "play_arrow"
                                     fill: 1; iconSize: 32
                                     color: Appearance.colors.colOnPrimary
