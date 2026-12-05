@@ -13,10 +13,12 @@ import Quickshell.Hyprland
 Scope { // Scope
     id: root
     property bool pinned: Config.options?.osk.pinnedOnStartup ?? false
-    // Position (Ashura): x from the left (-1 = centred), y from the edge it docks to.
-    property real posX: -1
+    // Where the keyboard is (Ashura). It docks to the bottom or the top of the
+    // screen ("bottom", "top"), or floats where you left it ("" with posX and
+    // posY, its top left corner on the screen). Kept until the shell restarts.
+    property string dock: "bottom"
+    property real posX: -1 // -1: centred
     property real posY: 0
-    property bool atTop: false
 
     component OskControlButton: GroupButton { // Pin button
         baseWidth: 40
@@ -34,42 +36,49 @@ Scope { // Scope
                 Ydotool.releaseAllKeys();
             }
         }
-        
-        sourceComponent: PanelWindow { // Window
+
+        sourceComponent: Scope {
+        // Pinned and docked: a strip with nothing in it holds the keyboard's
+        // space at that edge, so windows make room for it.
+        PanelWindow {
+            visible: root.pinned && root.dock !== "" && !GlobalStates.screenLocked
+            screen: oskRoot.screen
+            anchors { left: true; right: true; bottom: root.dock === "bottom"; top: root.dock === "top" }
+            implicitHeight: 1
+            exclusiveZone: oskBackground.height + oskRoot.gap
+            color: "transparent"
+            mask: Region {}
+            WlrLayershell.namespace: "quickshell:oskSpace"
+            WlrLayershell.layer: WlrLayer.Bottom
+        }
+
+        PanelWindow { // Window
             id: oskRoot
             visible: oskLoader.active && !GlobalStates.screenLocked
 
-            // Ashura: a floating window you can move, so it never covers what
-            // you type. Drag the grip, or use the arrow button to jump between
-            // the bottom and the top of the screen. Where it was is kept until
-            // the shell restarts.
-            anchors {
-                bottom: !root.atTop
-                top: root.atTop
-                left: true
-            }
-            readonly property real maxX: Math.max(0, (screen?.width ?? 1920) - implicitWidth)
-            readonly property real maxY: Math.max(0, (screen?.height ?? 1080) - implicitHeight - Appearance.sizes.barHeight)
-            margins.left: Math.round(Math.max(0, Math.min(maxX, root.posX < 0 ? maxX / 2 : root.posX)))
-            margins.bottom: root.atTop ? 0 : Math.round(Math.max(0, Math.min(maxY, root.posY)))
-            margins.top: root.atTop ? Math.round(Appearance.sizes.barHeight + Math.max(0, Math.min(maxY, root.posY))) : 0
+            // Ashura: the window covers the whole screen and takes input only on
+            // the keyboard, which moves INSIDE it. Moving the window itself
+            // (as before) made the drag jump about: the pointer was read
+            // against a window that was still catching up with the last step.
+            anchors { top: true; bottom: true; left: true; right: true }
+            exclusionMode: ExclusionMode.Ignore
 
             function hide() {
                 GlobalStates.oskOpen = false
             }
-            // Pinned reserves space only where it docks (no offset from the edge).
-            exclusiveZone: root.pinned && root.posY <= 0 ? implicitHeight - Appearance.sizes.hyprlandGapsOut : 0
-            implicitWidth: oskBackground.width + Appearance.sizes.elevationMargin * 2
-            implicitHeight: oskBackground.height + Appearance.sizes.elevationMargin * 2
             WlrLayershell.namespace: "quickshell:osk"
             WlrLayershell.layer: WlrLayer.Overlay
             // Hyprland 0.49: Focus is always exclusive and setting this breaks mouse focus grab
             // WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
             color: "transparent"
 
+            // Input only on the keyboard, but on the whole screen while it is
+            // dragged: a quick pointer got ahead of the keyboard, left its input
+            // area and the drag stopped halfway.
             mask: Region {
-                item: oskBackground
+                item: gripArea.pressed ? wholeScreen : oskBackground
             }
+            Item { id: wholeScreen; anchors.fill: parent }
 
             // Make it usable with other panels
             Component.onCompleted: {
@@ -79,18 +88,34 @@ Scope { // Scope
                 GlobalFocusGrab.removePersistent(oskRoot);
             }
 
+            // The free part of the screen: the bar is above or below it.
+            readonly property real gap: Appearance.sizes.hyprlandGapsOut * 2
+            readonly property real topLimit: Config.options.bar.bottom ? 0 : Appearance.sizes.barHeight
+            readonly property real bottomLimit: height - (Config.options.bar.bottom ? Appearance.sizes.barHeight : 0)
+            readonly property real maxX: Math.max(0, width - oskBackground.width)
+            readonly property real dockTopY: topLimit + gap
+            readonly property real dockBottomY: Math.max(dockTopY, bottomLimit - oskBackground.height - gap)
+            function clampX(x) { return Math.max(0, Math.min(maxX, x)); }
+            function clampY(y) { return Math.max(dockTopY, Math.min(dockBottomY, y)); }
+
             // Background
             StyledRectangularShadow {
                 target: oskBackground
             }
             Rectangle {
                 id: oskBackground
-                anchors.centerIn: parent
+                x: root.posX < 0 ? oskRoot.maxX / 2 : oskRoot.clampX(root.posX)
+                y: root.dock === "top" ? oskRoot.dockTopY
+                    : root.dock === "bottom" ? oskRoot.dockBottomY : oskRoot.clampY(root.posY)
+                // Glide when it jumps (the top/bottom button, snapping to an
+                // edge), but follow the pointer exactly while dragged.
+                Behavior on x { enabled: !gripArea.pressed; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on y { enabled: !gripArea.pressed; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 color: Appearance.colors.colLayer0
                 radius: Appearance.rounding.windowRounding
                 property real padding: 10
-                implicitWidth: oskRowLayout.implicitWidth + padding * 2
-                implicitHeight: oskRowLayout.implicitHeight + padding * 2
+                width: oskRowLayout.implicitWidth + padding * 2
+                height: oskRowLayout.implicitHeight + padding * 2
 
                 Keys.onPressed: (event) => { // Esc to close
                     if (event.key === Qt.Key_Escape) {
@@ -122,32 +147,38 @@ Scope { // Scope
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            property point last
+                            // Where on the keyboard it was grabbed. The window
+                            // never moves, so positions in it are screen positions.
+                            property point grab
                             onPressed: mouse => {
-                                last = mapToItem(null, mouse.x, mouse.y);
-                                if (root.posX < 0) root.posX = oskRoot.margins.left;
+                                const p = mapToItem(null, mouse.x, mouse.y);
+                                grab = Qt.point(p.x - oskBackground.x, p.y - oskBackground.y);
+                                root.posX = oskBackground.x;
+                                root.posY = oskBackground.y;
+                                root.dock = "";
                             }
-                            // The window moves under the pointer, so each step
-                            // applies only the movement since the last one.
                             onPositionChanged: mouse => {
                                 if (!pressed) return;
                                 const p = mapToItem(null, mouse.x, mouse.y);
-                                const dx = p.x - last.x, dy = p.y - last.y;
-                                root.posX = Math.max(0, Math.min(oskRoot.maxX, root.posX + dx));
-                                root.posY = Math.max(0, Math.min(oskRoot.maxY, root.posY + (root.atTop ? dy : -dy)));
-                                last = Qt.point(p.x - dx, p.y - dy);
+                                root.posX = oskRoot.clampX(p.x - grab.x);
+                                root.posY = oskRoot.clampY(p.y - grab.y);
+                            }
+                            // Let go near the top or the bottom: it docks there.
+                            onReleased: {
+                                if (root.posY >= oskRoot.dockBottomY - 40) root.dock = "bottom";
+                                else if (root.posY <= oskRoot.dockTopY + 40) root.dock = "top";
                             }
                         }
                     }
                     VerticalButtonGroup {
                         OskControlButton { // Ashura: jump between the bottom and the top
-                            onClicked: () => { root.atTop = !root.atTop; root.posY = 0; }
+                            onClicked: () => { root.dock = root.dock === "bottom" ? "top" : "bottom"; }
                             contentItem: MaterialSymbol {
                                 horizontalAlignment: Text.AlignHCenter
-                                text: root.atTop ? "vertical_align_bottom" : "vertical_align_top"
+                                text: root.dock === "bottom" ? "vertical_align_top" : "vertical_align_bottom"
                                 iconSize: Appearance.font.pixelSize.larger
                             }
-                            StyledToolTip { text: root.atTop ? Translation.tr("Move to the bottom") : Translation.tr("Move to the top") }
+                            StyledToolTip { text: root.dock === "bottom" ? Translation.tr("Move to the top") : Translation.tr("Move to the bottom") }
                         }
                         OskControlButton { // Pin button
                             toggled: root.pinned
@@ -184,6 +215,7 @@ Scope { // Scope
                 }
             }
 
+        }
         }
     }
 

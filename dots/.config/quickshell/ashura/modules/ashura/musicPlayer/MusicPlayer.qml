@@ -378,9 +378,12 @@ Scope {
         active: root.built
         component: PanelWindow {
             id: win
-            visible: GlobalStates.musicPlayerOpen || sheet.y < win.height
+            // It comes from the music edge: the bottom, or the top when the
+            // bar is at the bottom (the dashboard has that edge then).
+            readonly property bool fromTop: Config.options.bar.bottom
+            visible: GlobalStates.musicPlayerOpen || (fromTop ? sheet.y > -sheet.height : sheet.y < win.height)
             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
-            anchors { bottom: true; left: true; right: true }
+            anchors { bottom: !fromTop; top: fromTop; left: true; right: true }
             implicitHeight: 700
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
@@ -405,10 +408,12 @@ Scope {
                 anchors.horizontalCenter: parent.horizontalCenter
                 property bool up: false
                 Component.onCompleted: Qt.callLater(() => sheet.up = Qt.binding(() => GlobalStates.musicPlayerOpen))
-                y: sheet.up ? win.height - height : win.height + 10
+                y: win.fromTop ? (sheet.up ? 0 : -height - 10) : (sheet.up ? win.height - height : win.height + 10)
                 Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
-                topLeftRadius: Appearance.rounding.verylarge
-                topRightRadius: Appearance.rounding.verylarge
+                topLeftRadius: win.fromTop ? 0 : Appearance.rounding.verylarge
+                topRightRadius: win.fromTop ? 0 : Appearance.rounding.verylarge
+                bottomLeftRadius: win.fromTop ? Appearance.rounding.verylarge : 0
+                bottomRightRadius: win.fromTop ? Appearance.rounding.verylarge : 0
                 color: Appearance.colors.colLayer0
                 border.width: 1
                 border.color: Appearance.colors.colLayer0Border
