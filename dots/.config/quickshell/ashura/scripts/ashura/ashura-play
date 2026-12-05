@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Ashura: play music for the full player (no app window needed).
+#
+#   ashura-play search "<words>"    YouTube search: one JSON object per line
+#                                   {id, title, channel, duration, thumb}
+#   ashura-play youtube <id> [title] play that video's audio
+#   ashura-play file <path>          play a local file
+#   ashura-play stop                 stop what ashura-play started
+#
+# Playback is one mpv (no video window) with the mpris plugin, so the music
+# bar and the full player control it like any other player. Starting a new
+# song replaces the last one. yt-dlp comes from the system if installed,
+# otherwise through uvx (first use downloads it once).
+
+set -u
+state="${XDG_RUNTIME_DIR:-/tmp}/ashura-play"
+mkdir -p "$state"
+pidfile="$state/mpv.pid"
+
+ytdlp() {
+    if command -v yt-dlp >/dev/null 2>&1; then yt-dlp "$@"; else uvx --quiet yt-dlp "$@"; fi
+}
+
+stop_old() {
+    if [ -f "$pidfile" ]; then
+        pid=$(cat "$pidfile")
+        # only our own mpv: check its command line before killing
+        if [ -n "$pid" ] && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "ashura-play"; then
+            kill "$pid" 2>/dev/null
+        fi
+        rm -f "$pidfile"
+    fi
+}
+
+start_mpv() { # <url-or-path> <title>
+    stop_old
+    setsid mpv --no-video --no-terminal --idle=no \
+        --title="ashura-play" --force-media-title="$2" \
+        --input-ipc-server="$state/mpv.sock" "$1" >/dev/null 2>&1 < /dev/null &
+    echo $! > "$pidfile"
+}
+
+case "${1:-}" in
+    search)
+        q="${2:-}"
+        [ -n "$q" ] || exit 1
+        ytdlp --flat-playlist --no-warnings -j "ytsearch15:$q" 2>/dev/null | python3 -c '
+import json, sys
+for line in sys.stdin:
+    try: d = json.loads(line)
+    except Exception: continue
+    print(json.dumps({
+        "id": d.get("id", ""),
+        "title": d.get("title", ""),
+        "channel": d.get("channel") or d.get("uploader") or "",
+        "duration": d.get("duration") or 0,
+        "thumb": "https://i.ytimg.com/vi/" + d.get("id", "") + "/hqdefault.jpg",
+    }))
+'
+        ;;
+    youtube)
+        id="${2:-}"; title="${3:-YouTube}"
+        [ -n "$id" ] || exit 1
+        url=$(ytdlp --no-warnings -f bestaudio -g "https://www.youtube.com/watch?v=$id" 2>/dev/null | head -1)
+        [ -n "$url" ] || { echo "could not get the audio" >&2; exit 1; }
+        start_mpv "$url" "$title"
+        ;;
+    file)
+        f="${2:-}"
+        [ -f "$f" ] || exit 1
+        start_mpv "$f" "$(basename "${f%.*}")"
+        ;;
+    stop)
+        stop_old
+        ;;
+    *)
+        sed -n '2,14p' "$0"; exit 1
+        ;;
+esac
