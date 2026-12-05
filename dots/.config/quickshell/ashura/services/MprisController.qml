@@ -70,8 +70,25 @@ Singleton {
 				}
 			}
 
+			// Ashura: the controls follow what is actually playing. A player
+			// that starts takes over (and, with media.onlyOnePlays, the others
+			// pause, so YouTube in the player, Spotify and a browser tab never
+			// talk over each other). A pause only hands over when something
+			// else is still playing; otherwise the paused one stays, ready to resume.
 			function onPlaybackStateChanged() {
-				if (root.trackedPlayer !== modelData) root.trackedPlayer = modelData;
+				if (modelData.isPlaying) {
+					root.trackedPlayer = modelData;
+					if (Config.options.media.onlyOnePlays) {
+						for (const p of Mpris.players.values) {
+							if (p && p !== modelData && p.isPlaying && p.canPause) p.pause();
+						}
+					}
+					return;
+				}
+				if (root.trackedPlayer === modelData) {
+					const other = Mpris.players.values.find(p => p && p !== modelData && p.isPlaying);
+					if (other) root.trackedPlayer = other;
+				}
 			}
 		}
 	}
