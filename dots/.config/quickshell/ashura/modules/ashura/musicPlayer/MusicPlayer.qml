@@ -291,8 +291,14 @@ Scope {
     Connections {
         target: GlobalStates
         function onMusicPlayerOpenChanged() {
-            if (GlobalStates.musicPlayerOpen) { MusicExtras.wanted = true; MusicExtras.recheck(); }
-            else keepBuilt.restart();
+            if (GlobalStates.musicPlayerOpen) { MusicExtras.wanted = true; MusicExtras.recheck(); root.loadVideo(); }
+            else {
+                keepBuilt.restart();
+                // nobody sees the video while closed: stop it and let go of its stream
+                root.videoSource = "";
+                videoProc.forRef = "";
+                root.videoBig = false;
+            }
         }
     }
 
