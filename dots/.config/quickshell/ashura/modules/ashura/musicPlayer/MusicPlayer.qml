@@ -304,7 +304,8 @@ Scope {
             current: root.pendingTitle === r.title || playingTitle === r.title });
         switch (root.source) {
         case "playing":
-            return MprisController.players.map(p => ({ kind: "player", player: p, art: MusicExtras.artFor(p),
+            // (a player that just quit can be null for a moment)
+            return MprisController.players.filter(p => p).map(p => ({ kind: "player", player: p, art: MusicExtras.artFor(p),
                 title: StringUtils.cleanMusicTitle(p.trackTitle) || Translation.tr("Unknown track"),
                 sub: `${MusicExtras.sourceName(MusicExtras.sourceOf(p))} · ${p.identity ?? ""}${p.isPlaying ? " · " + Translation.tr("playing") : ""}`,
                 dot: MusicExtras.sourceColour(MusicExtras.sourceOf(p)), current: p === root.player }));
