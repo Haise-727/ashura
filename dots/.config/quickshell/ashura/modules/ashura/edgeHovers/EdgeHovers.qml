@@ -21,6 +21,8 @@ import Quickshell.Hyprland
 //   left    hover -> a rail of icons (translator, booru); an icon opens the
 //           sidebar on that tab. Click -> sidebar.
 //   bottom  hover -> the music card; it stays while the pointer is on it.
+//           With the bar at the bottom (Settings, Bar) the music edge is the
+//           top one instead, so it never meets the bar's dashboard edge.
 //
 // The left strip is on the Top layer, so fullscreen windows cover it; the right
 // and bottom strips are on Overlay and still answer over a fullscreen window.
@@ -61,7 +63,8 @@ Scope {
     onRailHoveredChanged: if (!railHovered) railGrace.restart()
     onRailOpenChanged: if (!railOpen) root.railHovered = false
 
-    // ---- bottom: music ----
+    // ---- bottom (or top): music ----
+    readonly property bool musicAtTop: Config.options.bar.bottom
     property bool bottomEdgeHovered: false
     property bool musicHovered: false
     property bool musicOpen: false
@@ -144,7 +147,7 @@ Scope {
         signal clicked()
         screen: screenRef
         readonly property bool vertical: side === "left" || side === "right"
-        anchors { left: side === "left"; right: side === "right"; bottom: side === "bottom" }
+        anchors { left: side === "left"; right: side === "right"; bottom: side === "bottom"; top: side === "top" }
         implicitWidth: vertical ? root.depth : Math.round((screenRef?.width ?? 1920) * 0.30)
         implicitHeight: vertical ? Math.round((screenRef?.height ?? 1080) * 0.40) : root.depth
         exclusionMode: ExclusionMode.Ignore
@@ -366,9 +369,9 @@ Scope {
                 }
             }
 
-            // ---- bottom
+            // ---- bottom (top with the bar at the bottom)
             Strip {
-                side: "bottom"; screenRef: perScreen.modelData; edgeOn: AshuraSettings.edgeBottom
+                side: root.musicAtTop ? "top" : "bottom"; screenRef: perScreen.modelData; edgeOn: AshuraSettings.edgeBottom
                 overFullscreen: true                     // so does the music bar
                 onHoveredChanged: root.bottomEdgeHovered = hovered
                 // A click on the bottom edge opens the full music player
@@ -381,7 +384,8 @@ Scope {
             PanelWindow {
                 id: musicWin
                 screen: perScreen.modelData
-                anchors.bottom: true
+                anchors.bottom: !root.musicAtTop
+                anchors.top: root.musicAtTop
                 exclusionMode: ExclusionMode.Ignore
                 color: "transparent"
                 WlrLayershell.namespace: "quickshell:edgeMusic"
@@ -404,30 +408,35 @@ Scope {
                         Behavior on slide { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
                         width: parent.width
                         height: parent.height
-                        y: slide * (height + 2)
+                        y: (root.musicAtTop ? -1 : 1) * slide * (height + 2)
 
                         Rectangle {
                             id: barBg
                             x: musicWin.fillet
-                            anchors.bottom: parent.bottom
+                            y: root.musicAtTop ? 0 : parent.height - height
                             width: musicBar.implicitWidth
                             height: musicBar.implicitHeight
                             color: Appearance.colors.colLayer0
-                            topLeftRadius: Appearance.rounding.large
-                            topRightRadius: Appearance.rounding.large
+                            // round on the side away from the screen edge
+                            topLeftRadius: root.musicAtTop ? 0 : Appearance.rounding.large
+                            topRightRadius: root.musicAtTop ? 0 : Appearance.rounding.large
+                            bottomLeftRadius: root.musicAtTop ? Appearance.rounding.large : 0
+                            bottomRightRadius: root.musicAtTop ? Appearance.rounding.large : 0
                             MusicBar { id: musicBar; anchors.fill: parent }
                         }
                         RoundCorner {
-                            anchors { right: barBg.left; bottom: parent.bottom }
+                            x: barBg.x - width
+                            y: root.musicAtTop ? 0 : parent.height - height
                             implicitSize: musicWin.fillet
                             color: Appearance.colors.colLayer0
-                            corner: RoundCorner.CornerEnum.BottomRight
+                            corner: root.musicAtTop ? RoundCorner.CornerEnum.TopRight : RoundCorner.CornerEnum.BottomRight
                         }
                         RoundCorner {
-                            anchors { left: barBg.right; bottom: parent.bottom }
+                            x: barBg.x + barBg.width
+                            y: root.musicAtTop ? 0 : parent.height - height
                             implicitSize: musicWin.fillet
                             color: Appearance.colors.colLayer0
-                            corner: RoundCorner.CornerEnum.BottomLeft
+                            corner: root.musicAtTop ? RoundCorner.CornerEnum.TopLeft : RoundCorner.CornerEnum.BottomLeft
                         }
                     }
                 }
