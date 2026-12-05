@@ -26,6 +26,9 @@ import Quickshell.Hyprland
 //   pinned         keep open regardless of hover; cleared when the pointer
 //                  leaves the panel after visiting it
 //   centerOnScreen centre it on the screen instead of under the item
+//
+// With the bar at the bottom (Settings, Bar) everything is mirrored: the
+// panel rises out of the bar and the trigger strip is on the bottom edge.
 Scope {
     id: root
     required property Item anchorItem
@@ -58,6 +61,7 @@ Scope {
     // crosses it again does not bring it back and reaches what is beneath.
     property bool open: false
     readonly property bool shown: !GlobalStates.screenLocked && root.open
+    readonly property bool flip: Config.options.bar.bottom   // the bar is at the bottom
     readonly property real band: root.attached ? Appearance.sizes.barHeight : 0
     readonly property real fillet: root.attached ? Appearance.rounding.screenRounding : 0
     readonly property var screen: root.anchorItem?.QsWindow?.window?.screen ?? Quickshell.screens[0]
@@ -94,16 +98,16 @@ Scope {
     Timer { id: delay; interval: root.openDelay; onTriggered: root.armed = root.wanted }
     Timer { id: grace; interval: root.graceMs; onTriggered: root.update() }
 
-    // Fullscreen on this screen (a video, a game): the top edge stays quiet.
+    // Fullscreen on this screen (a video, a game): the bar's edge stays quiet.
     readonly property bool fullscreenHere: Hyprland.monitorFor(root.screen)?.activeWorkspace?.hasFullscreen ?? false
     onFullscreenHereChanged: if (fullscreenHere) root.triggerHovered = false
 
-    // The top-edge trigger strip (not while something is fullscreen).
+    // The trigger strip on the bar's edge (not while something is fullscreen).
     Loader {
         active: root.triggerFraction > 0 && !root.fullscreenHere
         sourceComponent: PanelWindow {
             screen: root.screen
-            anchors { top: true; left: true }
+            anchors { top: !root.flip; bottom: root.flip; left: true }
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
             WlrLayershell.namespace: `${root.namespace}:trigger`
@@ -128,7 +132,7 @@ Scope {
         // window when it opened cost the first frames of the slide (jitter).
         visible: true
         color: "transparent"
-        anchors { top: true; left: true }
+        anchors { top: !root.flip; bottom: root.flip; left: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: root.namespace
         WlrLayershell.layer: WlrLayer.Overlay
@@ -138,7 +142,8 @@ Scope {
         implicitWidth: root.contentWidth + Appearance.sizes.elevationMargin * 2 + root.fillet * 2
         implicitHeight: root.band + root.contentHeight + Appearance.sizes.elevationMargin * 2
         margins {
-            top: root.attached ? 0 : Appearance.sizes.barHeight - Appearance.sizes.elevationMargin
+            top: root.attached || root.flip ? 0 : Appearance.sizes.barHeight - Appearance.sizes.elevationMargin
+            bottom: root.attached || !root.flip ? 0 : Appearance.sizes.barHeight - Appearance.sizes.elevationMargin
             left: win.placeX
         }
         // Where the panel sits. Worked out when it opens and then KEPT while it
@@ -165,7 +170,7 @@ Scope {
         Item {
             id: inputArea
             x: hoverArea.x
-            y: hoverArea.y + root.band
+            y: hoverArea.y + (root.flip ? 0 : root.band)
             width: hoverArea.width
             height: root.contentHeight
         }
@@ -178,17 +183,19 @@ Scope {
         Item {
             id: hoverArea
             x: Appearance.sizes.elevationMargin
-            y: root.attached ? 0 : Appearance.sizes.elevationMargin
+            // Attached, it touches the screen edge on the bar's side; the
+            // spare margin (for the shadow) is on the other side.
+            y: root.attached ? (root.flip ? Appearance.sizes.elevationMargin * 2 : 0) : Appearance.sizes.elevationMargin
             width: root.contentWidth + root.fillet * 2
             height: root.band + root.contentHeight
             HoverHandler { onHoveredChanged: root.panelHovered = hovered && root.open }
 
-            // Attached: the card slides down out of the bar; detached: it drops
-            // a little and fades in.
+            // Attached: the card slides out of the bar; detached: it drops
+            // (or rises) a little and fades in.
             Item {
                 id: clipper
                 x: root.fillet
-                y: root.band
+                y: root.flip ? 0 : root.band
                 width: root.contentWidth
                 height: root.contentHeight
                 clip: root.attached
@@ -203,14 +210,15 @@ Scope {
                     Behavior on reveal { NumberAnimation { duration: root.attached ? 260 : 220; easing.type: root.shown ? Easing.OutQuint : Easing.InOutCubic } }
                     width: root.contentWidth
                     height: root.contentHeight
-                    y: root.attached ? -(1 - reveal) * height : -(1 - reveal) * 16
+                    y: (root.flip ? 1 : -1) * (1 - reveal) * (root.attached ? height : 16)
                     // Attached panels slide without fading: a fade crosses
                     // Hyprland's blur cut-off and flashes.
                     opacity: root.attached ? 1 : reveal
-                    topLeftRadius: root.attached ? 0 : Appearance.rounding.large
-                    topRightRadius: root.attached ? 0 : Appearance.rounding.large
-                    bottomLeftRadius: Appearance.rounding.large
-                    bottomRightRadius: Appearance.rounding.large
+                    // square where it joins the bar
+                    topLeftRadius: root.attached && !root.flip ? 0 : Appearance.rounding.large
+                    topRightRadius: root.attached && !root.flip ? 0 : Appearance.rounding.large
+                    bottomLeftRadius: root.attached && root.flip ? 0 : Appearance.rounding.large
+                    bottomRightRadius: root.attached && root.flip ? 0 : Appearance.rounding.large
                     color: root.attached ? Appearance.colors.colLayer0 : Appearance.m3colors.m3surfaceContainer
                     border.width: root.attached ? 0 : 1
                     border.color: Appearance.colors.colLayer0Border
@@ -232,18 +240,18 @@ Scope {
             RoundCorner {
                 visible: root.attached && hoverArea.filletNow > 0.5
                 x: root.fillet - hoverArea.filletNow
-                y: root.band
+                y: root.flip ? root.contentHeight - hoverArea.filletNow : root.band
                 implicitSize: hoverArea.filletNow
                 color: Appearance.colors.colLayer0
-                corner: RoundCorner.CornerEnum.TopRight
+                corner: root.flip ? RoundCorner.CornerEnum.BottomRight : RoundCorner.CornerEnum.TopRight
             }
             RoundCorner {
                 visible: root.attached && hoverArea.filletNow > 0.5
                 x: root.fillet + root.contentWidth
-                y: root.band
+                y: root.flip ? root.contentHeight - hoverArea.filletNow : root.band
                 implicitSize: hoverArea.filletNow
                 color: Appearance.colors.colLayer0
-                corner: RoundCorner.CornerEnum.TopLeft
+                corner: root.flip ? RoundCorner.CornerEnum.BottomLeft : RoundCorner.CornerEnum.TopLeft
             }
         }
     }
