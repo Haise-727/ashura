@@ -129,7 +129,10 @@ Singleton {
             likedProc.running = true;
         }
     }
-    onWantedChanged: { if (wanted && !statusProc.running) statusProc.running = true; root.refresh(); }
+    onWantedChanged: { if (wanted) root.recheck(); root.refresh(); }
+    // Ask again whether Spotify is signed in (after "ashura-spotify login",
+    // the player opening, or picking the Spotify source)
+    function recheck() { if (!statusProc.running) statusProc.running = true; }
     onSpotifyIdChanged: root.refresh()
     onIsSpotifyChanged: root.refresh()
     onSpotifySignedInChanged: root.refresh()
