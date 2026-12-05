@@ -13,6 +13,8 @@
 # Usage:
 #   ashura/install.sh              install (asks for sudo for packages)
 #   ashura/install.sh --dry-run    print what would happen, change nothing
+#   ashura/install.sh --upscale    also install the wallpaper upscaler (about 5 GB:
+#                                  PyTorch with CUDA, the models, CLIP)
 #   ashura/install.sh --no-packages --home DIR
 #                                  rehearse the file steps on another folder
 set -euo pipefail
@@ -24,6 +26,7 @@ DRY=0
 PACKAGES=1
 FONTS=1
 VENV=1
+UPSCALE=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -31,8 +34,9 @@ while [ $# -gt 0 ]; do
         --no-packages) PACKAGES=0 ;;
         --no-fonts) FONTS=0 ;;
         --no-venv) VENV=0 ;;
+        --upscale) UPSCALE=1 ;;
         --home) TARGET="$(readlink -f "$2")"; shift ;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -344,7 +348,8 @@ fi
 # `ashura-agenda` edits the dashboard calendar's items from a terminal;
 # `ashura-spotify login` signs the music bar in to Spotify once.
 # `ashura-play` plays YouTube and local music for the full player (mpv, no window).
-for cli in ashura-agenda ashura-spotify ashura-play; do
+# `ashura-upscale` upscales small wallpapers (the shell asks; see step 8).
+for cli in ashura-agenda ashura-spotify ashura-play ashura-upscale; do
     if [ ! -e "$TARGET/.local/bin/$cli" ]; then
         say "$cli on PATH"
         [ "$DRY" = 1 ] || printf 'rm -f "$T/.local/bin/%s"\n' "$cli" >> "$ROLLBACK"
@@ -352,6 +357,19 @@ for cli in ashura-agenda ashura-spotify ashura-play; do
         run ln -s "$TARGET/.config/quickshell/ashura/scripts/ashura/$cli" "$TARGET/.local/bin/$cli"
     fi
 done
+
+# ----------------------------------------------------------------- 8. upscaler (optional)
+# Small wallpapers can be upscaled on the GPU (the shell asks first, every time).
+# Big download, so only with --upscale; Settings, Wallpapers has an Install
+# button that runs the same thing later. Some models' licences do not allow
+# passing them on, so they are downloaded here, never shipped in the repo.
+if [ "$UPSCALE" = 1 ]; then
+    say "Wallpaper upscaler (PyTorch with CUDA, the models, CLIP)"
+    [ "$DRY" = 1 ] || printf 'rm -rf "$T/.local/share/ashura/upscale" "$T/.local/share/ashura/upscaled"\n' >> "$ROLLBACK"
+    run env HOME="$TARGET" "$TARGET/.config/quickshell/ashura/scripts/ashura/ashura-upscale" install
+else
+    note "Wallpaper upscaling not installed (about 5 GB): Settings, Wallpapers, Install, or rerun with --upscale"
+fi
 
 # ----------------------------------------------------------------- done
 if [ "$DRY" = 0 ]; then

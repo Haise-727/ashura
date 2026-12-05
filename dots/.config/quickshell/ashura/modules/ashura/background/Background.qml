@@ -178,7 +178,8 @@ Variants {
                     return - bgRoot.parallaxTotalPixelsY * usedFractionY;
                 }
 
-                source: bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.wallpaperPath
+                // The sharp copy when the picture was upscaled (Upscaler)
+                source: bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.wallpaperIsVideo ? bgRoot.wallpaperPath : Upscaler.shown(bgRoot.wallpaperPath)
                 fillMode: Image.PreserveAspectCrop
                 Behavior on x {
                     NumberAnimation {

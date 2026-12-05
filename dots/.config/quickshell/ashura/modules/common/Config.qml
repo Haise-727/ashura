@@ -140,6 +140,14 @@ Singleton {
                 property string wallpaperPath: ""
                 property string thumbnailPath: ""
                 property bool hideWhenFullscreen: true
+                // Small wallpapers: services/Upscaler.qml, scripts/ashura/ashura-upscale
+                property JsonObject upscale: JsonObject {
+                    property bool ask: true          // offer it for pictures smaller than the screen
+                    property string anime: "ultrasharp2"
+                    property string flat: "ultrasharp2"
+                    property string photo: "unidat"
+                    property list<string> skip: []   // pictures you said never for
+                }
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false
                     property bool autoVertical: false
