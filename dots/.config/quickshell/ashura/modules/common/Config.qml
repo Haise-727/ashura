@@ -174,7 +174,6 @@ Singleton {
                     property int shown: 10
                     property bool showAppIcons: true
                     property bool alwaysShowNumbers: false
-                    property int showNumberDelay: 300 // milliseconds
                     property list<string> numberMap: ["1", "2"] // Characters to show instead of numbers on workspace indicator
                     property bool useNerdFont: false
                 }
@@ -194,10 +193,6 @@ Singleton {
                 property int full: 101
                 property bool automaticSuspend: true
                 property int suspend: 3
-            }
-
-            property JsonObject calendar: JsonObject {
-                property string locale: "en-GB"
             }
 
             property JsonObject cheatsheet: JsonObject {
@@ -235,7 +230,6 @@ Singleton {
 
             property JsonObject language: JsonObject {
                 property JsonObject translator: JsonObject {
-                    property string engine: "auto" // Run `trans -list-engines` for available engines. auto should use google
                     property string targetLanguage: "auto" // Run `trans -list-all` for available languages
                     property string sourceLanguage: "auto"
                 }
@@ -298,7 +292,7 @@ Singleton {
             }
 
             property JsonObject osk: JsonObject {
-                property string layout: "qwerty_full"
+                property string layout: "English (US)"
                 property bool pinnedOnStartup: false
             }
 
@@ -317,7 +311,6 @@ Singleton {
                     property bool windows: true
                     property bool layers: false
                     property bool content: true
-                    property bool showLabel: false
                     property real opacity: 0.3
                     property real contentRegionOpacity: 0.8
                     property int selectionPadding: 5
@@ -377,8 +370,6 @@ Singleton {
                     property int delay: 300 // Delay before sending request. Reduces (potential) rate limits and lag.
                 }
                 property JsonObject booru: JsonObject {
-                    property bool allowNsfw: false
-                    property string defaultProvider: "yandere"
                     property int limit: 20
                     property JsonObject zerochan: JsonObject {
                         property string username: "[unset]"
