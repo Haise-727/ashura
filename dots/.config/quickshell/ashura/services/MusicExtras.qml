@@ -69,6 +69,41 @@ Singleton {
         }
     }
 
+    // ---- Where a song comes from (the music bar's source dot)
+    // "spotify", "youtube", "local", or "web" / "other"
+    function sourceOf(player) {
+        if (!player) return "other";
+        const who = `${player.identity ?? ""} ${player.desktopEntry ?? ""} ${player.dbusName ?? ""}`.toLowerCase();
+        const url = String(player.metadata?.["xesam:url"] ?? "").toLowerCase();
+        if (who.includes("spotify")) return "spotify";
+        if (url.includes("youtube.com") || url.includes("youtu.be") || url.includes("googlevideo.com")) return "youtube";
+        if (url.startsWith("file://") || url.startsWith("/")) return "local";
+        if (who.includes("firefox") || who.includes("chrom") || who.includes("brave")) return "web";
+        return "other";
+    }
+    function sourceColour(source) {
+        return source === "spotify" ? "#1ed760" : source === "youtube" ? "#ff4e45"
+            : source === "local" ? "#4fa3ff" : "#9e9e9e";
+    }
+    function sourceName(source) {
+        return source === "spotify" ? "Spotify" : source === "youtube" ? "YouTube"
+            : source === "local" ? Translation.tr("Local file") : source === "web" ? Translation.tr("Browser") : Translation.tr("Player");
+    }
+    readonly property string source: root.sourceOf(root.player)
+    // Cover art for songs whose player has none (YouTube audio played by
+    // ashura-play): the full player remembers the video thumbnail by title.
+    property var artByTitle: ({})
+    function rememberArt(title, url) {
+        const m = Object.assign({}, root.artByTitle);
+        m[title] = url;
+        root.artByTitle = m;
+    }
+    function artFor(player) {
+        if (!player) return "";
+        return player.trackArtUrl || (root.artByTitle[player.trackTitle] ?? "");
+    }
+    readonly property var likedSongs: localAdapter.items
+
     // ---- Spotify
     function refresh() {
         if (!root.wanted || !root.isSpotify || !root.spotifySignedIn) {
