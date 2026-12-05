@@ -153,7 +153,7 @@ Item {
                     urgency: line.notif?.notification?.urgency ?? NotificationUrgency.Normal
                 }
                 StyledText {
-                    Layout.maximumWidth: line.open ? -1 : parent.width * 0.45
+                    Layout.maximumWidth: line.open ? -1 : line.width * 0.42 // the line, not the row: no layout loop
                     Layout.fillWidth: line.open
                     elide: Text.ElideRight
                     text: line.notif?.summary ?? ""
