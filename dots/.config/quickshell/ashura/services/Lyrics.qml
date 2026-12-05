@@ -31,10 +31,18 @@ Singleton {
         let t = (title ?? "").replace(/\s*[\(\[][^\)\]]*(official|video|audio|lyric|mv|hd|4k|visuali[sz]er)[^\)\]]*[\)\]]/gi, "").trim();
         let a = (artist ?? "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
         const dash = t.indexOf(" - ");
+        const slash = t.search(/\s[／\/]\s/);
         if (dash > 0) {   // "Artist - Song" in the title wins over a channel name
             a = t.slice(0, dash).trim();
             t = t.slice(dash + 3).trim();
+        } else if (slash > 0) {   // "Song ／ Artist", common on vocaloid uploads
+            a = t.slice(slash + 3).trim();
+            t = t.slice(0, slash).trim();
         }
+        // "feat. Hatsune Miku" and the like are not part of the song's name
+        t = t.replace(/\s*[\(\[]?\s*(feat\.?|ft\.|featuring)\s.*$/i, "")
+             .replace(/\s*[\(\[]\s*vo\.?\s[^\)\]]*[\)\]]/i, "").trim();   // "(Vo. Kaai Yuki)"
+        a = a.replace(/\s*(feat\.?|ft\.|featuring)\s.*$/i, "").trim();
         return { title: t, artist: a };
     }
 
@@ -58,7 +66,11 @@ Singleton {
         root.index = -1;
         root.lines = [];
         root.status = "searching";
-        const url = `https://lrclib.net/api/search?track_name=${encodeURIComponent(c.title)}` + (c.artist ? `&artist_name=${encodeURIComponent(c.artist)}` : "");
+        root.ask(c, key, p, true);
+    }
+    // Ask LRCLIB; with no synced result for title + artist, ask once more by title alone
+    function ask(c, key, p, withArtist) {
+        const url = `https://lrclib.net/api/search?track_name=${encodeURIComponent(c.title)}` + (withArtist && c.artist ? `&artist_name=${encodeURIComponent(c.artist)}` : "");
         const xhr = new XMLHttpRequest();
         xhr.open("GET", url);
         xhr.onreadystatechange = () => {
@@ -77,6 +89,7 @@ Singleton {
             } catch (e) {
                 root.lines = [];
             }
+            if (root.lines.length === 0 && withArtist && c.artist) { root.ask(c, key, p, false); return; }
             root.status = root.lines.length > 0 ? "found" : "none";
         };
         xhr.send();
