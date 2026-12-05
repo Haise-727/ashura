@@ -10,23 +10,29 @@ import Quickshell.Io
  * Small wallpapers made sharp (scripts/ashura/ashura-upscale does the work).
  *
  * When the wallpaper changes to a picture smaller than the screen (from any
- * picker, the random button or Settings), a card offers to upscale it
- * (modules/ashura/upscalePrompt). Nothing is ever upscaled without a yes.
- * The kind of picture (anime, flat art, photo) is guessed by CLIP and can be
- * changed on the card; each kind has its model (Settings, Wallpapers).
+ * picker, the random wallpaper or Settings), a card offers to upscale it
+ * (modules/ashura/upscalePrompt). Nothing is upscaled without a yes, except a
+ * whole folder started by hand in Settings, Wallpapers.
  *
- * The sharp copy lives in ~/.local/share/ashura/upscaled; the wallpaper
- * setting keeps naming the original and the background shows the copy in its
- * place (shown()).
+ * The upscaled picture takes the original's place (same name, same format);
+ * the original moves into a "lo res" folder next to it, and "Use the
+ * original" puts it back. So the wallpaper setting and folder syncing never
+ * see a new name.
+ *
+ * The kind of picture (anime, flat art, photo) is guessed by CLIP and can be
+ * changed on the card; each kind has its model (Settings, Wallpapers). A
+ * model that is not downloaded yet is fetched the first time it is used.
  */
 Singleton {
     id: root
 
     readonly property string tool: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/ashura-upscale`
-    readonly property string indexPath: `${FileUtils.trimFileProtocol(Directories.home)}/.local/share/ashura/upscaled/index.json`
+    readonly property string home: FileUtils.trimFileProtocol(Directories.home)
+    readonly property string indexPath: `${home}/.local/share/ashura/upscale/upscaled.json`
+    readonly property string jobPath: `${home}/.cache/ashura/upscale-job.json`
     readonly property var options: Config.options.background.upscale
 
-    // What each kind can use, best first. Purposes come from the tool.
+    // What each kind can use, best first.
     readonly property var kinds: [
         { key: "anime", name: Translation.tr("Anime"), icon: "brush", models: ["ultrasharp2", "unidat", "anime6b", "apisr"] },
         { key: "flat", name: Translation.tr("Flat art"), icon: "category", models: ["ultrasharp2", "animesharp4", "anime6b"] },
@@ -34,29 +40,36 @@ Singleton {
     ]
     function kindInfo(key) { return root.kinds.find(k => k.key === key) ?? root.kinds[0]; }
     function modelFor(kind) { return root.options[kind] ?? "ultrasharp2"; }
-    property var models: ({})          // key -> {name, for, licence, installed}
+    property var models: ({})          // key -> {name, for, licence, mb, installed}
     function modelName(key) { return root.models[key]?.name ?? key; }
-    function modelPurpose(key) { return root.models[key]?.for ?? ""; }
+    function modelInstalled(key) { return root.models[key]?.installed ?? false; }
+    // What it is for, and when it still has to be downloaded, that it will be.
+    function modelPurpose(key) {
+        const m = root.models[key];
+        if (!m) return "";
+        return m.installed ? m.for : `${m.for} ${Translation.tr("Downloads the first time it is used (%1 MB).").arg(m.mb)}`;
+    }
 
     // ---------------------------------------------------------------- state
-    property bool ready: false         // venv and at least one model
-    property int copies: 0
-    property real bytes: 0
-    property var index: ({})           // original path -> {out, model, ...}
-    // The card: {path, w, h} while it asks; kind and guessing fill in.
+    property bool ready: false         // the venv is there
+    property var index: ({})           // picture -> {model, from, size}
+    function upscaled(path) { return root.index[FileUtils.trimFileProtocol(String(path ?? ""))] ?? null; }
+    // The card: {path, w, h} while it asks; the kind fills in when guessed.
     property var pending: null
     property string pendingKind: ""
     property bool guessing: false
     property bool working: false
     property string error: ""
-    property string lastDone: ""       // a picture just upscaled (the card says so)
+    property string lastDone: ""       // the picture just upscaled (the card says so)
+    // A folder job (Settings): {state, dir, done, total, failed, current, model}
+    property var job: ({})
+    readonly property bool jobRunning: root.job.state === "running" || root.job.state === "cancelling"
 
-    // The picture the background should draw for this wallpaper.
-    function shown(path) {
-        const e = root.index[FileUtils.trimFileProtocol(String(path ?? ""))];
-        return e?.out ? e.out : path;
-    }
-    function copyOf(path) { return root.index[FileUtils.trimFileProtocol(String(path ?? ""))] ?? null; }
+    // The background reads the file again after it was upscaled in place:
+    // its path did not change, so it is blanked for a moment.
+    property bool reloading: false
+    Timer { id: reloadTimer; interval: 60; onTriggered: root.reloading = false }
+    function reload() { root.reloading = true; reloadTimer.restart(); }
 
     // The biggest screen, in pixels.
     readonly property var screenSize: {
@@ -68,20 +81,20 @@ Singleton {
         }
         return { w: w || 1920, h: h || 1080 };
     }
-    function isStill(p) { return /\.(jpe?g|png|webp|bmp|avif)$/i.test(p ?? ""); }
+    function isStill(p) { return /\.(jpe?g|png|webp)$/i.test(p ?? ""); }
+    function sizeArgs() { return ["--width", String(root.screenSize.w), "--height", String(root.screenSize.h)]; }
 
-    // ---------------------------------------------------------------- flow
+    // ---------------------------------------------------------------- one picture
     // A new wallpaper: ask when it is small (and not done or declined).
     function check(path, force) {
         path = FileUtils.trimFileProtocol(String(path ?? ""));
-        if (!root.isStill(path) || root.working) return;
-        if (!force && (!root.options.ask || root.options.skip.includes(path) || root.copyOf(path))) return;
+        if (!root.isStill(path) || root.working || path.includes("/lo res/")) return;
+        if (!force && (!root.options.ask || root.options.skip.includes(path) || root.upscaled(path))) return;
         root.error = "";
         root.lastDone = "";
         statusProc.running = false;      // installed since the last look?
         statusProc.running = true;
         infoProc.path = path;
-        infoProc.force = force ?? false;
         infoProc.running = false;
         infoProc.running = true;
     }
@@ -90,8 +103,7 @@ Singleton {
         root.working = true;
         root.error = "";
         runProc.path = root.pending.path;
-        runProc.command = [root.tool, "run", root.pending.path, "--model", model,
-            "--width", String(root.screenSize.w), "--height", String(root.screenSize.h)];
+        runProc.command = [root.tool, "run", root.pending.path, "--model", model].concat(root.sizeArgs());
         runProc.running = true;
     }
     function dismiss() { if (!root.working) { root.pending = null; root.lastDone = ""; root.error = ""; } }
@@ -99,19 +111,22 @@ Singleton {
         if (root.pending) Config.options.background.upscale.skip = root.options.skip.concat([root.pending.path]);
         root.dismiss();
     }
-    // Back to the original picture (the copy is deleted).
-    function forget(path) {
-        forgetProc.command = [root.tool, "forget", FileUtils.trimFileProtocol(String(path))];
-        forgetProc.running = true;
+    // Back to the original picture (out of "lo res").
+    function restore(path) {
+        restoreProc.path = FileUtils.trimFileProtocol(String(path));
+        restoreProc.command = [root.tool, "restore", restoreProc.path];
+        restoreProc.running = true;
     }
-    function clearAll() {
-        clearProc.running = true;
+
+    // ---------------------------------------------------------------- folders
+    // model: a model key for every picture, or "auto" (guess each, then the
+    // kind's model). Runs on its own, so closing Settings does not stop it.
+    function upscaleFolder(dir, model) {
+        if (root.jobRunning) return;
+        Quickshell.execDetached(["setsid", root.tool, "folder", dir, "--model", model,
+            "--anime", root.modelFor("anime"), "--flat", root.modelFor("flat"), "--photo", root.modelFor("photo")].concat(root.sizeArgs()));
     }
-    function refresh() {
-        statusProc.running = false; statusProc.running = true;
-        modelsProc.running = false; modelsProc.running = true;
-        indexFile.reload();
-    }
+    function cancelFolder() { Quickshell.execDetached([root.tool, "cancel"]); }
 
     function startGuess() {
         if (!root.ready || !root.pending || root.pendingKind !== "" || root.guessing) return;
@@ -119,6 +134,11 @@ Singleton {
         guessProc.path = root.pending.path;
         guessProc.running = false;
         guessProc.running = true;
+    }
+    function refresh() {
+        statusProc.running = false; statusProc.running = true;
+        modelsProc.running = false; modelsProc.running = true;
+        indexFile.reload();
     }
 
     // Wallpaper changes from anywhere. Not the first value at start-up, and
@@ -133,24 +153,46 @@ Singleton {
 
     Component.onCompleted: refresh()
 
-    // ---------------------------------------------------------------- processes
+    // ---------------------------------------------------------------- files and processes
     FileView {
         id: indexFile
         path: root.indexPath
         watchChanges: true
+        printErrors: false
         onFileChanged: reload()
-        onLoaded: { try { root.index = JSON.parse(text()); } catch (e) { root.index = {}; } }
-        onLoadFailed: root.index = {}
+        // The current wallpaper was upscaled or put back (by this process,
+        // the Settings window or a folder job): read its file again.
+        function apply(next) {
+            const p = Config.options.background.wallpaperPath;
+            const changed = JSON.stringify(root.index[p] ?? null) !== JSON.stringify(next[p] ?? null);
+            root.index = next;
+            if (changed) root.reload();
+        }
+        onLoaded: { try { apply(JSON.parse(text())); } catch (e) { apply({}); } }
+        onLoadFailed: apply({})
+    }
+    FileView {
+        id: jobFile
+        path: root.jobPath
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            let j = {};
+            try { j = JSON.parse(text()); } catch (e) { return; }
+            const wasRunning = root.jobRunning;
+            root.job = j;
+            // A folder job finished: show the sharp wallpaper if it was in it,
+            // and newly downloaded models.
+            if (wasRunning && !root.jobRunning) { root.reload(); root.refresh(); }
+        }
     }
     Process {
         id: statusProc
         command: [root.tool, "status"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try {
-                    const s = JSON.parse(text);
-                    root.ready = s.ready; root.copies = s.copies; root.bytes = s.bytes;
-                } catch (e) { root.ready = false; }
+                try { root.ready = JSON.parse(text).ready; } catch (e) { root.ready = false; }
                 root.startGuess();
             }
         }
@@ -171,21 +213,18 @@ Singleton {
     Process {
         id: infoProc
         property string path
-        property bool force: false
         command: [root.tool, "info", path]
         stdout: StdioCollector {
             onStreamFinished: {
                 let s;
                 try { s = JSON.parse(text); } catch (e) { return; }
                 if (!s.w) return;
-                // Smaller than the screen in either direction (covering it
-                // needs more than 5 % zoom).
+                // Smaller than the screen: covering it needs more than 5 % zoom.
                 const zoom = Math.max(root.screenSize.w / s.w, root.screenSize.h / s.h);
                 if (zoom <= 1.05) return;
                 root.pending = { path: infoProc.path, w: s.w, h: s.h, zoom: zoom };
                 root.pendingKind = "";
                 root.startGuess();                  // not installed: the card offers the install
-
             }
         }
     }
@@ -212,8 +251,8 @@ Singleton {
                 try { s = JSON.parse(text.trim().split("\n").pop()); } catch (e) {}
                 if (s.out) {
                     root.lastDone = runProc.path;
-                    indexFile.reload();
-                    statusProc.running = true;
+                    if (runProc.path === Config.options.background.wallpaperPath) root.reload();
+                    root.refresh();
                 } else {
                     root.error = s.error ?? Translation.tr("The upscale failed");
                 }
@@ -221,19 +260,21 @@ Singleton {
         }
     }
     Process {
-        id: forgetProc
-        onExited: root.refresh()
-    }
-    Process {
-        id: clearProc
-        command: [root.tool, "clear"]
-        onExited: root.refresh()
+        id: restoreProc
+        property string path
+        onExited: {
+            if (restoreProc.path === Config.options.background.wallpaperPath) root.reload();
+            root.refresh();
+        }
     }
 
     IpcHandler {
         target: "upscaler"
         // Offer it for the current wallpaper even if it was declined before.
         function offer(): void { root.check(Config.options.background.wallpaperPath, true); }
-        function original(): void { root.forget(Config.options.background.wallpaperPath); }
+        function original(): void { root.restore(Config.options.background.wallpaperPath); }
+        // The background reads the wallpaper file again (after a restore from
+        // the Settings window, which is another process).
+        function reloadWallpaper(): void { root.reload(); }
     }
 }
