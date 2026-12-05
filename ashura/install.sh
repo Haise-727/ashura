@@ -64,6 +64,7 @@ PKGS=(
     gnome-system-monitor                            # Ctrl+Shift+Esc, task manager button
     blueman nm-connection-editor                    # Bluetooth and network buttons
     mpv-mpris                                       # lofi stream in the player card
+    yt-dlp                                          # YouTube search and audio for the full music player
     qt6ct                                           # Qt apps take the palette through it
     fuzzel                                          # launcher when the shell is not running
 )
@@ -342,7 +343,8 @@ fi
 # ----------------------------------------------------------------- 7. small CLIs
 # `ashura-agenda` edits the dashboard calendar's items from a terminal;
 # `ashura-spotify login` signs the music bar in to Spotify once.
-for cli in ashura-agenda ashura-spotify; do
+# `ashura-play` plays YouTube and local music for the full player (mpv, no window).
+for cli in ashura-agenda ashura-spotify ashura-play; do
     if [ ! -e "$TARGET/.local/bin/$cli" ]; then
         say "$cli on PATH"
         [ "$DRY" = 1 ] || printf 'rm -f "$T/.local/bin/%s"\n' "$cli" >> "$ROLLBACK"
