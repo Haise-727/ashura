@@ -40,6 +40,10 @@ Scope {
     property int queuePos: -1
     property bool videoMode: false
     property bool lyricsMode: false
+    property string videoSource: ""   // the stage's video stream, when shown
+    // The window is only built while open (and a minute after), so these reach into it
+    signal clearSearch()
+    signal focusSearch()
     // YouTube shows your playlists until you search (then the results; clearing brings them back)
     readonly property bool searching: (root.results[root.source]?.length ?? 0) > 0 || (root.busy && searchProc.forSource === root.source)
     readonly property bool showPlaylistGrid: root.source === "youtube" && !root.openPlaylist && !root.searching
@@ -219,13 +223,13 @@ Scope {
     Process {
         id: videoProc
         property string forRef
-        stdout: StdioCollector { onStreamFinished: { if (videoProc.forRef === root.currentItem?.ref) stageVideo.source = text.trim(); } }
+        stdout: StdioCollector { onStreamFinished: { if (videoProc.forRef === root.currentItem?.ref) root.videoSource = text.trim(); } }
     }
     function loadVideo() {
-        if (!root.videoMode || !root.currentIsYoutube) { stageVideo.stop(); stageVideo.source = ""; return; }
-        if (videoProc.forRef === root.currentItem.ref && stageVideo.source.toString() !== "") return;
+        if (!root.videoMode || !root.currentIsYoutube) { root.videoSource = ""; return; }
+        if (videoProc.forRef === root.currentItem.ref && root.videoSource !== "") return;
         videoProc.forRef = root.currentItem.ref;
-        stageVideo.source = "";
+        root.videoSource = "";
         videoProc.command = [root.playScript, "video", root.currentItem.ref];
         videoProc.running = true;
     }
@@ -233,7 +237,7 @@ Scope {
     onCurrentItemChanged: loadVideo()
 
     onSourceChanged: {
-        search.text = "";
+        root.clearSearch();
         root.openPlaylist = null;
         if (source === "local" && !localScan.running) localScan.running = true;
         if (source === "youtube" && !(root.results["playlists"]?.length > 0)) root.loadPlaylists();
@@ -298,7 +302,16 @@ Scope {
         else root.play(row.ref, row.title, row.art);
     }
 
-    PanelWindow {
+    // Built when opened and dropped a minute after closing: the player (and
+    // Qt's video engine in it) costs about 60 MB only while it is in use.
+    Timer { id: keepBuilt; interval: 60000 }
+    Connections {
+        target: GlobalStates
+        function onMusicPlayerOpenChanged() { if (!GlobalStates.musicPlayerOpen) keepBuilt.restart(); }
+    }
+    LazyLoader {
+        active: GlobalStates.musicPlayerOpen || keepBuilt.running
+        component: PanelWindow {
         id: win
         visible: GlobalStates.musicPlayerOpen || sheet.y < win.height
         screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
@@ -325,7 +338,9 @@ Scope {
             width: Math.min(1280, win.width - 80)
             height: 640
             anchors.horizontalCenter: parent.horizontalCenter
-            y: GlobalStates.musicPlayerOpen ? win.height - height : win.height + 10
+            property bool up: false   // set after creation so a new window still slides in
+            Component.onCompleted: Qt.callLater(() => sheet.up = Qt.binding(() => GlobalStates.musicPlayerOpen))
+            y: sheet.up ? win.height - height : win.height + 10
             Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
             topLeftRadius: Appearance.rounding.verylarge
             topRightRadius: Appearance.rounding.verylarge
@@ -503,6 +518,11 @@ Scope {
                                     MaterialSymbol { text: root.busy ? "hourglass_top" : "search"; iconSize: 20; color: Appearance.colors.colSubtext }
                                     TextInput {
                                         id: search
+                                        Connections {
+                                            target: root
+                                            function onClearSearch() { search.text = ""; }
+                                            function onFocusSearch() { search.forceActiveFocus(); }
+                                        }
                                         Layout.fillWidth: true
                                         clip: true
                                         font.family: Appearance.font.family.main
@@ -706,13 +726,14 @@ Scope {
                         VideoOutput {
                             id: stageVideoOut
                             anchors.fill: parent
-                            visible: root.videoMode && !root.lyricsMode && root.currentIsYoutube && stageVideo.source.toString() !== ""
+                            visible: root.videoMode && !root.lyricsMode && root.currentIsYoutube && root.videoSource !== ""
                             fillMode: VideoOutput.PreserveAspectFit
                         }
                         // No audio output: the sound comes from the player, this is picture only
                         MediaPlayer {
                             id: stageVideo
                             videoOutput: stageVideoOut
+                            source: root.videoSource
                             onMediaStatusChanged: {
                                 if (mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferedMedia) {
                                     stageVideo.setPosition(Math.round((root.player?.position ?? 0) * 1000));
@@ -1003,6 +1024,7 @@ Scope {
             }
         }
     }
+    }
 
     component SourceRow: Rectangle {
         id: srcItem
@@ -1054,7 +1076,7 @@ Scope {
                     return;
                 }
                 root.source = srcItem.key;
-                if (!["playing", "spotify"].includes(srcItem.key)) search.forceActiveFocus();
+                if (!["playing", "spotify"].includes(srcItem.key)) root.focusSearch();
             }
         }
         StyledToolTip { extraVisibleCondition: srcMouse.containsMouse && srcItem.removable; text: Translation.tr("Right click to remove") }
