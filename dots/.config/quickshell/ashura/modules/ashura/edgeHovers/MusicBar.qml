@@ -49,6 +49,14 @@ Item {
         spacing: 8
         MaterialSymbol { text: "music_off"; iconSize: Appearance.font.pixelSize.huge; color: Appearance.colors.colSubtext }
         StyledText { text: Translation.tr("Nothing playing"); color: Appearance.colors.colSubtext }
+        RippleButton {
+            implicitHeight: 32
+            implicitWidth: pickText.implicitWidth + 24
+            buttonRadius: 16
+            colBackground: Appearance.colors.colLayer2
+            onClicked: GlobalStates.musicPlayerOpen = true
+            contentItem: StyledText { id: pickText; anchors.centerIn: parent; text: Translation.tr("Pick something"); color: Appearance.colors.colOnLayer2 }
+        }
     }
 
     ColumnLayout {
@@ -80,21 +88,38 @@ Item {
                 Image {
                     id: art
                     anchors.fill: parent
-                    source: root.player?.trackArtUrl ?? ""
+                    source: MusicExtras.artFor(root.player)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                }
+                // A5: a click on the cover opens the full player
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: GlobalStates.musicPlayerOpen = true
                 }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 1
-                StyledText {
+                RowLayout {
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || Translation.tr("Unknown track")
-                    font.pixelSize: Appearance.font.pixelSize.large
-                    color: Appearance.colors.colOnLayer0
+                    spacing: 8
+                    // A1: where it plays from: green Spotify, red YouTube, blue local
+                    Rectangle {
+                        implicitWidth: 9; implicitHeight: 9; radius: 5
+                        color: MusicExtras.sourceColour(MusicExtras.source)
+                        StyledToolTip { extraVisibleCondition: dotHover.hovered; text: MusicExtras.sourceName(MusicExtras.source) }
+                        HoverHandler { id: dotHover }
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || Translation.tr("Unknown track")
+                        font.pixelSize: Appearance.font.pixelSize.large
+                        color: Appearance.colors.colOnLayer0
+                    }
                 }
                 StyledText {
                     Layout.fillWidth: true
@@ -188,6 +213,22 @@ Item {
                         color: MprisController.loopState === MprisLoopState.None ? Appearance.colors.colSubtext : Appearance.colors.colPrimary
                     }
                 }
+            }
+
+            // A5: open the full player
+            RippleButton {
+                implicitWidth: 34; implicitHeight: 34
+                buttonRadius: 17
+                colBackground: "transparent"
+                colBackgroundHover: Appearance.colors.colLayer1Hover
+                onClicked: GlobalStates.musicPlayerOpen = true
+                contentItem: MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "open_in_full"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Appearance.colors.colOnLayer0
+                }
+                StyledToolTip { text: Translation.tr("Open the full player") }
             }
         }
 
