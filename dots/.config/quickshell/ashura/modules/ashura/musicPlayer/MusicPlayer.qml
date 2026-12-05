@@ -460,7 +460,7 @@ Scope {
                                     Rectangle {
                                         anchors.bottom: parent.bottom
                                         width: parent.width
-                                        height: Math.max(2, parent.height * parent.level)
+                                        height: Math.max(2, parent.height * Math.min(1, parent.level * (1 + CavaFeed.dropPulse * 0.6)))   // surges on a drop
                                         radius: width / 2
                                         gradient: Gradient {
                                             GradientStop { position: 0; color: ColorUtils.transparentize(Appearance.colors.colPrimary, 1) }
@@ -717,6 +717,10 @@ Scope {
                             Rectangle {
                                 id: stage
                                 Layout.alignment: Qt.AlignHCenter
+                                // a small kick on each beat, a bright rim on a drop (CavaFeed)
+                                scale: 1 + CavaFeed.beatPulse * 0.025
+                                border.width: CavaFeed.dropPulse > 0.05 ? 3 : 0
+                                border.color: Qt.alpha(Appearance.colors.colPrimary, CavaFeed.dropPulse)
                                 implicitWidth: root.lyricsMode || (root.videoMode && root.currentIsYoutube) ? 340 : 260
                                 implicitHeight: root.lyricsMode ? 260 : root.videoMode && root.currentIsYoutube ? 191 : 260
                                 Behavior on implicitWidth { NumberAnimation { duration: 200 } }

@@ -73,7 +73,8 @@ Scope {
                         width: barRow.barWidth
                         // cava's raw config outputs 0..1000
                         readonly property real taper: Math.pow(Math.sin(Math.PI * (index + 0.5) / barRow.mirrored.length), 0.7)
-                        height: Math.max(2, Math.min(1, (barRow.mirrored[index] ?? 0) / CavaFeed.peak) * root.maxHeight * taper)   // scaled to the music's own peak
+                        // scaled to the music's own peak; drops (CavaFeed) make them stand taller
+                        height: Math.max(2, Math.min(1, (barRow.mirrored[index] ?? 0) / CavaFeed.peak * (1 + CavaFeed.dropPulse * 0.6)) * root.maxHeight * taper)
                         // round on top, square at the bottom: they stand flat on the edge
                         topLeftRadius: width / 2
                         topRightRadius: width / 2
