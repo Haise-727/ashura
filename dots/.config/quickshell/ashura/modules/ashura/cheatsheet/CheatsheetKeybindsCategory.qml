@@ -13,6 +13,7 @@ import Quickshell
 Column {
     id: root
     required property string categoryName
+    property string query: "" // Ashura: search filter (all words must match)
     readonly property bool isCategorized: categoryName?.length > 0
     property int maxBindWidth: 0
     property real columnSpacing: 40
@@ -103,6 +104,17 @@ Column {
         font.pixelSize: Appearance.font.pixelSize.title
     }
 
+    // Ashura: a bind matches the search when every word is in its text or keys
+    function matches(bind) {
+        const words = root.query.toLowerCase().split(/[\s+]+/).filter(w => w.length > 0);
+        if (words.length === 0) return true;
+        const keyList = root.modMaskToStringList(bind.modmask).concat([bind.key]);
+        const keyTokens = keyList.map(k => k.toLowerCase());
+        const hay = `${bind.description} ${keyList.join(" ")}`.toLowerCase();
+        // one letter or digit means a key ("super s"), longer words search the text too
+        return words.every(w => w.length === 1 ? keyTokens.includes(w) : hay.includes(w));
+    }
+
     function hasDescription(bind) {
         return bind.description?.length > 0;
     }
@@ -153,9 +165,9 @@ Column {
             id: repeater
             model: {
                 if (!root.isCategorized) {
-                    return HyprlandKeybinds.keybinds.filter(bind => root.hasDescription(bind) && root.isUncategorized(bind) && !root.containsNonFirstRepetitive(bind));
+                    return HyprlandKeybinds.keybinds.filter(bind => root.hasDescription(bind) && root.isUncategorized(bind) && !root.containsNonFirstRepetitive(bind) && root.matches(bind));
                 }
-                return HyprlandKeybinds.keybinds.filter(bind => root.hasDescription(bind) && root.isCategory(bind, root.categoryName) && !root.containsNonFirstRepetitive(bind));
+                return HyprlandKeybinds.keybinds.filter(bind => root.hasDescription(bind) && root.isCategory(bind, root.categoryName) && !root.containsNonFirstRepetitive(bind) && root.matches(bind));
             }
             delegate: BindLine {
                 required property var modelData
