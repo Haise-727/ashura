@@ -1,79 +1,158 @@
 #!/usr/bin/env bash
-# Ashura: play music for the full player (no app window needed).
+# Ashura: music for the full player, played by one mpv with no window.
 #
-#   ashura-play search "<words>"    YouTube search: one JSON object per line
-#                                   {id, title, channel, duration, thumb}
-#   ashura-play youtube <id> [title] play that video's audio
-#   ashura-play file <path>          play a local file
-#   ashura-play stop                 stop what ashura-play started
+#   ashura-play search "<words>" [source]   one JSON object per line:
+#                                           {id, title, channel, duration, thumb}
+#                                           source: youtube (default) or soundcloud
+#   ashura-play first "<words>"             the best YouTube match only
+#   ashura-play play  <ref> <title> [thumb] play now (replaces what plays)
+#   ashura-play queue <ref> <title> [thumb] add to the end of the queue
+#   ashura-play status                      {"pos": n, "items": [{title, thumb, ref}]}
+#   ashura-play video <ref>                 a video-only stream URL (for the stage)
+#   ashura-play playlists                   your YouTube playlists (Firefox sign-in)
+#   ashura-play list <url>                  the songs of a playlist
+#   ashura-play jump <n>                    play queue item n now
+#   ashura-play stop
 #
-# Playback is one mpv (no video window) with the mpris plugin, so the music
-# bar and the full player control it like any other player. Starting a new
-# song replaces the last one. yt-dlp comes from the system if installed,
-# otherwise through uvx (first use downloads it once).
+# <ref> is a YouTube id, a SoundCloud or other page URL, or a local file.
+# One mpv keeps running while music plays, so the next song starts without
+# a new process (no stutter), and mpv fetches the next queued song before the
+# current one ends (--prefetch-playlist, gapless audio). Its MPRIS plugin
+# makes it a normal player for the music bar.
 
 set -u
 state="${XDG_RUNTIME_DIR:-/tmp}/ashura-play"
 mkdir -p "$state"
+sock="$state/mpv.sock"
 pidfile="$state/mpv.pid"
+meta="$state/queue.jsonl"   # one line per queued item, same order as mpv's playlist
 
 ytdlp() {
     if command -v yt-dlp >/dev/null 2>&1; then yt-dlp "$@"; else uvx --quiet yt-dlp "$@"; fi
 }
-
-stop_old() {
-    if [ -f "$pidfile" ]; then
-        pid=$(cat "$pidfile")
-        # only our own mpv: check its command line before killing
-        if [ -n "$pid" ] && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "ashura-play"; then
-            kill "$pid" 2>/dev/null
-        fi
-        rm -f "$pidfile"
-    fi
+ipc() { # <json command>
+    printf '%s\n' "$1" | socat -t 2 - "UNIX-CONNECT:$sock" 2>/dev/null
 }
-
-start_mpv() { # <url-or-path> <title>
-    stop_old
-    setsid mpv --no-video --no-terminal --idle=no \
-        --title="ashura-play" --force-media-title="$2" \
-        --input-ipc-server="$state/mpv.sock" "$1" >/dev/null 2>&1 < /dev/null &
+alive() {
+    [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null && [ -S "$sock" ]
+}
+ensure_mpv() {
+    alive && return
+    rm -f "$sock" "$meta"
+    setsid mpv --idle=yes --no-video --no-terminal --force-window=no \
+        --title="ashura-play" --gapless-audio=yes --prefetch-playlist=yes \
+        --cache=yes --demuxer-max-bytes=64MiB --input-ipc-server="$sock" \
+        --script="$(dirname "$(readlink -f "$0")")/ashura-play.lua" \
+        >/dev/null 2>&1 < /dev/null &
     echo $! > "$pidfile"
+    for _ in $(seq 40); do [ -S "$sock" ] && break; sleep 0.05; done
 }
-
-case "${1:-}" in
-    search)
-        q="${2:-}"
-        [ -n "$q" ] || exit 1
-        ytdlp --flat-playlist --no-warnings -j "ytsearch15:$q" 2>/dev/null | python3 -c '
+resolve() { # <ref> -> a playable URL or path
+    case "$1" in
+        /*) printf '%s' "$1" ;;
+        radio:*) printf '%s' "${1#radio:}" ;;   # a radio stream, played as is
+        ytdl://*) printf '%s' "$1" ;;           # resolved by mpv when it gets there
+        http*) ytdlp --no-warnings -f bestaudio -g "$1" 2>/dev/null | head -1 ;;
+        *) ytdlp --no-warnings -f bestaudio -g "https://www.youtube.com/watch?v=$1" 2>/dev/null | head -1 ;;
+    esac
+}
+jstr() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+add() { # <mode replace|append-play> <ref> <title> <thumb>
+    url=$(resolve "$2")
+    [ -n "$url" ] || { echo "could not get the audio" >&2; exit 1; }
+    ensure_mpv
+    item=$(python3 -c 'import json,sys; print(json.dumps({"ref":sys.argv[1],"title":sys.argv[2],"thumb":sys.argv[3]}))' "$2" "$3" "$4")
+    if [ "$1" = replace ]; then printf '%s\n' "$item" > "$meta"; else printf '%s\n' "$item" >> "$meta"; fi
+    ipc "{\"command\": [\"loadfile\", $(jstr "$url"), \"$1\", -1, {\"force-media-title\": $(jstr "$3")}]}" >/dev/null
+    [ "$1" = replace ] && ipc '{"command": ["set_property", "pause", false]}' >/dev/null
+    true
+}
+search() { # <prefix:words>
+    ytdlp --flat-playlist --no-warnings -j "$1" 2>/dev/null | python3 -c '
 import json, sys
 for line in sys.stdin:
     try: d = json.loads(line)
     except Exception: continue
-    print(json.dumps({
-        "id": d.get("id", ""),
-        "title": d.get("title", ""),
+    vid = d.get("id", "")
+    thumbs = d.get("thumbnails") or []
+    thumb = thumbs[-1].get("url", "") if thumbs else ""
+    if d.get("ie_key", "").lower().startswith("youtube") or not thumb:
+        thumb = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg" if d.get("ie_key", "Youtube").lower().startswith("youtube") else thumb
+    ref = vid if d.get("ie_key", "Youtube").lower().startswith("youtube") else (d.get("url") or d.get("webpage_url") or "")
+    print(json.dumps({"id": ref, "title": d.get("title", ""),
         "channel": d.get("channel") or d.get("uploader") or "",
-        "duration": d.get("duration") or 0,
-        "thumb": "https://i.ytimg.com/vi/" + d.get("id", "") + "/hqdefault.jpg",
-    }))
+        "duration": d.get("duration") or 0, "thumb": thumb}))
+'
+}
+
+case "${1:-}" in
+    search)
+        [ -n "${2:-}" ] || exit 1
+        case "${3:-youtube}" in
+            soundcloud) search "scsearch15:$2" ;;
+            *) search "ytsearch15:$2" ;;
+        esac
+        ;;
+    first)
+        [ -n "${2:-}" ] || exit 1
+        search "ytsearch1:$2"
+        ;;
+    play)  add replace "${2:?ref}" "${3:-Music}" "${4:-}" ;;
+    queue) add append-play "${2:?ref}" "${3:-Music}" "${4:-}" ;;
+    status)
+        alive || { echo '{"pos": -1, "items": []}'; exit 0; }
+        pos=$(ipc '{"command": ["get_property", "playlist-pos"]}' | python3 -c 'import json,sys
+try: print(json.loads(sys.stdin.readline()).get("data", -1))
+except Exception: print(-1)')
+        python3 - "$meta" "$pos" <<'EOF'
+import json, sys
+items = []
+try:
+    with open(sys.argv[1]) as f:
+        items = [json.loads(l) for l in f if l.strip()]
+except FileNotFoundError:
+    pass
+print(json.dumps({"pos": int(sys.argv[2]) if sys.argv[2].lstrip("-").isdigit() else -1, "items": items}))
+EOF
+        ;;
+    video)
+        ref="${2:?ref}"
+        case "$ref" in http*) url="$ref" ;; *) url="https://www.youtube.com/watch?v=$ref" ;; esac
+        # format 18: one plain mp4 file (360p), which Qt plays reliably; the
+        # split DASH streams fail in Qt's player. Small is fine for the stage.
+        ytdlp --no-warnings -f "18/b[height<=480]/bv*[height<=480]" -g "$url" 2>/dev/null | head -1
+        ;;
+    playlists)
+        ytdlp --cookies-from-browser firefox --flat-playlist --no-warnings -J "https://www.youtube.com/feed/playlists" 2>/dev/null | python3 -c '
+import json, sys
+try: d = json.load(sys.stdin)
+except Exception: sys.exit(1)
+for e in d.get("entries") or []:
+    thumbs = e.get("thumbnails") or []
+    print(json.dumps({"id": e.get("url") or ("https://www.youtube.com/playlist?list=" + e.get("id", "")),
+        "title": e.get("title", ""), "channel": "", "duration": 0,
+        "thumb": thumbs[-1].get("url", "") if thumbs else ""}))
 '
         ;;
-    youtube)
-        id="${2:-}"; title="${3:-YouTube}"
-        [ -n "$id" ] || exit 1
-        url=$(ytdlp --no-warnings -f bestaudio -g "https://www.youtube.com/watch?v=$id" 2>/dev/null | head -1)
-        [ -n "$url" ] || { echo "could not get the audio" >&2; exit 1; }
-        start_mpv "$url" "$title"
+    list)
+        ytdlp --cookies-from-browser firefox --flat-playlist --no-warnings -j "${2:?url}" 2>/dev/null | python3 -c '
+import json, sys
+for line in sys.stdin:
+    try: d = json.loads(line)
+    except Exception: continue
+    vid = d.get("id", "")
+    print(json.dumps({"id": vid, "title": d.get("title", ""), "channel": d.get("channel") or d.get("uploader") or "",
+        "duration": d.get("duration") or 0, "thumb": "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg"}))
+'
         ;;
-    file)
-        f="${2:-}"
-        [ -f "$f" ] || exit 1
-        start_mpv "$f" "$(basename "${f%.*}")"
+    jump)
+        alive && ipc "{\"command\": [\"set_property\", \"playlist-pos\", ${2:?index}]}" >/dev/null
         ;;
     stop)
-        stop_old
+        if alive; then ipc '{"command": ["quit"]}' >/dev/null; fi
+        rm -f "$pidfile" "$sock" "$meta"
         ;;
     *)
-        sed -n '2,14p' "$0"; exit 1
+        sed -n '2,22p' "$0"; exit 1
         ;;
 esac
