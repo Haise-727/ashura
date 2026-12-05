@@ -66,6 +66,12 @@ DialogListItem {
                 }
             }
 
+            // Ashura: connect or disconnect right on the row
+            DialogButton {
+                visible: root.device?.paired ?? false
+                buttonText: root.device?.connected ? Translation.tr("Disconnect") : Translation.tr("Connect")
+                onClicked: root.device?.connected ? root.device.disconnect() : root.device.connect()
+            }
             MaterialSymbol {
                 text: "keyboard_arrow_down"
                 iconSize: Appearance.font.pixelSize.larger
@@ -90,7 +96,7 @@ DialogListItem {
                 colRipple: p ? Appearance.colors.colErrorActive : Appearance.colors.colLayer3Hover
                 colText: p ? Appearance.colors.colOnError : Appearance.colors.colPrimary
 
-                buttonText: p ? Translation.tr("Forget") : Translation.tr("Always connect")
+                buttonText: p ? Translation.tr("Forget") : Translation.tr("Pair")
                 onClicked: {
                     if (root.device?.paired) {
                         root.device?.forget();
@@ -100,6 +106,7 @@ DialogListItem {
                 }
             }
             ActionButton {
+                visible: !(root.device?.paired ?? false)
                 buttonText: root.device?.connected ? Translation.tr("Disconnect") : Translation.tr("Connect")
 
                 onClicked: {
