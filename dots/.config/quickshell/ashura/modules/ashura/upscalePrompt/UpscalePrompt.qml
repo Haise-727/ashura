@@ -91,8 +91,7 @@ Scope {
                         Layout.preferredWidth: 96
                         Layout.preferredHeight: 54
                         fillMode: Image.PreserveAspectCrop
-                        // Not a picture hidden on this network (Privacy in public)
-                        source: root.pending && !WorkSafety.hidden(root.pending.path) ? `file://${root.pending.path}` : ""
+                        source: root.pending ? `file://${root.pending.path}` : ""
                         layer.enabled: true
                         Rectangle { anchors.fill: parent; color: "transparent"; radius: 8; border.width: 1; border.color: Appearance.colors.colOutlineVariant }
                     }
@@ -101,7 +100,7 @@ Scope {
                         spacing: 2
                         StyledText {
                             Layout.fillWidth: true
-                            text: root.done ? Translation.tr("Sharp copy in use")
+                            text: root.done ? Translation.tr("Upscaled")
                                 : Upscaler.working ? Translation.tr("Upscaling…")
                                 : Translation.tr("Small wallpaper: %1 × %2").arg(root.pending?.w ?? 0).arg(root.pending?.h ?? 0)
                             font.pixelSize: Appearance.font.pixelSize.normal
@@ -112,10 +111,12 @@ Scope {
                         StyledText {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: root.done ? Translation.tr("Made with %1. Settings, Wallpapers can go back to the original.").arg(Upscaler.modelName(root.model))
-                                : Upscaler.working ? Translation.tr("With %1. The wallpaper changes when it is ready (about 5 to 25 s).").arg(Upscaler.modelName(root.model))
+                            text: root.done ? Translation.tr("Made with %1. The original is in the \"lo res\" folder next to it; Settings, Wallpapers can put it back.").arg(Upscaler.modelName(root.model))
+                                : Upscaler.working ? (Upscaler.modelInstalled(root.model)
+                                    ? Translation.tr("With %1. The wallpaper changes when it is ready (about 5 to 25 s).").arg(Upscaler.modelName(root.model))
+                                    : Translation.tr("Downloading %1 first, then upscaling.").arg(Upscaler.modelName(root.model)))
                                 : !Upscaler.ready ? Translation.tr("Your screen is %1 × %2. Upscaling is not installed yet.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
-                                : Translation.tr("Your screen is %1 × %2. Upscale it so it stays sharp?").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
+                                : Translation.tr("Your screen is %1 × %2. Upscale it so it stays sharp? The original is kept in a \"lo res\" folder.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colSubtext
                         }
@@ -181,6 +182,7 @@ Scope {
                             delegate: Chip {
                                 required property var modelData
                                 label: Upscaler.modelName(modelData)
+                                glyph: Upscaler.modelInstalled(modelData) ? "" : "download"
                                 on: root.model === modelData
                                 onClicked: root.model = modelData
                             }
