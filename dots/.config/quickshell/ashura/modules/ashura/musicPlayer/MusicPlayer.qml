@@ -69,8 +69,17 @@ Scope {
     function close() { GlobalStates.musicPlayerOpen = false; }
     function time(s) { return StringUtils.friendlyTimeForSeconds(Math.max(0, s || 0)); }
     function run(args) { Quickshell.execDetached([root.playScript].concat(args)); statusPoll.restart(); }
+    property string lastRef: ""   // the song just started (before the queue check confirms it)
     function play(ref, title, thumb) {
         root.pendingTitle = title;
+        root.lastRef = ref;
+        // with the video showing, fetch it now rather than when the queue check sees the new song
+        if (root.videoMode && /^[A-Za-z0-9_-]{11}$/.test(ref)) {
+            videoProc.forRef = ref;
+            root.videoSource = "";
+            videoProc.command = [root.playScript, "video", ref];
+            videoProc.running = true;
+        }
         if (thumb) MusicExtras.rememberArt(title, thumb);
         MusicExtras.rememberRef(title, ref);
         root.run(["play", ref, title, thumb || ""]);
@@ -179,6 +188,9 @@ Scope {
             r[searchProc.forSource] = rows;
             root.results = r;
             root.busy = false;
+            // look the top songs up ahead so the first click plays at once
+            const ahead = rows.slice(0, 3).map(x => String(x.id ?? "")).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id) || id.startsWith("http"));
+            if (ahead.length > 0 && !searchProc.json) Quickshell.execDetached([root.playScript, "prefetch"].concat(ahead));
         }
     }
     Process {
@@ -251,11 +263,11 @@ Scope {
     Process {
         id: videoProc
         property string forRef
-        stdout: StdioCollector { onStreamFinished: { if (videoProc.forRef === root.currentItem?.ref) root.videoSource = text.trim(); } }
+        stdout: StdioCollector { onStreamFinished: { if (videoProc.forRef === root.currentItem?.ref || videoProc.forRef === root.lastRef) root.videoSource = text.trim(); } }
     }
     function loadVideo() {
         if (!root.videoMode || !root.currentIsYoutube) { root.videoSource = ""; root.videoBig = false; return; }
-        if (videoProc.forRef === root.currentItem.ref && root.videoSource !== "") return;
+        if (videoProc.forRef === root.currentItem.ref && (root.videoSource !== "" || videoProc.running)) return;
         videoProc.forRef = root.currentItem.ref;
         root.videoSource = "";
         videoProc.command = [root.playScript, "video", root.currentItem.ref];
@@ -882,10 +894,32 @@ Scope {
                                 visible: queueList.count === 0
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                text: MusicExtras.nextTitle !== "" ? Translation.tr("Next on Spotify: %1 · %2").arg(MusicExtras.nextTitle).arg(MusicExtras.nextArtist)
+                                text: MusicExtras.isSpotify && MusicExtras.spotifyQueue.length > 0
+                                    ? Translation.tr("Spotify's queue. Spotify lets apps add songs here, but not move or remove them.")
                                     : Translation.tr("Nothing queued. Use the queue button on a song to add it.")
                                 font.pixelSize: Appearance.font.pixelSize.small
                                 color: Appearance.colors.colSubtext
+                            }
+                            // Spotify's own queue, read only
+                            Repeater {
+                                model: queueList.count === 0 && MusicExtras.isSpotify ? MusicExtras.spotifyQueue : []
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 44
+                                    spacing: 8
+                                    Rectangle {
+                                        implicitWidth: 36; implicitHeight: 36; radius: 4; clip: true
+                                        color: Appearance.colors.colLayer2
+                                        Image { anchors.fill: parent; source: parent.parent.modelData.thumb ?? ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 80 }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        StyledText { Layout.fillWidth: true; elide: Text.ElideRight; text: parent.parent.modelData.title; font.pixelSize: Appearance.font.pixelSize.small; color: Appearance.colors.colOnLayer1 }
+                                        StyledText { Layout.fillWidth: true; elide: Text.ElideRight; text: parent.parent.modelData.channel ?? ""; font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext }
+                                    }
+                                }
                             }
                             ListView {
                                 id: queueList
