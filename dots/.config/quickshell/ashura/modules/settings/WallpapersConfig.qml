@@ -37,43 +37,31 @@ ContentPage {
         required property string folder
         required property string count
         Layout.fillWidth: true
-        spacing: 4
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            MaterialTextArea {
-                Layout.fillWidth: true
-                placeholderText: folderRow.label
-                text: folderRow.folder
-                wrapMode: TextEdit.NoWrap
-                onEditingFinished: {
-                    if (folderRow.which === "normal") AshuraWallpapers.normalFolder = text.trim();
-                    else AshuraWallpapers.liveFolder = text.trim();
-                }
-            }
-            RippleButtonWithIcon {
-                materialIcon: "folder_open"
-                mainText: Translation.tr("Browse")
-                onClicked: choose(folderRow.which, folderRow.folder)
+        spacing: 2
+        ConfigTextField {
+            icon: folderRow.which === "normal" ? "image" : "movie"
+            text: folderRow.label
+            subtext: folderRow.count
+            stacked: true
+            value: folderRow.folder
+            onCommitted: v => {
+                if (folderRow.which === "normal") AshuraWallpapers.normalFolder = v.trim();
+                else AshuraWallpapers.liveFolder = v.trim();
             }
         }
-        StyledText {
-            text: folderRow.count
-            color: Appearance.colors.colSubtext
-            font.pixelSize: Appearance.font.pixelSize.smaller
+        RippleButtonWithIcon {
+            Layout.leftMargin: 8
+            Layout.bottomMargin: 6
+            materialIcon: "folder_open"
+            mainText: Translation.tr("Browse")
+            onClicked: choose(folderRow.which, folderRow.folder)
         }
     }
 
     ContentSection {
         icon: "image"
         title: Translation.tr("Wallpaper folders")
-
-        StyledText {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Appearance.colors.colSubtext
-            text: Translation.tr("Folders inside these folders count too. Super+W picks a random one, Super+Shift+W opens the picker.")
-        }
+        description: Translation.tr("Folders inside these folders count too. Super+W picks a random one, Super+Shift+W opens the picker.")
         FolderRow {
             which: "normal"
             label: Translation.tr("Wallpapers (images)")
@@ -106,11 +94,18 @@ ContentPage {
         }
         StyledText {
             Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.topMargin: 6
             wrapMode: Text.Wrap
             color: Appearance.colors.colSubtext
+            font.pixelSize: Appearance.font.pixelSize.small
             text: Translation.tr("A wallpaper's character is cut out once and remembered, which takes about 10 s per new image. Prepare them all now after adding wallpapers, so no change has to wait.")
         }
         RowLayout {
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.bottomMargin: 4
             spacing: 10
             RippleButtonWithIcon {
                 materialIcon: AshuraWallpapers.preparing ? "hourglass_top" : "cached"
@@ -124,6 +119,19 @@ ContentPage {
                 text: AshuraWallpapers.prepareLog
                 color: Appearance.colors.colSubtext
             }
+        }
+    }
+
+    ContentSection {
+        icon: "grid_view"
+        title: Translation.tr("The older grid picker")
+        description: Translation.tr("Ctrl+Super+T opens a plain grid that can browse any folder.")
+
+        ConfigSwitch {
+            buttonIcon: "folder_open"
+            text: Translation.tr("Open the system file dialog instead of the grid")
+            checked: Config.options.wallpaperSelector.useSystemFileDialog
+            onCheckedChanged: Config.options.wallpaperSelector.useSystemFileDialog = checked
         }
     }
 }
