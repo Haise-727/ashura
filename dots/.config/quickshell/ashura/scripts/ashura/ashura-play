@@ -9,12 +9,13 @@
 #   ashura-play queue <ref> <title> [thumb] add to the end of the queue
 #   ashura-play status                      {"pos": n, "items": [{title, thumb, ref}]}
 #   ashura-play video <ref>                 a video-only stream URL (for the stage)
+#   ashura-play subs <id>                   a video's subtitles as timed lyric lines
 #   ashura-play playlists                   your YouTube playlists (Firefox sign-in)
 #   ashura-play list <url>                  the songs of a playlist
 #   ashura-play queue-json '<[{ref,title,thumb}]>'  add many, in order
 #   ashura-play prefetch <ref>              look a song up ahead (the player does this on hover)
 #   ashura-play jump <n>                    play queue item n now
-#   ashura-play remove <n> | move <n> up|down | clear   edit the queue
+#   ashura-play remove <n> | move <n> up|down | moveto <from> <to> | clear   edit the queue
 #   ashura-play stop
 #
 # <ref> is a YouTube id, a SoundCloud or other page URL, or a local file.
@@ -24,7 +25,9 @@
 # makes it a normal player for the music bar.
 
 set -u
-state="${XDG_RUNTIME_DIR:-/tmp}/ashura-play"
+# One state folder per home directory: a test session with another HOME
+# must never drive the real player.
+state="${XDG_RUNTIME_DIR:-/tmp}/ashura-play-$(printf '%s' "$HOME" | md5sum | cut -c1-8)"
 mkdir -p "$state"
 sock="$state/mpv.sock"
 pidfile="$state/mpv.pid"
@@ -135,7 +138,51 @@ EOF
         case "$ref" in http*) url="$ref" ;; *) url="https://www.youtube.com/watch?v=$ref" ;; esac
         # format 18: one plain mp4 file (360p), which Qt plays reliably; the
         # split DASH streams fail in Qt's player. Small is fine for the stage.
-        ytdlp --no-warnings -f "18/b[height<=480]/bv*[height<=480]" -g "$url" 2>/dev/null | head -1
+        f="$cache/v-$(key "$ref")"
+        if [ -s "$f" ] && [ -n "$(find "$f" -mmin -180 2>/dev/null)" ]; then cat "$f"; exit 0; fi
+        v=$(ytdlp --no-warnings -f "18/b[height<=480]/bv*[height<=480]" -g "$url" 2>/dev/null | head -1)
+        [ -n "$v" ] && printf '%s' "$v" > "$f"
+        printf '%s\n' "$v"
+        ;;
+    subs)
+        # a YouTube video's own subtitles as timed lines "[mm:ss.xx]text":
+        # the uploader's subtitles first, else the auto captions in the
+        # video's own language (many music videos carry their lyrics so)
+        id="${2:?id}"
+        tmp=$(mktemp -d)
+        mode=manual
+        ytdlp --no-warnings --skip-download --write-subs --sub-langs "all,-live_chat" --sub-format vtt \
+            -o "$tmp/s" "https://www.youtube.com/watch?v=$id" >/dev/null 2>&1
+        if ! ls "$tmp"/*.vtt >/dev/null 2>&1; then
+            ytdlp --no-warnings --skip-download --write-auto-subs --sub-langs ".*-orig" --sub-format vtt \
+                -o "$tmp/s" "https://www.youtube.com/watch?v=$id" >/dev/null 2>&1
+            mode=auto
+        fi
+        f=$(ls "$tmp"/*.vtt 2>/dev/null | head -1)
+        [ -n "$f" ] && python3 - "$f" "$mode" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+auto = sys.argv[2] == "auto"   # rolling captions: each cue repeats the line before it
+out, last = [], None
+for block in re.split(r"\n\s*\n", text):
+    m = re.search(r"(\d+):(\d+):(\d+)[.,](\d+)\s*-->", block) or re.search(r"(\d+):(\d+)[.,](\d+)\s*-->", block)
+    if not m:
+        continue
+    g = [int(x) for x in m.groups()]
+    t = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000 if len(g) == 4 else g[0] * 60 + g[1] + g[2] / 1000
+    lines = [re.sub(r"<[^>]+>", "", l).strip() for l in block[m.end():].split("\n")[1:]]
+    lines = [l for l in lines if l]
+    if not lines:
+        continue
+    line = lines[-1] if auto else " ".join(lines)
+    # skip repeats and bracket-only cues like [Music] [音楽] [拍手] (applause)
+    if line == last or re.fullmatch(r"(\s*[\[\(（【♪][^\]\)）】]*[\]\)）】♪]?\s*)+", line):
+        continue
+    last = line
+    out.append(f"[{int(t // 60):02d}:{t % 60:05.2f}]{line}")
+print("\n".join(out))
+PY
+        rm -rf "$tmp"
         ;;
     playlists)
         ytdlp --cookies-from-browser firefox --flat-playlist --no-warnings -J "https://www.youtube.com/feed/playlists" 2>/dev/null | python3 -c '
@@ -197,6 +244,22 @@ PY
         [ "$to" -ge 0 ] || exit 0
         ipc "{\"command\": [\"playlist-move\", $n, $mpvto]}" >/dev/null
         python3 - "$meta" "$n" "$to" <<'PY'
+import sys
+p, a, b = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+lines = open(p).read().splitlines()
+if 0 <= a < len(lines) and 0 <= b < len(lines):
+    lines.insert(b, lines.pop(a))
+open(p, "w").write("\n".join(lines) + "\n")
+PY
+        ;;
+    moveto)
+        # move queue item <from> to place <to> (dragging in the player)
+        a="${2:?from}"; b="${3:?to}"
+        alive || exit 0
+        [ "$a" = "$b" ] && exit 0
+        if [ "$b" -gt "$a" ]; then mpvto=$((b + 1)); else mpvto=$b; fi   # mpv puts it before mpvto
+        ipc "{\"command\": [\"playlist-move\", $a, $mpvto]}" >/dev/null
+        python3 - "$meta" "$a" "$b" <<'PY'
 import sys
 p, a, b = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 lines = open(p).read().splitlines()
