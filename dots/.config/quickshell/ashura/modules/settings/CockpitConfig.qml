@@ -68,13 +68,7 @@ ContentPage {
     ContentSection {
         icon: "rocket_launch"
         title: Translation.tr("Cockpits")
-
-        StyledText {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Appearance.colors.colSubtext
-            text: Translation.tr("A cockpit is a repo with a space of its own (workspaces 101 to 110). Opening one starts VS Code and a terminal in the repo, plus a browser window with its URLs. Super+Space picks one, Super+D goes in and out, Ctrl+Super+D closes the repo on stage.")
-        }
+        description: Translation.tr("A cockpit is a repo with a space of its own (workspaces 101 to 110). Opening one starts VS Code and a terminal in the repo, plus a browser window with its URLs. Super+Space picks one, Super+D goes in and out, Ctrl+Super+D closes the repo on stage.")
         StyledText {
             visible: page.error !== ""
             Layout.fillWidth: true
@@ -158,15 +152,11 @@ ContentPage {
     ContentSection {
         icon: "add_circle"
         title: Translation.tr("Add a repo")
+        description: Translation.tr("Repos devpit found on this machine. Where it looks is set in ~/.config/devpit/config.json.")
 
-        StyledText {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Appearance.colors.colSubtext
-            text: Translation.tr("Repos devpit found on this machine. Where it looks is set in ~/.config/devpit/config.json.")
-        }
         Flow {
             Layout.fillWidth: true
+            Layout.margins: 4
             spacing: 6
             Repeater {
                 model: page.candidates.filter(c => !page.cockpits.some(k => k.path === c.path))

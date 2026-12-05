@@ -10,8 +10,76 @@ ContentPage {
     forceWidth: true
 
     ContentSection {
+        icon: "folder_managed"
+        title: "Ashura"
+
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 20
+            Layout.topMargin: 10
+            Layout.bottomMargin: 10
+            // Ashura's mark: the first kanji of the name (阿修羅) on the theme's primary.
+            Rectangle {
+                implicitWidth: 80
+                implicitHeight: 80
+                radius: Appearance.rounding.large
+                color: Appearance.colors.colPrimary
+                StyledText {
+                    anchors.centerIn: parent
+                    text: "阿"
+                    font.pixelSize: 44
+                    color: Appearance.colors.colOnPrimary
+                }
+            }
+            ColumnLayout {
+                Layout.alignment: Qt.AlignVCenter
+                StyledText {
+                    text: "Ashura"
+                    font.pixelSize: Appearance.font.pixelSize.title
+                }
+                StyledText {
+                    text: Translation.tr("Haise's Hyprland desktop")
+                    font.pixelSize: Appearance.font.pixelSize.normal
+                    color: Appearance.colors.colSubtext
+                }
+                StyledText {
+                    text: "https://github.com/Haise-727/ashura"
+                    font.pixelSize: Appearance.font.pixelSize.normal
+                    textFormat: Text.MarkdownText
+                    onLinkActivated: (link) => {
+                        Qt.openUrlExternally(link)
+                    }
+                    PointingHandLinkHover {}
+                }
+            }
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 5
+
+            RippleButtonWithIcon {
+                materialIcon: "auto_stories"
+                mainText: Translation.tr("Read me")
+                onClicked: Qt.openUrlExternally("https://github.com/Haise-727/ashura#readme")
+            }
+            RippleButtonWithIcon {
+                materialIcon: "adjust"
+                materialIconFill: false
+                mainText: Translation.tr("Issues")
+                onClicked: Qt.openUrlExternally("https://github.com/Haise-727/ashura/issues")
+            }
+            RippleButtonWithIcon {
+                materialIcon: "favorite"
+                mainText: Translation.tr("Credits")
+                onClicked: Qt.openUrlExternally("https://github.com/Haise-727/ashura#credits")
+            }
+        }
+    }
+
+    ContentSection {
         icon: "box"
-        title: Translation.tr("Distro")
+        title: Translation.tr("This system")
         
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -77,72 +145,5 @@ ContentPage {
             
         }
 
-    }
-    ContentSection {
-        icon: "folder_managed"
-        title: Translation.tr("Dotfiles")
-
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 20
-            Layout.topMargin: 10
-            Layout.bottomMargin: 10
-            // Ashura's mark: the first kanji of the name (阿修羅) on the theme's primary.
-            Rectangle {
-                implicitWidth: 80
-                implicitHeight: 80
-                radius: Appearance.rounding.large
-                color: Appearance.colors.colPrimary
-                StyledText {
-                    anchors.centerIn: parent
-                    text: "阿"
-                    font.pixelSize: 44
-                    color: Appearance.colors.colOnPrimary
-                }
-            }
-            ColumnLayout {
-                Layout.alignment: Qt.AlignVCenter
-                StyledText {
-                    text: "Ashura"
-                    font.pixelSize: Appearance.font.pixelSize.title
-                }
-                StyledText {
-                    text: Translation.tr("Haise's Hyprland desktop")
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    color: Appearance.colors.colSubtext
-                }
-                StyledText {
-                    text: "https://github.com/Haise-727/ashura"
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    textFormat: Text.MarkdownText
-                    onLinkActivated: (link) => {
-                        Qt.openUrlExternally(link)
-                    }
-                    PointingHandLinkHover {}
-                }
-            }
-        }
-
-        Flow {
-            Layout.fillWidth: true
-            spacing: 5
-
-            RippleButtonWithIcon {
-                materialIcon: "auto_stories"
-                mainText: Translation.tr("Read me")
-                onClicked: Qt.openUrlExternally("https://github.com/Haise-727/ashura#readme")
-            }
-            RippleButtonWithIcon {
-                materialIcon: "adjust"
-                materialIconFill: false
-                mainText: Translation.tr("Issues")
-                onClicked: Qt.openUrlExternally("https://github.com/Haise-727/ashura/issues")
-            }
-            RippleButtonWithIcon {
-                materialIcon: "favorite"
-                mainText: Translation.tr("Credits")
-                onClicked: Qt.openUrlExternally("https://github.com/Haise-727/ashura#credits")
-            }
-        }
     }
 }

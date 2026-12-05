@@ -4,31 +4,17 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
+// The top (or bottom) bar.
 ContentPage {
     forceWidth: true
 
     ContentSection {
-        icon: "notifications"
-        title: Translation.tr("Notifications")
-        ConfigSwitch {
-            buttonIcon: "counter_2"
-            text: Translation.tr("Unread indicator: show count")
-            checked: Config.options.bar.indicators.notifications.showUnreadCount
-            onCheckedChanged: {
-                Config.options.bar.indicators.notifications.showUnreadCount = checked;
-            }
-        }
-    }
-    
-    ContentSection {
         icon: "spoke"
-        title: Translation.tr("Positioning")
+        title: Translation.tr("Place and style")
 
         ConfigRow {
             ContentSubsection {
-                title: Translation.tr("Bar position")
-                Layout.fillWidth: true
-
+                title: Translation.tr("Position")
                 ConfigSelectionArray {
                     // Ashura has no vertical bar: top or bottom only.
                     currentValue: Config.options.bar.bottom ? 1 : 0
@@ -37,98 +23,175 @@ ContentPage {
                         Config.options.bar.vertical = false;
                     }
                     options: [
-                        {
-                            displayName: Translation.tr("Top"),
-                            icon: "arrow_upward",
-                            value: 0
-                        },
-                        {
-                            displayName: Translation.tr("Bottom"),
-                            icon: "arrow_downward",
-                            value: 1
-                        }
+                        { displayName: Translation.tr("Top"), icon: "arrow_upward", value: 0 },
+                        { displayName: Translation.tr("Bottom"), icon: "arrow_downward", value: 1 }
                     ]
                 }
             }
             ContentSubsection {
-                title: Translation.tr("Automatically hide")
-                Layout.fillWidth: false
-
+                title: Translation.tr("Shape")
                 ConfigSelectionArray {
-                    currentValue: Config.options.bar.autoHide.enable
-                    onSelected: newValue => {
-                        Config.options.bar.autoHide.enable = newValue; // Update local copy
-                    }
+                    currentValue: Config.options.bar.cornerStyle
+                    onSelected: newValue => Config.options.bar.cornerStyle = newValue
                     options: [
-                        {
-                            displayName: Translation.tr("No"),
-                            icon: "close",
-                            value: false
-                        },
-                        {
-                            displayName: Translation.tr("Yes"),
-                            icon: "check",
-                            value: true
-                        }
+                        { displayName: Translation.tr("Hug"), icon: "line_curve", value: 0 },
+                        { displayName: Translation.tr("Float"), icon: "page_header", value: 1 },
+                        { displayName: Translation.tr("Rect"), icon: "toolbar", value: 2 }
                     ]
                 }
             }
         }
-
         ConfigRow {
-            
             ContentSubsection {
-                title: Translation.tr("Corner style")
-                Layout.fillWidth: true
-
-                ConfigSelectionArray {
-                    currentValue: Config.options.bar.cornerStyle
-                    onSelected: newValue => {
-                        Config.options.bar.cornerStyle = newValue; // Update local copy
-                    }
-                    options: [
-                        {
-                            displayName: Translation.tr("Hug"),
-                            icon: "line_curve",
-                            value: 0
-                        },
-                        {
-                            displayName: Translation.tr("Float"),
-                            icon: "page_header",
-                            value: 1
-                        },
-                        {
-                            displayName: Translation.tr("Rect"),
-                            icon: "toolbar",
-                            value: 2
-                        }
-                    ]
-                }
-            }
-
-            ContentSubsection {
-                title: Translation.tr("Group style")
-                Layout.fillWidth: false
-
+                title: Translation.tr("Groups")
                 ConfigSelectionArray {
                     currentValue: Config.options.bar.borderless
-                    onSelected: newValue => {
-                        Config.options.bar.borderless = newValue; // Update local copy
-                    }
+                    onSelected: newValue => Config.options.bar.borderless = newValue
                     options: [
-                        {
-                            displayName: Translation.tr("Pills"),
-                            icon: "location_chip",
-                            value: false
-                        },
-                        {
-                            displayName: Translation.tr("Line-separated"),
-                            icon: "split_scene",
-                            value: true
-                        }
+                        { displayName: Translation.tr("Pills"), icon: "location_chip", value: false },
+                        { displayName: Translation.tr("Lines between"), icon: "split_scene", value: true }
                     ]
                 }
             }
+            ContentSubsection {
+                title: Translation.tr("Top-left icon")
+                ConfigSelectionArray {
+                    currentValue: Config.options.bar.topLeftIcon === "distro" ? "distro" : "ashura"
+                    onSelected: newValue => Config.options.bar.topLeftIcon = newValue
+                    options: [
+                        { displayName: "阿 Ashura", value: "ashura" },
+                        { displayName: Translation.tr("Distro logo"), icon: "deployed_code", value: "distro" }
+                    ]
+                }
+            }
+        }
+        ConfigSwitch {
+            buttonIcon: "rectangle"
+            text: Translation.tr("Bar background")
+            subtext: Translation.tr("Off leaves only the groups floating over the wallpaper")
+            checked: Config.options.bar.showBackground
+            onCheckedChanged: Config.options.bar.showBackground = checked
+        }
+        ConfigSwitch {
+            enabled: Config.options.bar.cornerStyle === 1 && Config.options.bar.showBackground
+            buttonIcon: "shadow"
+            text: Translation.tr("Shadow under the floating bar")
+            checked: Config.options.bar.floatStyleShadow
+            onCheckedChanged: Config.options.bar.floatStyleShadow = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "notes"
+            text: Translation.tr("Show more text")
+            subtext: Translation.tr("The date beside the clock and the song title; off keeps the bar narrow")
+            checked: Config.options.bar.verbose
+            onCheckedChanged: Config.options.bar.verbose = checked
+        }
+        ConfigStringList {
+            icon: "monitor"
+            text: Translation.tr("Screens with a bar")
+            subtext: Translation.tr("Monitor names such as eDP-1 (hyprctl monitors lists them). Empty: every screen.")
+            placeholder: Translation.tr("Add a monitor")
+            values: Config.options.bar.screenList
+            onEdited: list => Config.options.bar.screenList = list
+        }
+    }
+
+    ContentSection {
+        icon: "visibility_off"
+        title: Translation.tr("Hiding")
+
+        ConfigSwitch {
+            buttonIcon: "vertical_align_top"
+            text: Translation.tr("Hide the bar until the pointer reaches the edge")
+            checked: Config.options.bar.autoHide.enable
+            onCheckedChanged: Config.options.bar.autoHide.enable = checked
+        }
+        ConfigSwitch {
+            enabled: Config.options.bar.autoHide.enable
+            buttonIcon: "expand"
+            text: Translation.tr("Move windows aside when it shows")
+            subtext: Translation.tr("Off lets it cover the top of windows instead")
+            checked: Config.options.bar.autoHide.pushWindows
+            onCheckedChanged: Config.options.bar.autoHide.pushWindows = checked
+        }
+        ConfigSpinBox {
+            enabled: Config.options.bar.autoHide.enable
+            icon: "height"
+            text: Translation.tr("Edge that reveals it (px)")
+            value: Config.options.bar.autoHide.hoverRegionWidth
+            from: 1
+            to: 20
+            stepSize: 1
+            onValueChanged: Config.options.bar.autoHide.hoverRegionWidth = value
+        }
+        ConfigSwitch {
+            buttonIcon: "keyboard_command_key"
+            text: Translation.tr("Holding Super shows the bar and workspace numbers")
+            checked: Config.options.bar.autoHide.showWhenPressingSuper.enable
+            onCheckedChanged: Config.options.bar.autoHide.showWhenPressingSuper.enable = checked
+        }
+        ConfigSpinBox {
+            enabled: Config.options.bar.autoHide.showWhenPressingSuper.enable
+            icon: "timer"
+            text: Translation.tr("After holding Super for (ms)")
+            value: Config.options.bar.autoHide.showWhenPressingSuper.delay
+            from: 0
+            to: 1000
+            stepSize: 20
+            onValueChanged: Config.options.bar.autoHide.showWhenPressingSuper.delay = value
+        }
+    }
+
+    ContentSection {
+        icon: "workspaces"
+        title: Translation.tr("Workspaces")
+
+        ConfigSpinBox {
+            icon: "view_column"
+            text: Translation.tr("Workspaces shown")
+            value: Config.options.bar.workspaces.shown
+            from: 1
+            to: 30
+            stepSize: 1
+            onValueChanged: Config.options.bar.workspaces.shown = value
+        }
+        ConfigSwitch {
+            buttonIcon: "counter_1"
+            text: Translation.tr("Always show numbers")
+            checked: Config.options.bar.workspaces.alwaysShowNumbers
+            onCheckedChanged: Config.options.bar.workspaces.alwaysShowNumbers = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "apps"
+            text: Translation.tr("Show the icon of the app in each workspace")
+            checked: Config.options.bar.workspaces.showAppIcons
+            onCheckedChanged: Config.options.bar.workspaces.showAppIcons = checked
+        }
+        ConfigSwitch {
+            enabled: Config.options.bar.workspaces.showAppIcons
+            buttonIcon: "colors"
+            text: Translation.tr("Tint those icons to the theme")
+            checked: Config.options.bar.workspaces.monochromeIcons
+            onCheckedChanged: Config.options.bar.workspaces.monochromeIcons = checked
+        }
+        ContentSubsection {
+            title: Translation.tr("Numbers as")
+            ConfigSelectionArray {
+                currentValue: JSON.stringify(Config.options.bar.workspaces.numberMap)
+                onSelected: newValue => Config.options.bar.workspaces.numberMap = JSON.parse(newValue)
+                options: [
+                    { displayName: "1 2 3", icon: "timer_10", value: '[]' },
+                    { displayName: "一 二 三", value: '["一","二","三","四","五","六","七","八","九","十","十一","十二","十三","十四","十五","十六","十七","十八","十九","二十"]' },
+                    { displayName: "I II III", value: '["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"]' }
+                ]
+            }
+        }
+        ConfigSwitch {
+            buttonIcon: "font_download"
+            text: Translation.tr("Draw the numbers in the Nerd Font")
+            subtext: Translation.tr("For custom number symbols that only a Nerd Font has")
+            checked: Config.options.bar.workspaces.useNerdFont
+            onCheckedChanged: Config.options.bar.workspaces.useNerdFont = checked
         }
     }
 
@@ -138,117 +201,57 @@ ContentPage {
 
         ConfigSwitch {
             buttonIcon: "keep"
-            text: Translation.tr('Make icons pinned by default')
+            text: Translation.tr("Show tray icons in the bar by default")
+            subtext: Translation.tr("On: the list below names icons to tuck into the menu. Off: the list names icons to show.")
             checked: Config.options.tray.invertPinnedItems
-            onCheckedChanged: {
-                Config.options.tray.invertPinnedItems = checked;
-            }
+            onCheckedChanged: Config.options.tray.invertPinnedItems = checked
         }
-        
+        ConfigStringList {
+            icon: "list"
+            text: Config.options.tray.invertPinnedItems ? Translation.tr("Tucked into the menu") : Translation.tr("Shown in the bar")
+            subtext: Translation.tr("Tray item ids; turn on \"Show ids\" below and hover an icon to see one")
+            placeholder: Translation.tr("Add an id")
+            values: Config.options.tray.pinnedItems
+            onEdited: list => Config.options.tray.pinnedItems = list
+        }
         ConfigSwitch {
             buttonIcon: "colors"
-            text: Translation.tr('Tint icons')
+            text: Translation.tr("Tint icons to the theme")
             checked: Config.options.tray.monochromeIcons
-            onCheckedChanged: {
-                Config.options.tray.monochromeIcons = checked;
-            }
+            onCheckedChanged: Config.options.tray.monochromeIcons = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "filter_alt"
+            text: Translation.tr("Hide idle icons")
+            subtext: Translation.tr("Apps can mark their icon as passive when nothing is going on")
+            checked: Config.options.tray.filterPassive
+            onCheckedChanged: Config.options.tray.filterPassive = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "tag"
+            text: Translation.tr("Show ids")
+            subtext: Translation.tr("Adds each icon's id to its tooltip")
+            checked: Config.options.tray.showItemId
+            onCheckedChanged: Config.options.tray.showItemId = checked
         }
     }
 
     ContentSection {
-        icon: "workspaces"
-        title: Translation.tr("Workspaces")
+        icon: "more_horiz"
+        title: Translation.tr("Other")
 
         ConfigSwitch {
-            buttonIcon: "counter_1"
-            text: Translation.tr('Always show numbers')
-            checked: Config.options.bar.workspaces.alwaysShowNumbers
-            onCheckedChanged: {
-                Config.options.bar.workspaces.alwaysShowNumbers = checked;
-            }
+            buttonIcon: "counter_2"
+            text: Translation.tr("Number of unread notifications on the bell")
+            checked: Config.options.bar.indicators.notifications.showUnreadCount
+            onCheckedChanged: Config.options.bar.indicators.notifications.showUnreadCount = checked
         }
-
-        ConfigSwitch {
-            buttonIcon: "award_star"
-            text: Translation.tr('Show app icons')
-            checked: Config.options.bar.workspaces.showAppIcons
-            onCheckedChanged: {
-                Config.options.bar.workspaces.showAppIcons = checked;
-            }
-        }
-
-        ConfigSwitch {
-            buttonIcon: "colors"
-            text: Translation.tr('Tint app icons')
-            checked: Config.options.bar.workspaces.monochromeIcons
-            onCheckedChanged: {
-                Config.options.bar.workspaces.monochromeIcons = checked;
-            }
-        }
-
-        ConfigSpinBox {
-            icon: "view_column"
-            text: Translation.tr("Workspaces shown")
-            value: Config.options.bar.workspaces.shown
-            from: 1
-            to: 30
-            stepSize: 1
-            onValueChanged: {
-                Config.options.bar.workspaces.shown = value;
-            }
-        }
-
-        ConfigSpinBox {
-            icon: "touch_long"
-            text: Translation.tr("Number show delay when pressing Super (ms)")
-            value: Config.options.bar.workspaces.showNumberDelay
-            from: 0
-            to: 1000
-            stepSize: 50
-            onValueChanged: {
-                Config.options.bar.workspaces.showNumberDelay = value;
-            }
-        }
-
-        ContentSubsection {
-            title: Translation.tr("Number style")
-
-            ConfigSelectionArray {
-                currentValue: JSON.stringify(Config.options.bar.workspaces.numberMap)
-                onSelected: newValue => {
-                    Config.options.bar.workspaces.numberMap = JSON.parse(newValue)
-                }
-                options: [
-                    {
-                        displayName: Translation.tr("Normal"),
-                        icon: "timer_10",
-                        value: '[]'
-                    },
-                    {
-                        displayName: Translation.tr("Han chars"),
-                        icon: "square_dot",
-                        value: '["一","二","三","四","五","六","七","八","九","十","十一","十二","十三","十四","十五","十六","十七","十八","十九","二十"]'
-                    },
-                    {
-                        displayName: Translation.tr("Roman"),
-                        icon: "account_balance",
-                        value: '["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"]'
-                    }
-                ]
-            }
-        }
-    }
-
-    ContentSection {
-        icon: "tooltip"
-        title: Translation.tr("Tooltips")
         ConfigSwitch {
             buttonIcon: "ads_click"
-            text: Translation.tr("Click to show")
+            text: Translation.tr("Tooltips need a click")
+            subtext: Translation.tr("Off: they show on hover")
             checked: Config.options.bar.tooltips.clickToShow
-            onCheckedChanged: {
-                Config.options.bar.tooltips.clickToShow = checked;
-            }
+            onCheckedChanged: Config.options.bar.tooltips.clickToShow = checked
         }
     }
 }
