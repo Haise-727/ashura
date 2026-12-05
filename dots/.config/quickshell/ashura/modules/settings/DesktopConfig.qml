@@ -6,9 +6,10 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
-// Ashura: the desktop clock (modules/ashura/desktopClock) and the dashboard's
-// pictures (modules/ashura/bar/DashboardPanel). Saved in
-// ~/.config/ashura/settings.json (services/AshuraSettings).
+// Ashura: the desktop clock (modules/ashura/desktopClock), the dashboard's
+// pictures (modules/ashura/bar/DashboardPanel) and the screen edges
+// (modules/ashura/edgeHovers) are saved in ~/.config/ashura/settings.json
+// (services/AshuraSettings); the background motion is in the main config.
 ContentPage {
     forceWidth: true
 
@@ -80,23 +81,20 @@ ContentPage {
     ContentSection {
         icon: "dashboard"
         title: Translation.tr("Dashboard")
+        description: Translation.tr("The panel that drops from the top edge. The picture sits beside your name on its first tab; any gif or image works.")
 
-        StyledText {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Appearance.colors.colSubtext
-            text: Translation.tr("The picture beside your name on the dashboard's first tab. Any gif or image works.")
+        ConfigTextField {
+            icon: "gif_box"
+            text: Translation.tr("Picture")
+            stacked: true
+            placeholder: Translation.tr("Empty: the bundled gif")
+            value: AshuraSettings.dashboardGif
+            onCommitted: v => AshuraSettings.dashboardGif = v.trim()
         }
         RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            MaterialTextArea {
-                Layout.fillWidth: true
-                placeholderText: Translation.tr("Dashboard picture (empty: the bundled gif)")
-                text: AshuraSettings.dashboardGif
-                wrapMode: TextEdit.NoWrap
-                onEditingFinished: AshuraSettings.dashboardGif = text.trim()
-            }
+            Layout.leftMargin: 8
+            Layout.bottomMargin: 4
+            spacing: 6
             RippleButtonWithIcon {
                 materialIcon: "image_search"
                 mainText: Translation.tr("Browse")
@@ -109,7 +107,7 @@ ContentPage {
             }
             RippleButtonWithIcon {
                 materialIcon: "restart_alt"
-                mainText: Translation.tr("Default")
+                mainText: Translation.tr("Use the bundled gif")
                 enabled: AshuraSettings.dashboardGif !== ""
                 onClicked: AshuraSettings.dashboardGif = ""
             }
@@ -119,6 +117,91 @@ ContentPage {
             text: Translation.tr("Bongo cat on the Dashboard tab (drums while music plays)")
             checked: AshuraSettings.dashboardBongoCat
             onCheckedChanged: AshuraSettings.dashboardBongoCat = checked
+        }
+    }
+
+    ContentSection {
+        icon: "border_outer"
+        title: Translation.tr("Screen edges")
+        description: Translation.tr("Each edge opens a panel when the pointer rests on it.")
+
+        ConfigSwitch {
+            buttonIcon: "tune"
+            text: Translation.tr("Right edge: volume and brightness")
+            subtext: Translation.tr("Click it for the sidebar")
+            checked: AshuraSettings.edgeRight
+            onCheckedChanged: AshuraSettings.edgeRight = checked
+        }
+        ConfigSwitch {
+            enabled: AshuraSettings.edgeRight
+            buttonIcon: "notifications_active"
+            text: Translation.tr("Show those sliders for a moment when volume or brightness changes")
+            checked: AshuraSettings.edgeOsd
+            onCheckedChanged: AshuraSettings.edgeOsd = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "left_panel_open"
+            text: Translation.tr("Left edge: the rail for Translator, Booru and Images")
+            checked: AshuraSettings.edgeLeft
+            onCheckedChanged: AshuraSettings.edgeLeft = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "music_note"
+            text: Translation.tr("Bottom edge: the music bar")
+            subtext: Translation.tr("Click the very bottom for the full player")
+            checked: AshuraSettings.edgeBottom
+            onCheckedChanged: AshuraSettings.edgeBottom = checked
+        }
+    }
+
+    ContentSection {
+        icon: "sync_alt"
+        title: Translation.tr("Background")
+
+        ConfigSwitch {
+            buttonIcon: "fullscreen"
+            text: Translation.tr("Stop drawing the wallpaper behind fullscreen windows")
+            subtext: Translation.tr("Saves a little power while gaming or watching")
+            checked: Config.options.background.hideWhenFullscreen
+            onCheckedChanged: Config.options.background.hideWhenFullscreen = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "swipe"
+            text: Translation.tr("Slide the wallpaper when you change workspace")
+            checked: Config.options.background.parallax.enableWorkspace
+            onCheckedChanged: Config.options.background.parallax.enableWorkspace = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "side_navigation"
+            text: Translation.tr("Slide it a little when a sidebar opens")
+            checked: Config.options.background.parallax.enableSidebar
+            onCheckedChanged: Config.options.background.parallax.enableSidebar = checked
+        }
+        ConfigRow {
+            uniform: true
+            enabled: Config.options.background.parallax.enableWorkspace
+            ConfigSwitch {
+                buttonIcon: "swap_vert"
+                text: Translation.tr("Slide up and down")
+                checked: Config.options.background.parallax.vertical
+                onCheckedChanged: Config.options.background.parallax.vertical = checked
+            }
+            ConfigSwitch {
+                buttonIcon: "screen_rotation"
+                text: Translation.tr("Up and down for tall pictures")
+                checked: Config.options.background.parallax.autoVertical
+                onCheckedChanged: Config.options.background.parallax.autoVertical = checked
+            }
+        }
+        ConfigSpinBox {
+            enabled: Config.options.background.parallax.enableWorkspace || Config.options.background.parallax.enableSidebar
+            icon: "loupe"
+            text: Translation.tr("Zoom, to leave room to slide (%)")
+            value: Math.round(Config.options.background.parallax.workspaceZoom * 100)
+            from: 100
+            to: 200
+            stepSize: 1
+            onValueChanged: Config.options.background.parallax.workspaceZoom = value / 100
         }
     }
 }
