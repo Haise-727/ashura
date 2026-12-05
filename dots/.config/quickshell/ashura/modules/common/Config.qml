@@ -242,7 +242,7 @@ Singleton {
             }
 
             property JsonObject launcher: JsonObject {
-                property list<string> pinnedApps: [] // Ashura: right click an app in the launcher grid to pin it
+                property list<string> pinnedApps: ["firefox", "spotify-launcher", "code", "foot", "thunar", "vesktop", "steam"] // Ashura: the launcher grid; + adds, right click removes
             }
 
             property JsonObject light: JsonObject {
