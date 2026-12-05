@@ -7,3 +7,6 @@ __pycache__/
 
 # Editor backups
 *~
+
+# local secrets (Spotify app id and secret)
+.env

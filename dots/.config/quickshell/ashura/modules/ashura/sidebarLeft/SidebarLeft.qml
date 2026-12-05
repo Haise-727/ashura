@@ -91,7 +91,8 @@ Scope { // Scope
             visible: GlobalStates.sidebarLeftOpen
             
             property bool extend: false
-            property real sidebarWidth: (panelWindow.extend || root.wide) ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth
+            // Ashura: + 58 for the icon rail, so the tools keep their old width
+            property real sidebarWidth: (panelWindow.extend || root.wide) ? Appearance.sizes.sidebarWidthExtended : Appearance.sizes.sidebarWidth + 58
             property var contentParent: sidebarLeftBackground
 
             function hide() {
