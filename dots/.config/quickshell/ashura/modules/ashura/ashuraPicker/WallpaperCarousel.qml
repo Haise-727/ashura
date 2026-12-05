@@ -28,7 +28,7 @@ Scope {
     id: root
     property bool open: false
     property bool live: Wallpapers.liveMode
-    // Without pictures marked to hide while on a public network (WorkSafety)
+    // Without hidden pictures (Settings, System, Hidden pictures: WorkSafety)
     readonly property var list: WorkSafety.visible(live ? AshuraWallpapers.lives : AshuraWallpapers.images)
     readonly property string thumbScript: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/thumbnails/ashura-video-thumbs.sh`
     property int thumbsGen: 0                  // bumps when new thumbnails exist
@@ -261,7 +261,7 @@ Scope {
                 anchors.centerIn: parent
                 visible: root.list.length === 0
                 text: (root.live ? AshuraWallpapers.lives : AshuraWallpapers.images).length > 0
-                    ? Translation.tr("All of them are hidden on this network (Settings, System, Privacy in public)")
+                    ? Translation.tr("All of them are hidden (Settings, System, Hidden pictures)")
                     : root.live ? Translation.tr("No live wallpapers in %1").arg(AshuraWallpapers.liveFolder)
                                 : Translation.tr("No wallpapers in %1").arg(AshuraWallpapers.normalFolder)
                 color: "white"

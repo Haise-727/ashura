@@ -41,8 +41,6 @@ Variants {
         // Wallpaper
         property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
         property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
-        // Privacy in public: a marked wallpaper turns to a plain colour (WorkSafety)
-        property bool wallpaperSafetyTriggered: WorkSafety.hidden(Config.options.background.wallpaperPath)
         readonly property real parallaxRation: Config.options.background.parallax.workspaceZoom
         property real minSuitableScale: 1 // Some reasonable init, to be updated
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
@@ -58,8 +56,6 @@ Variants {
         property color dominantColor: Appearance.colors.colPrimary // Default, to be changed
         property bool dominantColorIsDark: dominantColor.hslLightness < 0.5
         property color colText: {
-            if (wallpaperSafetyTriggered)
-                return CF.ColorUtils.mix(Appearance.colors.colOnLayer0, Appearance.colors.colPrimary, 0.75);
             return (GlobalStates.screenLocked && shouldBlur) ? Appearance.colors.colOnLayer0 : CF.ColorUtils.colorWithLightness(Appearance.colors.colPrimary, (dominantColorIsDark ? 0.8 : 0.12));
         }
         Behavior on colText {
@@ -78,16 +74,7 @@ Variants {
             left: true
             right: true
         }
-        color: {
-            // Hidden (privacy in public): opaque, so a video wallpaper
-            // playing underneath is covered too.
-            if (!bgRoot.wallpaperSafetyTriggered)
-                return "transparent";
-            return CF.ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75);
-        }
-        Behavior on color {
-            animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-        }
+        color: "transparent"
 
         onWallpaperPathChanged: {
             bgRoot.updateZoomScale();
@@ -178,8 +165,9 @@ Variants {
                     return - bgRoot.parallaxTotalPixelsY * usedFractionY;
                 }
 
-                // The sharp copy when the picture was upscaled (Upscaler)
-                source: bgRoot.wallpaperSafetyTriggered ? "" : bgRoot.wallpaperIsVideo ? bgRoot.wallpaperPath : Upscaler.shown(bgRoot.wallpaperPath)
+                // Blank for a moment after the file was upscaled in place, so
+                // the sharp version is read again (Upscaler.reload).
+                source: Upscaler.reloading ? "" : bgRoot.wallpaperPath
                 fillMode: Image.PreserveAspectCrop
                 Behavior on x {
                     NumberAnimation {
@@ -225,7 +213,6 @@ Variants {
 
             // Ashura: the wallpaper's character follows the pointer (empty desktop only)
             CharacterParallax {
-                visible: !bgRoot.wallpaperSafetyTriggered
                 wallpaperItem: wallpaper
                 monitor: bgRoot.monitor
             }

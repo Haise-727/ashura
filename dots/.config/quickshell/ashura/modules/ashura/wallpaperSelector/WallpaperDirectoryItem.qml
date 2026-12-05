@@ -21,14 +21,10 @@ MouseArea {
     margins: Appearance.sizes.wallpaperSelectorItemMargins
     padding: Appearance.sizes.wallpaperSelectorItemPadding
 
-    // Marked and on a public network (WorkSafety): no picture, and it
-    // cannot be picked.
-    readonly property bool covered: !fileModelData.fileIsDir && WorkSafety.hidden(fileModelData.filePath)
-
     signal activated()
 
     hoverEnabled: true
-    onClicked: if (!root.covered) root.activated()
+    onClicked: root.activated()
 
     Rectangle {
         id: background
@@ -62,7 +58,7 @@ MouseArea {
                 Loader {
                     id: thumbnailImageLoader
                     anchors.fill: parent
-                    active: root.useThumbnail && !root.covered
+                    active: root.useThumbnail
                     sourceComponent: ThumbnailImage {
                         id: thumbnailImage
                         generateThumbnail: false
@@ -97,14 +93,6 @@ MouseArea {
                             }
                         }
                     }
-                }
-
-                MaterialSymbol {
-                    anchors.centerIn: parent
-                    visible: root.covered
-                    text: "visibility_off"
-                    iconSize: 36
-                    color: Appearance.colors.colSubtext
                 }
 
                 Loader {
