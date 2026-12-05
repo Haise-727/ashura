@@ -25,6 +25,7 @@ import qs.modules.ashura.edgeHovers // Ashura
 import qs.modules.ashura.ashuraPicker // Ashura
 import qs.modules.ashura.waveBorder // Ashura
 import qs.modules.ashura.songRec // Ashura
+import qs.modules.ashura.upscalePrompt // Ashura
 import qs.modules.ashura.musicPlayer // Ashura
 
 Scope {
@@ -50,6 +51,7 @@ Scope {
     PanelLoader { component: LyricsWidget {} } // Ashura: synced lyrics on the desktop
     PanelLoader { component: WaveBorder {} } // Ashura: a sound wave round the focused window
     PanelLoader { component: SongRecCard {} } // Ashura: music recognition listening card
+    PanelLoader { component: UpscalePrompt {} } // Ashura: "upscale this small wallpaper?"
     PanelLoader { component: MusicPlayer {} } // Ashura: the full music player
     PanelLoader { component: EdgeHovers {} } // Ashura: hover the screen edges for sliders, sidebars, music
 }
