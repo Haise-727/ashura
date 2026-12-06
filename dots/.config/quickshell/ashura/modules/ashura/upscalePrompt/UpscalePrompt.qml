@@ -102,7 +102,7 @@ Scope {
                             Layout.fillWidth: true
                             text: root.done ? Translation.tr("Upscaled")
                                 : Upscaler.working ? Translation.tr("Upscaling…")
-                                : Translation.tr("Small wallpaper: %1 × %2").arg(root.pending?.w ?? 0).arg(root.pending?.h ?? 0)
+                                : Translation.tr("Wallpaper: %1 × %2").arg(root.pending?.w ?? 0).arg(root.pending?.h ?? 0)
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.DemiBold
                             color: Appearance.colors.colOnLayer0
@@ -111,12 +111,12 @@ Scope {
                         StyledText {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: root.done ? Translation.tr("Made with %1. The original is in the \"lo res\" folder next to it; Settings, Wallpapers can put it back.").arg(Upscaler.modelName(root.model))
+                            text: root.done ? Translation.tr("Made with %1. The original is in the \"low res\" folder next to it; Settings, Wallpapers can put it back.").arg(Upscaler.modelName(root.model))
                                 : Upscaler.working ? (Upscaler.modelInstalled(root.model)
-                                    ? Translation.tr("With %1. The wallpaper changes when it is ready (about 5 to 25 s).").arg(Upscaler.modelName(root.model))
+                                    ? Translation.tr("With %1, to %2 × %3. The wallpaper changes when it is ready (seconds for small pictures, a minute or two for 4K).").arg(Upscaler.modelName(root.model)).arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h)
                                     : Translation.tr("Downloading %1 first, then upscaling.").arg(Upscaler.modelName(root.model)))
                                 : !Upscaler.ready ? Translation.tr("Your screen is %1 × %2. Upscaling is not installed yet.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
-                                : Translation.tr("Your screen is %1 × %2. Upscale it so it stays sharp? The original is kept in a \"lo res\" folder.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
+                                : Translation.tr("Upscale it to %1 × %2 so it stays sharp? The original is kept in a \"low res\" folder.").arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h)
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colSubtext
                         }
@@ -146,7 +146,7 @@ Scope {
 
                 // ---- the choices
                 ColumnLayout {
-                    visible: Upscaler.ready && !Upscaler.working && !root.done
+                    visible: Upscaler.ready && !Upscaler.working && !root.done && !(root.pending?.big ?? false)
                     Layout.fillWidth: true
                     spacing: 6
                     StyledText {
@@ -214,7 +214,7 @@ Scope {
                     spacing: 6
                     Item { Layout.fillWidth: true }
                     TextButton {
-                        visible: !root.done
+                        visible: !root.done && !(root.pending?.big ?? false)
                         label: Translation.tr("Never for this one")
                         onClicked: Upscaler.never()
                     }
@@ -223,7 +223,7 @@ Scope {
                         onClicked: Upscaler.dismiss()
                     }
                     TextButton {
-                        visible: !root.done
+                        visible: !root.done && !(root.pending?.big ?? false)
                         primary: true
                         enabled: !Upscaler.ready || (root.model !== "" && !Upscaler.guessing)
                         label: Upscaler.ready ? Translation.tr("Upscale") : Translation.tr("Install")

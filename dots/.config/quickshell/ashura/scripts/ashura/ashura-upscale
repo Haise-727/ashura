@@ -4,8 +4,8 @@
 The upscaled picture takes the original's place, under the same name and in
 the same format, so the wallpaper setting, the pickers and anything that
 syncs your folder keep working. The original is moved into a folder called
-"lo res" next to it (made when needed), so nothing is lost: `restore` puts it
-back. The wallpaper pickers never list what is inside a "lo res" folder.
+"low res" next to it (made when needed), so nothing is lost: `restore` puts it
+back. The wallpaper pickers never list what is inside a "low res" folder.
 
   ashura-upscale info IMG                 {"w":..,"h":..}  (fast, no GPU)
   ashura-upscale guess IMG                {"type":"anime|flat|photo","scores":{..}}
@@ -17,7 +17,7 @@ back. The wallpaper pickers never list what is inside a "lo res" folder.
                                           smaller than W x H; progress in
                                           ~/.cache/ashura/upscale-job.json
   ashura-upscale cancel                   stops a folder job after the current picture
-  ashura-upscale restore IMG              puts the original back from "lo res"
+  ashura-upscale restore IMG              puts the original back from "low res"
   ashura-upscale models                   the models, what each is for, size, installed
   ashura-upscale status [IMG]             {"ready":..,"models":[..]} (+ that picture's upscale)
   ashura-upscale install [KEY ...]        the venv, CLIP and the default models (or KEYs)
@@ -52,7 +52,7 @@ INDEX = os.path.join(BASE, "upscaled.json")      # picture -> how it was upscale
 GUESSES = os.path.join(HOME, ".cache", "ashura", "upscale-guess.json")
 JOB = os.path.join(HOME, ".cache", "ashura", "upscale-job.json")
 CLIP = ("ViT-L-14", "openai")
-LORES = "lo res"
+LORES = "low res"
 EXTS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}
 
 MODELS = {
@@ -232,30 +232,32 @@ class Upscaler:
         self.key, self.m = key, m
 
     def once(self, img, tile=512, pad=24):
-        """One pass of the model, in tiles (so big pictures fit in the GPU)."""
+        """One pass of the model, in tiles. Only a tile is on the GPU at a
+        time; the picture is put together in normal memory, so a 4K result
+        fits next to anything else on an 8 GB card."""
         import numpy as np
         from PIL import Image
         torch, m, dev = self.torch, self.m, self.dev
-        x = torch.from_numpy(np.asarray(img).astype(np.float32) / 255).permute(2, 0, 1)[None].to(dev)
-        if dev == "cuda" and m.supports_half:
-            x = x.half()
+        half = dev == "cuda" and m.supports_half
+        x = torch.from_numpy(np.asarray(img).astype(np.float32) / 255).permute(2, 0, 1)[None]
         _, _, h, w = x.shape
         s = m.scale
-        res = torch.zeros((1, 3, h * s, w * s), device=dev, dtype=x.dtype)
+        res = np.zeros((h * s, w * s, 3), dtype=np.uint8)
         with torch.inference_mode():
             for y0 in range(0, h, tile):
                 for x0 in range(0, w, tile):
                     y1, x1 = min(y0 + tile, h), min(x0 + tile, w)
                     ya, xa = max(y0 - pad, 0), max(x0 - pad, 0)
                     yb, xb = min(y1 + pad, h), min(x1 + pad, w)
-                    o = m(x[:, :, ya:yb, xa:xb])
-                    res[:, :, y0 * s:y1 * s, x0 * s:x1 * s] = \
-                        o[:, :, (y0 - ya) * s:(y0 - ya + y1 - y0) * s, (x0 - xa) * s:(x0 - xa + x1 - x0) * s]
-        a = (res.float().clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
-        return Image.fromarray(a)
+                    t = x[:, :, ya:yb, xa:xb].to(dev)
+                    o = m(t.half() if half else t)
+                    o = o[:, :, (y0 - ya) * s:(y0 - ya + y1 - y0) * s, (x0 - xa) * s:(x0 - xa + x1 - x0) * s]
+                    res[y0 * s:y1 * s, x0 * s:x1 * s] = \
+                        (o.float().clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
+        return Image.fromarray(res)
 
     def picture(self, img, key, width, height):
-        """Upscales IMG in place; the original goes to "lo res" next to it.
+        """Upscales IMG in place; the original goes to "low res" next to it.
         A picture upscaled before starts again from its original."""
         from PIL import Image
         img = os.path.realpath(img)
@@ -275,7 +277,16 @@ class Upscaler:
         tw, th = round(src.width * s), round(src.height * s)
         self.use(key)
         up = src
-        while up.width < tw or up.height < th:   # a 2x model on a quarter-size picture runs twice
+        while up.width < tw or up.height < th:
+            # More passes needed (a 2x model, or a tiny picture to 4K): before
+            # the last pass shrink to what that pass needs, so it lands on the
+            # target instead of far past it (a second 4x pass on 1920 px
+            # would make 7680 px: four times the work and the memory).
+            k = self.m.scale
+            if up is not src and up.width * k >= tw and up.height * k >= th:
+                need = max(tw / k / up.width, th / k / up.height)
+                if need < 0.95:
+                    up = up.resize((max(1, round(up.width * need)), max(1, round(up.height * need))), Image.LANCZOS)
             up = self.once(up)
         up = up.resize((tw, th), Image.LANCZOS)
         # Written next to the picture under a name the pickers ignore, then
@@ -332,7 +343,7 @@ def cmd_folder(folder, opts, width, height):
     job = {"state": "running", "dir": folder, "done": 0, "total": 0, "failed": 0,
            "current": "", "started": int(time.time()), "pid": os.getpid()}
     save_json(JOB, job)
-    # The pictures that need it, skipping originals kept in "lo res".
+    # The pictures that need it, skipping originals kept in "low res".
     todo = []
     for root, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d != LORES and not d.startswith("."))
@@ -358,6 +369,9 @@ def cmd_folder(folder, opts, width, height):
         for p in todo:
             plan.append((per_kind[g(p)[0]], p))
         del g
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()   # CLIP's memory back before upscaling
     else:
         plan = [(choice, p) for p in todo]
     plan.sort(key=lambda x: x[0])
@@ -462,6 +476,8 @@ def opts_of(rest):
 
 
 def main():
+    # Less waste between the different tile and picture sizes on the GPU.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     a = sys.argv[1:]
     if not a or a[0] in ("-h", "--help"):
         print(__doc__)

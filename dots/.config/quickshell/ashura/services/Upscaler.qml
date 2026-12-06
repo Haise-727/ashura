@@ -15,7 +15,7 @@ import Quickshell.Io
  * whole folder started by hand in Settings, Wallpapers.
  *
  * The upscaled picture takes the original's place (same name, same format);
- * the original moves into a "lo res" folder next to it, and "Use the
+ * the original moves into a "low res" folder next to it, and "Use the
  * original" puts it back. So the wallpaper setting and folder syncing never
  * see a new name.
  *
@@ -81,20 +81,32 @@ Singleton {
         }
         return { w: w || 1920, h: h || 1080 };
     }
+    // The size pictures are upscaled to: the screen, or bigger (an HD
+    // picture can still become 4K). Never smaller than the screen.
+    readonly property var targets: [
+        { key: "screen", w: 0, h: 0 }, { key: "1440p", w: 2560, h: 1440 }, { key: "4k", w: 3840, h: 2160 }
+    ]
+    readonly property var targetSize: {
+        const t = root.targets.find(t => t.key === root.options.target) ?? root.targets[0];
+        return { w: Math.max(root.screenSize.w, t.w), h: Math.max(root.screenSize.h, t.h) };
+    }
     function isStill(p) { return /\.(jpe?g|png|webp)$/i.test(p ?? ""); }
-    function sizeArgs() { return ["--width", String(root.screenSize.w), "--height", String(root.screenSize.h)]; }
+    function sizeArgs() { return ["--width", String(root.targetSize.w), "--height", String(root.targetSize.h)]; }
 
     // ---------------------------------------------------------------- one picture
     // A new wallpaper: ask when it is small (and not done or declined).
+    // force (Settings, "Upscale it"): also when it already fills the screen
+    // but is below the target size.
     function check(path, force) {
         path = FileUtils.trimFileProtocol(String(path ?? ""));
-        if (!root.isStill(path) || root.working || path.includes("/lo res/")) return;
+        if (!root.isStill(path) || root.working || path.includes("/low res/")) return;
         if (!force && (!root.options.ask || root.options.skip.includes(path) || root.upscaled(path))) return;
         root.error = "";
         root.lastDone = "";
         statusProc.running = false;      // installed since the last look?
         statusProc.running = true;
         infoProc.path = path;
+        infoProc.force = force ?? false;
         infoProc.running = false;
         infoProc.running = true;
     }
@@ -111,7 +123,7 @@ Singleton {
         if (root.pending) Config.options.background.upscale.skip = root.options.skip.concat([root.pending.path]);
         root.dismiss();
     }
-    // Back to the original picture (out of "lo res").
+    // Back to the original picture (out of "low res").
     function restore(path) {
         restoreProc.path = FileUtils.trimFileProtocol(String(path));
         restoreProc.command = [root.tool, "restore", restoreProc.path];
@@ -213,15 +225,25 @@ Singleton {
     Process {
         id: infoProc
         property string path
+        property bool force: false
         command: [root.tool, "info", path]
         stdout: StdioCollector {
             onStreamFinished: {
                 let s;
                 try { s = JSON.parse(text); } catch (e) { return; }
                 if (!s.w) return;
-                // Smaller than the screen: covering it needs more than 5 % zoom.
-                const zoom = Math.max(root.screenSize.w / s.w, root.screenSize.h / s.h);
-                if (zoom <= 1.05) return;
+                // Smaller than the screen (or, asked from Settings, than the
+                // target size): covering it needs more than 5 % zoom.
+                const ref = infoProc.force ? root.targetSize : root.screenSize;
+                const zoom = Math.max(ref.w / s.w, ref.h / s.h);
+                if (zoom <= 1.05) {
+                    // Asked for by hand: say why nothing happens.
+                    if (infoProc.force) {
+                        root.pending = { path: infoProc.path, w: s.w, h: s.h, zoom: zoom, big: true };
+                        root.error = Translation.tr("It is already %1 × %2 or bigger. A bigger target size is in Settings, Wallpapers.").arg(ref.w).arg(ref.h);
+                    }
+                    return;
+                }
                 root.pending = { path: infoProc.path, w: s.w, h: s.h, zoom: zoom };
                 root.pendingKind = "";
                 root.startGuess();                  // not installed: the card offers the install
