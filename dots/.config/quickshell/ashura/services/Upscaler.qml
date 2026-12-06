@@ -51,7 +51,8 @@ Singleton {
     }
 
     // ---------------------------------------------------------------- state
-    property bool ready: false         // the venv is there
+    property bool ready: false         // installed: the venv and CLIP are there
+    property bool partial: false       // an install that stopped half way
     property var index: ({})           // picture -> {model, from, size}
     function upscaled(path) { return root.index[FileUtils.trimFileProtocol(String(path ?? ""))] ?? null; }
     // The card: {path, w, h} while it asks; the kind fills in when guessed.
@@ -204,7 +205,11 @@ Singleton {
         command: [root.tool, "status"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try { root.ready = JSON.parse(text).ready; } catch (e) { root.ready = false; }
+                try {
+                    const s = JSON.parse(text);
+                    root.ready = s.ready;
+                    root.partial = s.partial ?? false;
+                } catch (e) { root.ready = false; }
                 root.startGuess();
             }
         }
