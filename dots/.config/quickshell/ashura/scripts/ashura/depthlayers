@@ -203,7 +203,7 @@ def main(argv):
         folder = rest[0] if rest else os.path.join(HOME, "Pictures", "Wallpapers")
         for dirpath, dirnames, filenames in os.walk(folder, followlinks=True):
             # originals kept by ashura-upscale are not wallpapers
-            dirnames[:] = sorted(d for d in dirnames if d != "lo res")
+            dirnames[:] = sorted(d for d in dirnames if d != "low res")
             for f in sorted(filenames):
                 if f.lower().endswith(EXTS):
                     p = os.path.join(dirpath, f)

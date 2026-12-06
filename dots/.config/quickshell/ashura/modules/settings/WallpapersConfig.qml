@@ -11,23 +11,12 @@ import qs.modules.common.widgets
 ContentPage {
     forceWidth: true
 
-    // A folder chooser; kdialog is installed with Ashura.
-    Process {
-        id: chooser
-        property string which: ""
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const dir = text.trim();
-                if (!dir) return;
-                if (chooser.which === "normal") AshuraWallpapers.normalFolder = dir;
-                else AshuraWallpapers.liveFolder = dir;
-            }
-        }
-    }
+    // Ashura's folder picker (FolderChooser, drawn in this window).
     function choose(which, start) {
-        chooser.which = which;
-        chooser.command = ["kdialog", "--getexistingdirectory", start];
-        chooser.running = true;
+        FolderChooser.open(start, which === "normal" ? Translation.tr("Your wallpaper folder") : Translation.tr("Your live wallpaper folder"), dir => {
+            if (which === "normal") AshuraWallpapers.normalFolder = dir;
+            else AshuraWallpapers.liveFolder = dir;
+        });
     }
 
     component FolderRow: ColumnLayout {
@@ -125,19 +114,15 @@ ContentPage {
     ContentSection {
         id: upscaleSection
         icon: "high_quality"
-        title: Translation.tr("Small wallpapers")
-        description: Translation.tr("A picture smaller than the screen can be upscaled on the GPU so it stays sharp. The upscaled picture takes the original's place under the same name, and the original is moved into a \"lo res\" folder next to it (the pickers skip those).")
+        title: Translation.tr("Upscaling")
+        description: Translation.tr("Pictures can be upscaled on the GPU so they stay sharp. The upscaled picture takes the original's place under the same name, and the original moves into a \"low res\" folder next to it (the pickers skip those; \"Use the original\" puts it back).")
         Component.onCompleted: Upscaler.watch = false   // the shell's own copy asks, not this window
         readonly property string current: Config.options.background.wallpaperPath
         readonly property var done: Upscaler.upscaled(current)
         property string folder: AshuraWallpapers.normalFolder
         function shell(fn) { Quickshell.execDetached(["qs", "-c", "ashura", "ipc", "call", "upscaler", fn]); }
-        Process {
-            id: folderChooser
-            command: ["bash", "-c", 'if command -v kdialog >/dev/null; then exec kdialog --getexistingdirectory "$1"; fi; exec zenity --file-selection --directory --filename "$1/"', "_", upscaleSection.folder]
-            stdout: StdioCollector { onStreamFinished: if (text.trim() !== "") upscaleSection.folder = text.trim() }
-        }
 
+        // ---- installed?
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 8
@@ -151,11 +136,11 @@ ContentPage {
             StyledText {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: Upscaler.ready
-                    ? (Object.values(Upscaler.models).every(m => m.installed)
+                text: !Upscaler.ready
+                    ? Translation.tr("Not installed. Install opens a terminal that sets it up, about 8 GB: PyTorch with CUDA, CLIP (guesses the kind of picture) and the two default models. Every other model downloads by itself the first time you choose it.")
+                    : Object.values(Upscaler.models).every(m => m.installed)
                         ? Translation.tr("Installed, with all %1 models downloaded.").arg(Object.keys(Upscaler.models).length)
-                        : Translation.tr("Installed, with %1 of the %2 models downloaded. The others download the first time you choose them.").arg(Object.values(Upscaler.models).filter(m => m.installed).length).arg(Object.keys(Upscaler.models).length))
-                    : Translation.tr("Not installed. About 8 GB: PyTorch with CUDA, CLIP (to guess the kind of picture) and the two default models. The others download when first chosen.")
+                        : Translation.tr("Installed, with %1 of the %2 models downloaded. The others (marked with a download icon) download by themselves the first time you choose them.").arg(Object.values(Upscaler.models).filter(m => m.installed).length).arg(Object.keys(Upscaler.models).length)
                 font.pixelSize: Appearance.font.pixelSize.small
                 color: Appearance.colors.colOnLayer1
             }
@@ -166,51 +151,37 @@ ContentPage {
                 onClicked: Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install`])
             }
         }
-        ConfigSwitch {
-            buttonIcon: "help"
-            text: Translation.tr("Offer it for wallpapers smaller than the screen")
-            subtext: Translation.tr("A card asks when you pick one, with the kind of picture guessed")
-            checked: Config.options.background.upscale.ask
-            onCheckedChanged: Config.options.background.upscale.ask = checked
-        }
-        // The current wallpaper: back to the original, or upscale it now.
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.rightMargin: 8
-            spacing: 12
-            MaterialSymbol { text: "wallpaper"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnSecondaryContainer }
+
+        // ---- how big
+        ContentSubsection {
+            title: Translation.tr("Upscale to")
+            ConfigSelectionArray {
+                currentValue: Config.options.background.upscale.target
+                onSelected: newValue => Config.options.background.upscale.target = newValue
+                options: [
+                    { displayName: Translation.tr("The screen (%1 × %2)").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h), icon: "desktop_windows", value: "screen" },
+                    { displayName: "1440p (2560 × 1440)", icon: "hd", value: "1440p" },
+                    { displayName: "4K (3840 × 2160)", icon: "4k", value: "4k" }
+                ]
+            }
             StyledText {
                 Layout.fillWidth: true
+                Layout.leftMargin: 4
                 wrapMode: Text.Wrap
-                text: upscaleSection.done
-                    ? Translation.tr("The current wallpaper was upscaled with %1 from %2 × %3").arg(Upscaler.modelName(upscaleSection.done.model)).arg(upscaleSection.done.from?.[0] ?? "?").arg(upscaleSection.done.from?.[1] ?? "?")
-                    : Translation.tr("The current wallpaper is as it was")
-                font.pixelSize: Appearance.font.pixelSize.small
-                color: Appearance.colors.colOnLayer1
-            }
-            RippleButtonWithIcon {
-                visible: upscaleSection.done !== null
-                materialIcon: "undo"
-                mainText: Translation.tr("Use the original")
-                onClicked: Upscaler.restore(upscaleSection.current)
-            }
-            RippleButtonWithIcon {
-                visible: upscaleSection.done === null && Upscaler.ready
-                materialIcon: "high_quality"
-                mainText: Translation.tr("Upscale it")
-                onClicked: upscaleSection.shell("offer")
-                StyledToolTip { text: Translation.tr("Opens the card (only if it is smaller than the screen)") }
+                text: Translation.tr("Pictures below this size count as small. Never less than the screen. A full HD picture to 4K takes about a minute or two on the GPU.")
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
             }
         }
 
-        // A whole folder at once: each picture's kind is guessed and gets
-        // that kind's model below. Runs on its own; Settings can be closed.
+        // ---- a whole folder at once. Each picture's kind is guessed and gets
+        // that kind's model (below). Runs on its own; Settings can be closed.
         ContentSubsection {
-            title: Translation.tr("A whole folder")
+            title: Translation.tr("Upscale a whole folder")
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
+                MaterialSymbol { text: "folder"; fill: 1; iconSize: 20; color: Appearance.colors.colPrimary }
                 StyledText {
                     Layout.fillWidth: true
                     elide: Text.ElideMiddle
@@ -221,16 +192,31 @@ ContentPage {
                 }
                 RippleButtonWithIcon {
                     materialIcon: "folder_open"
-                    mainText: Translation.tr("Choose…")
+                    mainText: Translation.tr("Another folder…")
                     enabled: !Upscaler.jobRunning
-                    onClicked: folderChooser.running = true
+                    onClicked: FolderChooser.open(upscaleSection.folder, Translation.tr("The folder to upscale"), f => upscaleSection.folder = f)
                 }
-                RippleButtonWithIcon {
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                RippleButton {
                     visible: !Upscaler.jobRunning
                     enabled: Upscaler.ready
-                    materialIcon: "auto_fix_high"
-                    mainText: Translation.tr("Upscale the small ones")
+                    opacity: enabled ? 1 : 0.5
+                    implicitHeight: 40
+                    implicitWidth: goRow.implicitWidth + 32
+                    buttonRadius: 20
+                    colBackground: Appearance.colors.colPrimary
+                    colBackgroundHover: Appearance.colors.colPrimaryHover
                     onClicked: Upscaler.upscaleFolder(upscaleSection.folder, "auto")
+                    contentItem: RowLayout {
+                        id: goRow
+                        anchors.centerIn: parent
+                        spacing: 8
+                        MaterialSymbol { text: "auto_fix_high"; iconSize: 20; color: Appearance.colors.colOnPrimary }
+                        StyledText { text: Translation.tr("Upscale everything below %1 × %2").arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h); color: Appearance.colors.colOnPrimary }
+                    }
                 }
                 RippleButtonWithIcon {
                     visible: Upscaler.jobRunning
@@ -250,15 +236,55 @@ ContentPage {
                 text: Upscaler.jobRunning
                     ? (Upscaler.job.total > 0
                         ? Translation.tr("%1 of %2 done. Now: %3 (%4)").arg(Upscaler.job.done).arg(Upscaler.job.total).arg((Upscaler.job.current ?? "").split("/").pop()).arg(Upscaler.modelName(Upscaler.job.model ?? ""))
-                        : Translation.tr("Looking for small pictures and guessing their kinds…"))
+                        : Translation.tr("Looking for pictures to upscale and guessing their kinds…"))
                     : Upscaler.job.state === "done" ? Translation.tr("Last run: %1 upscaled in %2%3").arg(Upscaler.job.done - (Upscaler.job.failed ?? 0)).arg((Upscaler.job.dir ?? "").replace(Upscaler.home, "~")).arg(Upscaler.job.failed ? Translation.tr(", %1 failed (%2)").arg(Upscaler.job.failed).arg(Upscaler.job.lastError ?? "") : "")
                     : Upscaler.job.state === "cancelled" ? Translation.tr("Stopped after %1 of %2").arg(Upscaler.job.done).arg(Upscaler.job.total)
-                    : Translation.tr("Every picture in it (and in its folders) that is smaller than the screen. Each kind is guessed and gets the model chosen for it below.")
+                    : Translation.tr("Every picture in it and its folders below the size above. Each one's kind is guessed and gets the model chosen for it below.")
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 color: Appearance.colors.colSubtext
             }
         }
 
+        // ---- one picture at a time
+        ContentSubsection {
+            title: Translation.tr("When you pick a wallpaper")
+            ConfigSwitch {
+                buttonIcon: "help"
+                text: Translation.tr("Offer it for pictures smaller than the screen")
+                subtext: Translation.tr("A card asks, with the kind of picture guessed")
+                checked: Config.options.background.upscale.ask
+                onCheckedChanged: Config.options.background.upscale.ask = checked
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                MaterialSymbol { text: "wallpaper"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colOnSecondaryContainer }
+                StyledText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: upscaleSection.done
+                        ? Translation.tr("The current wallpaper was upscaled with %1 from %2 × %3").arg(Upscaler.modelName(upscaleSection.done.model)).arg(upscaleSection.done.from?.[0] ?? "?").arg(upscaleSection.done.from?.[1] ?? "?")
+                        : Translation.tr("The current wallpaper is as it was")
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colOnLayer1
+                }
+                RippleButtonWithIcon {
+                    visible: upscaleSection.done !== null
+                    materialIcon: "undo"
+                    mainText: Translation.tr("Use the original")
+                    onClicked: Upscaler.restore(upscaleSection.current)
+                }
+                RippleButtonWithIcon {
+                    visible: upscaleSection.done === null && Upscaler.ready
+                    materialIcon: "high_quality"
+                    mainText: Translation.tr("Upscale it")
+                    onClicked: upscaleSection.shell("offer")
+                    StyledToolTip { text: Translation.tr("Opens the card on the desktop") }
+                }
+            }
+        }
+
+        // ---- the model for each kind
         Repeater {
             model: Upscaler.kinds
             delegate: ContentSubsection {

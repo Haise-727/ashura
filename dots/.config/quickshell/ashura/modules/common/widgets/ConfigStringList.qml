@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Io
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -9,7 +8,7 @@ import qs.modules.common.functions
 // A settings row for a list of words (sites, keywords, monitor names):
 // each one is a chip with an x, and a field adds more (Enter).
 // folders: true makes it a list of folders, with a Browse button that opens
-// a folder chooser (kdialog, else zenity); home is shown as ~.
+// Ashura's folder picker (FolderChooser); home is shown as ~.
 ColumnLayout {
     id: root
     property string text: ""
@@ -26,13 +25,6 @@ ColumnLayout {
         if (root.folders) word = word.replace(/^~(?=\/|$)/, root.home).replace(/\/+$/, "");
         if (word !== "" && !Array.from(root.values).includes(word))
             root.edited(Array.from(root.values).concat([word]));
-    }
-    Process {
-        id: chooser
-        // kdialog draws its own dialog; zenity (GTK) waits for a file chooser
-        // portal and never shows without one.
-        command: ["bash", "-c", 'if command -v kdialog >/dev/null; then exec kdialog --getexistingdirectory "$1" --title "$2"; fi; exec zenity --file-selection --directory --title "$2" --filename "$1/"', "_", root.home, root.text]
-        stdout: StdioCollector { onStreamFinished: if (text.trim() !== "") root.add(text.trim()) }
     }
 
     Layout.fillWidth: true
@@ -149,7 +141,7 @@ ColumnLayout {
             buttonRadius: 15
             colBackground: Appearance.colors.colSecondaryContainer
             colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-            onClicked: chooser.running = true
+            onClicked: FolderChooser.open(root.home, root.text, f => root.add(f))
             contentItem: RowLayout {
                 id: browseRow
                 anchors.centerIn: parent
