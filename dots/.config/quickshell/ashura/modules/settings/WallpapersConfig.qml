@@ -136,7 +136,9 @@ ContentPage {
             StyledText {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: !Upscaler.ready
+                text: Upscaler.partial
+                    ? Translation.tr("The install stopped half way (the download was cut off or a step failed). Install again finishes it; what is already there is kept.")
+                    : !Upscaler.ready
                     ? Translation.tr("Not installed. Install opens a terminal that sets it up, about 8 GB: PyTorch with CUDA, CLIP (guesses the kind of picture) and the two default models. Every other model downloads by itself the first time you choose it.")
                     : Object.values(Upscaler.models).every(m => m.installed)
                         ? Translation.tr("Installed, with all %1 models downloaded.").arg(Object.keys(Upscaler.models).length)
@@ -148,7 +150,7 @@ ContentPage {
                 visible: !Upscaler.ready
                 materialIcon: "download"
                 mainText: Translation.tr("Install")
-                onClicked: Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install`])
+                onClicked: Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install --pause`])
             }
         }
 

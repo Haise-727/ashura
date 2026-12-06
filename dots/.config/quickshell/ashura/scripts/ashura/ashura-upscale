@@ -427,9 +427,17 @@ def cmd_models():
           "installed": os.path.exists(model_path(k))} for k, v in MODELS.items()])
 
 
+def clip_present():
+    snaps = os.path.join(HF_HOME, "hub", "models--timm--vit_large_patch14_clip_224.openai", "snapshots")
+    return any(f.endswith((".safetensors", ".bin")) for _, _, fs in os.walk(snaps) for f in fs)
+
+
 def cmd_status(img=None):
     present = [k for k in MODELS if os.path.exists(model_path(k))]
-    s = {"ready": os.path.exists(VENV_PY), "models": present}
+    # CLIP is the last thing install fetches, so with it there the install
+    # finished. A venv without it is an install that stopped half way.
+    s = {"ready": os.path.exists(VENV_PY) and clip_present(),
+         "partial": os.path.exists(VENV_PY) and not clip_present(), "models": present}
     if img:
         img = os.path.realpath(img)
         entry = load_json(INDEX, {}).get(img)
@@ -484,7 +492,19 @@ def main():
         return
     cmd, rest = a[0], a[1:]
     if cmd == "install":
-        cmd_install(rest)
+        # --pause: opened from the shell in its own terminal, which would
+        # close the moment this ends; wait so the result can be read.
+        pause = "--pause" in rest
+        try:
+            cmd_install([k for k in rest if k != "--pause"])
+            ok = True
+        except (subprocess.CalledProcessError, OSError) as e:
+            why = "uv is missing (sudo pacman -S uv)" if isinstance(e, FileNotFoundError) and "uv" in str(e) else str(e)
+            print(f"\nthe install stopped: {why}\nrun Install again to finish it; what is already there is kept.", flush=True)
+            ok = False
+        if pause:
+            input("\npress Enter to close ")
+        sys.exit(0 if ok else 1)
         return
     if cmd not in ("models", "status", "cancel"):
         reexec_in_venv()
