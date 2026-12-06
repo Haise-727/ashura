@@ -71,8 +71,8 @@ Singleton {
 
     function findCmd(folder, exts, exclude) {
         const names = exts.map(e => `-iname '*.${e}'`).join(" -o ");
-        // Originals that ashura-upscale kept in a "lo res" folder are not listed.
-        const skip = (exclude ? `-not -path '${StringUtils.shellSingleQuoteEscape(exclude)}/*' ` : "") + "-not -path '*/lo res/*'";
+        // Originals that ashura-upscale kept in a "low res" folder are not listed.
+        const skip = (exclude ? `-not -path '${StringUtils.shellSingleQuoteEscape(exclude)}/*' ` : "") + "-not -path '*/low res/*'";
         return ["bash", "-c", `find -L '${StringUtils.shellSingleQuoteEscape(folder)}' -type f \\( ${names} \\) ${skip} 2>/dev/null | sort`];
     }
     Process {

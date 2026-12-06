@@ -455,7 +455,7 @@ def warm(folder):
         out = []
         for dirpath, dirnames, filenames in os.walk(folder, followlinks=True):
             # originals kept by ashura-upscale are not wallpapers
-            dirnames[:] = sorted(d for d in dirnames if d != "lo res")
+            dirnames[:] = sorted(d for d in dirnames if d != "low res")
             for f in sorted(filenames):
                 path = os.path.join(dirpath, f)
                 if f.lower().endswith(exts) and os.path.isfile(path):
