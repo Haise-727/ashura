@@ -13,17 +13,6 @@ import qs.modules.common.widgets
 ContentPage {
     forceWidth: true
 
-    // A gif chooser; kdialog is installed with Ashura.
-    Process {
-        id: chooser
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const file = text.trim();
-                if (file) AshuraSettings.dashboardGif = file;
-            }
-        }
-    }
-
     ContentSection {
         icon: "schedule"
         title: Translation.tr("Desktop clock")
@@ -98,12 +87,10 @@ ContentPage {
             RippleButtonWithIcon {
                 materialIcon: "image_search"
                 mainText: Translation.tr("Browse")
-                onClicked: {
-                    chooser.command = ["kdialog", "--getopenfilename",
-                        AshuraSettings.dashboardGif || `${Directories.home.replace("file://", "")}/Pictures`,
-                        "image/gif image/png image/jpeg image/webp"];
-                    chooser.running = true;
-                }
+                onClicked: FolderChooser.openFile(AshuraSettings.dashboardGif || `${Directories.home.replace("file://", "")}/Pictures`,
+                    Translation.tr("A gif or picture for the dashboard"),
+                    ["*.gif", "*.png", "*.jpg", "*.jpeg", "*.webp", "*.GIF", "*.PNG", "*.JPG", "*.JPEG", "*.WEBP"],
+                    f => AshuraSettings.dashboardGif = f)
             }
             RippleButtonWithIcon {
                 materialIcon: "restart_alt"
