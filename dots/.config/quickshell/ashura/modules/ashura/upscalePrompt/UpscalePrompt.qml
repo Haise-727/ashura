@@ -111,11 +111,15 @@ Scope {
                         StyledText {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: root.done ? Translation.tr("Made with %1. The original is in the \"low res\" folder next to it; Settings, Wallpapers can put it back.").arg(Upscaler.modelName(root.model))
+                            // Already big enough: the line below says so.
+                            visible: text !== ""
+                            text: (root.pending?.big ?? false) ? ""
+                                : root.done ? Translation.tr("Made with %1. The original is in the \"low res\" folder next to it; Settings, Wallpapers can put it back.").arg(Upscaler.modelName(root.model))
                                 : Upscaler.working ? (Upscaler.modelInstalled(root.model)
                                     ? Translation.tr("With %1, to %2 × %3. The wallpaper changes when it is ready (seconds for small pictures, a minute or two for 4K).").arg(Upscaler.modelName(root.model)).arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h)
                                     : Translation.tr("Downloading %1 first, then upscaling.").arg(Upscaler.modelName(root.model)))
-                                : !Upscaler.ready ? Translation.tr("Your screen is %1 × %2. Upscaling is not installed yet.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
+                                : Upscaler.partial ? Translation.tr("It is smaller than your %1 × %2 screen. The upscaling install stopped half way; Install finishes it in a terminal.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
+                                : !Upscaler.ready ? Translation.tr("It is smaller than your %1 × %2 screen. Upscaling is not installed yet: Install opens a terminal and downloads about 8 GB (PyTorch, CLIP to guess the kind of picture, two models). Then this card can upscale it.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
                                 : Translation.tr("Upscale it to %1 × %2 so it stays sharp? The original is kept in a \"low res\" folder.").arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h)
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colSubtext
@@ -230,7 +234,7 @@ Scope {
                         onClicked: {
                             if (Upscaler.ready) Upscaler.accept(root.kind, root.model);
                             else {
-                                Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install`]);
+                                Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install --pause`]);
                                 Upscaler.dismiss();
                             }
                         }
