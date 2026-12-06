@@ -412,4 +412,15 @@ ApplicationWindow {
             }
         }
     }
+
+    // Folder and file picking for every page (FolderChooser). Made only
+    // while it is open (a WindowDialog shows until it has animated shut once).
+    Loader {
+        id: folderPickerLoader
+        anchors.fill: parent
+        z: 1000
+        active: FolderChooser.shown
+        onLoaded: { item.show = true; item.forceActiveFocus(); }
+        sourceComponent: FolderPicker {}
+    }
 }

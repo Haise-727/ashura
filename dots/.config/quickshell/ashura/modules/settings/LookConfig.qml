@@ -105,7 +105,10 @@ ContentPage {
                     buttonRadius: Appearance.rounding.small
                     materialIcon: "folder_open"
                     mainText: Translation.tr("Choose a file")
-                    onClicked: Quickshell.execDetached([Directories.wallpaperSwitchScriptPath])
+                    // Ashura's picker; the shell applies it (with its transition)
+                    onClicked: FolderChooser.openFile(AshuraWallpapers.normalFolder, Translation.tr("Any picture as the wallpaper"),
+                        ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.JPEG", "*.PNG", "*.WEBP"],
+                        f => Quickshell.execDetached(["qs", "-c", "ashura", "ipc", "call", "ashuraWallpapers", "apply", f]))
                     StyledToolTip { text: Translation.tr("Any image on your system") }
                 }
                 RowLayout {
