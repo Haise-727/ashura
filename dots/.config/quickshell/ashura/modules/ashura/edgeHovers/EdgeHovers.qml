@@ -80,6 +80,40 @@ Scope {
         root.updateMusic();
     }
     Timer { id: musicPinTimeout; interval: 6000; onTriggered: if (!root.musicHovered) { root.musicPinned = false; root.updateMusic(); } }
+
+    // A new song: the bar comes up for the same few seconds to say what is
+    // playing, then goes (it stays while pointed at, as always). Only for a
+    // new title that is really playing (a browser tab that changes page
+    // while paused does not count), not over a fullscreen window, and not
+    // when the full player is open (it shows the song already).
+    property string lastTitle: ""
+    Connections {
+        target: MprisController.activePlayer
+        function onTrackTitleChanged() { songSettle.restart(); }
+    }
+    Connections {
+        target: MprisController
+        function onActivePlayerChanged() { songSettle.restart(); }
+    }
+    // Players send the title, then the playing state: look once both are in.
+    Timer {
+        id: songSettle
+        interval: 600
+        onTriggered: {
+            const p = MprisController.activePlayer;
+            const title = p?.trackTitle ?? "";
+            if (title === "" || title === root.lastTitle) return;
+            root.lastTitle = title;
+            const fullscreen = Hyprland.focusedMonitor?.activeWorkspace?.hasFullscreen ?? false;
+            // osdArmed: not for what was already playing when the shell started
+            if (!root.osdArmed || !p.isPlaying || fullscreen || GlobalStates.musicPlayerOpen) return;
+            if (!root.musicOpen) {
+                root.musicPinned = true;
+                musicPinTimeout.restart();
+                root.updateMusic();
+            }
+        }
+    }
     function updateMusic() {
         if (root.bottomEdgeHovered || root.musicPinned) root.musicOpen = true;
         else if (!root.musicHovered && !bottomGrace.running) root.musicOpen = false;
