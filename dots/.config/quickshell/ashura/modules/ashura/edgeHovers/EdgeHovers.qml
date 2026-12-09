@@ -76,13 +76,13 @@ Scope {
     property bool musicPinned: false
     function toggleMusic() {
         root.musicPinned = !root.musicPinned;
+        musicPinTimeout.interval = 6000;
         if (root.musicPinned) musicPinTimeout.restart();
         root.updateMusic();
     }
     Timer { id: musicPinTimeout; interval: 6000; onTriggered: if (!root.musicHovered) { root.musicPinned = false; root.updateMusic(); } }
 
-    // A new song: the bar comes up for the same few seconds to say what is
-    // playing, then goes (it stays while pointed at, as always). Only for a
+    // A new song: the bar comes up for 2 s to say what is playing, then goes (it stays while pointed at, as always). Only for a
     // new title that is really playing (a browser tab that changes page
     // while paused does not count), not over a fullscreen window, and not
     // when the full player is open (it shows the song already).
@@ -109,6 +109,7 @@ Scope {
             if (!root.osdArmed || !p.isPlaying || fullscreen || GlobalStates.musicPlayerOpen) return;
             if (!root.musicOpen) {
                 root.musicPinned = true;
+                musicPinTimeout.interval = 2000;
                 musicPinTimeout.restart();
                 root.updateMusic();
             }
