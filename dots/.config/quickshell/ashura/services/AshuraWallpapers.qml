@@ -14,8 +14,10 @@ import Quickshell.Io
  *   normalFolder  images; subfolders count too
  *   liveFolder    videos and .ashura shader wallpapers; subfolders count too
  *
- * The change: a still image replacing a still image (or a video, through its
- * thumbnail) gets a drawn transition, adapted from pocket-dots' wallfx
+ * The change: a still image or a video replacing a still image or a video
+ * gets a drawn transition (a video takes part through a still: the old one
+ * through its thumbnail, the new one through its first frame, which wallfx
+ * grabs and cuts out; the video then plays on from that frame), adapted from pocket-dots' wallfx
  * (GPL-3.0, github.com/diegoMalagrida/pocket-dots): if the new wallpaper has a
  * character, a thin line draws its outline first and the rest grows out of it;
  * otherwise it spreads in as pixel colonies. scripts/ashura/wallfx makes the
@@ -101,6 +103,8 @@ Singleton {
     readonly property string wallfx: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/wallfx`
     function isStill(p) { return /\.(jpe?g|png|webp|bmp)$/i.test(p ?? ""); }
     function isVideo(p) { return /\.(mp4|webm|mkv|mov|avi)$/i.test(p ?? ""); }
+    // What a transition can bring in: a still, or a video (through its first frame).
+    function canFx(p) { return root.isStill(p) || root.isVideo(p); }
 
     // A change asked for while one is running interrupts it: the running one
     // rushes to its end (~150 ms) and the new one starts from that very frame,
@@ -128,7 +132,7 @@ Singleton {
         }
         const current = Config.options.background.wallpaperPath;
         const oldStill = root.isVideo(current) ? Config.options.background.thumbnailPath : current;
-        if (!root.transitions || !root.isStill(path) || !root.isStill(oldStill) || path === current) {
+        if (!root.transitions || !root.canFx(path) || !root.isStill(oldStill) || path === current) {
             Wallpapers.apply(path);
             return;
         }
@@ -160,7 +164,9 @@ Singleton {
                 }
                 const p = text.trim().split(/\s+/);
                 if (p.length < 3 || !root.pendingNew) { root.plain(root.pendingNew); return; }
-                root.prepare(root.pendingOld, root.pendingNew, p[0], p[1], p[2]);
+                // A video: the 4th word is its first frame, which is what gets drawn.
+                if (root.isVideo(root.pendingNew) && p.length < 4) { root.plain(root.pendingNew); return; }
+                root.prepare(root.pendingOld, root.pendingNew, p[0], p[1], p[2], p[3] ?? "");
             }
         }
     }
@@ -187,9 +193,9 @@ Singleton {
         root.fade = 1;
         root.t = 1;
         root.chaining = true;
-        root.pendingOld = root.newPath;
+        root.pendingOld = root.newStill || root.newPath;   // a video: the frame it showed
         root.pendingNew = next;
-        if (!root.transitions || !root.isStill(next)) {    // a video or shader: no effect, step aside
+        if (!root.transitions || !root.canFx(next)) {      // a shader wallpaper: no effect, step aside
             root.chaining = false;
             root.finish();
             Wallpapers.apply(next);
@@ -207,6 +213,7 @@ Singleton {
     property int msFade: 130
     property string oldPath: ""
     property string newPath: ""
+    property string newStill: ""              // what is drawn for newPath (its first frame for a video)
     property string kind: "contagio"          // "contagio" | "perfil"
     property string fieldPath: ""
     property string linePath: ""
@@ -220,11 +227,11 @@ Singleton {
     property real seed: 0
     property int screensReady: 0
 
-    function prepare(o, n, k, f, l) {
+    function prepare(o, n, k, f, l, still) {
         const chained = root.chaining;
         root.chaining = false;
         if (root.active && !chained) root.finish();
-        root.oldPath = o; root.newPath = n;
+        root.oldPath = o; root.newPath = n; root.newStill = still || n;
         root.kind = k === "perfil" ? "perfil" : "contagio";
         root.fieldPath = f; root.linePath = l || f;
         root.t = 0; root.swapped = false; root.screensReady = 0;
@@ -265,7 +272,7 @@ Singleton {
     function finish() {
         fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop();
         root.phase = "idle"; root.fade = 0; root.t = 0;
-        root.oldPath = ""; root.newPath = ""; root.fieldPath = ""; root.linePath = "";
+        root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = "";
         root.pendingNew = "";
         root.retarget = "";
         root.chaining = false;
@@ -304,15 +311,17 @@ Singleton {
     }
 
     // ---------------------------------------------------------------- prepare
-    // Cut out the characters of a whole folder ahead of time, so no change has
-    // to wait for it. Settings has a button for this; it also runs when the
-    // folder setting changes.
+    // Cut out the characters of both folders ahead of time (pictures, and the
+    // first frames of the live wallpapers), so no change has to wait for it.
+    // Settings has a button for this; it also runs when a folder setting
+    // changes. The maps are cached by content, so moving files keeps them.
     property bool preparing: preparer.running
     property string prepareLog: ""
     function prepareAll() {
         if (preparer.running) return;
         root.prepareLog = "";
-        preparer.command = ["nice", "-n", "19", "python3", root.wallfx, "warm", root.normalFolder];
+        preparer.command = ["nice", "-n", "19", "bash", "-c", 'python3 "$0" warm "$1"; python3 "$0" warm "$2"',
+            root.wallfx, root.normalFolder, root.liveFolder];
         preparer.running = true;
     }
     Process {
