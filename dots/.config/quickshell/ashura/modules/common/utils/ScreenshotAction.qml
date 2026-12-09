@@ -22,8 +22,8 @@ Singleton {
         RecordWithSound
     }
 
-    property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-    property string fileUploadApiEndpoint: "https://uguu.se/upload"
+    // Ashura: the region search sends the crop straight to Google Lens.
+    readonly property string lensSearch: FileUtils.trimFileProtocol(`${Directories.scriptPath}/ashura/lens-search`)
 
     function getCommand(x, y, width, height, screenshotPath, action, saveDir = "") {
         // Set command for action
@@ -37,9 +37,6 @@ Singleton {
         const cropInPlace = `${cropBase} '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
         const cleanup = `rm '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
         const slurpRegion = `${rx},${ry} ${rw}x${rh}`
-        const uploadAndGetUrl = (filePath) => {
-            return `curl -sF files[]=@'${StringUtils.shellSingleQuoteEscape(filePath)}' ${root.fileUploadApiEndpoint} | jq -r '.files[0].url'`
-        }
         // Ashura: the polaroid card after a copy (regionSelector/ShotCard.qml).
         const lastShot = `${Directories.screenshotTemp}/last-shot.png`
         const showCard = `qs -p '${StringUtils.shellSingleQuoteEscape(Quickshell.shellPath("shell.qml"))}' ipc call shotCard present `
@@ -66,7 +63,7 @@ Singleton {
                 return ["bash", "-c", `${cropToStdout} | ${annotationCommand} && ${cleanup}`]
                 break;
             case ScreenshotAction.Action.Search:
-                return ["bash", "-c", `${cropInPlace} && xdg-open "${root.imageSearchEngineBaseUrl}$(${uploadAndGetUrl(screenshotPath)})" && ${cleanup}`]
+                return ["bash", "-c", `${cropInPlace} && '${StringUtils.shellSingleQuoteEscape(root.lensSearch)}' '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'; ${cleanup}`]
                 break;
             case ScreenshotAction.Action.CharRecognition:
                 return ["bash", "-c", `${cropInPlace} && tesseract '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\n' '+' | sed 's/\\+$/\\n/') | wl-copy && ${cleanup}`]

@@ -218,6 +218,7 @@ ContentPage {
         }
         ContentSubsection {
             title: Translation.tr("Searching the screen (Google Lens)")
+            tooltip: Translation.tr("The part you pick is sent straight to Google Lens, and its results open in your browser. It goes nowhere else.")
             ConfigSelectionArray {
                 currentValue: Config.options.search.imageSearch.useCircleSelection ? "circle" : "rectangles"
                 onSelected: newValue => Config.options.search.imageSearch.useCircleSelection = (newValue === "circle")
