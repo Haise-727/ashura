@@ -144,6 +144,8 @@ Singleton {
                 property JsonObject upscale: JsonObject {
                     property bool ask: true          // offer it for pictures smaller than the screen
                     property string target: "screen" // upscale to: "screen", "1440p" or "4k" (never below the screen)
+                    property string engine: "ashura" // "ashura" (PyTorch models) or "upscayl" (Upscayl's, Vulkan)
+                    property string upscayl: "u-digitalart" // the model with the Upscayl engine
                     property string anime: "ultrasharp2"
                     property string flat: "ultrasharp2"
                     property string photo: "unidat"

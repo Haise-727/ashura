@@ -119,6 +119,7 @@ Scope {
                                     ? Translation.tr("With %1, to %2 × %3. The wallpaper changes when it is ready (seconds for small pictures, a minute or two for 4K).").arg(Upscaler.modelName(root.model)).arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h)
                                     : Translation.tr("Downloading %1 first, then upscaling.").arg(Upscaler.modelName(root.model)))
                                 : Upscaler.partial ? Translation.tr("It is smaller than your %1 × %2 screen. The upscaling install stopped half way; Install finishes it in a terminal.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
+                                : !Upscaler.ready && Upscaler.upscayl ? Translation.tr("It is smaller than your %1 × %2 screen. Upscayl is chosen in Settings but not here yet: Install downloads its upscaler (4 MB) and two of its models (40 MB).").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
                                 : !Upscaler.ready ? Translation.tr("It is smaller than your %1 × %2 screen. Upscaling is not installed yet: Install opens a terminal and downloads about 8 GB (PyTorch, CLIP to guess the kind of picture, two models). Then this card can upscale it.").arg(Upscaler.screenSize.w).arg(Upscaler.screenSize.h)
                                 : Translation.tr("Upscale it to %1 × %2 so it stays sharp? The original is kept in a \"low res\" folder.").arg(Upscaler.targetSize.w).arg(Upscaler.targetSize.h)
                             font.pixelSize: Appearance.font.pixelSize.smaller
@@ -154,12 +155,14 @@ Scope {
                     Layout.fillWidth: true
                     spacing: 6
                     StyledText {
+                        visible: Upscaler.kinds.length > 1   // Upscayl: no kinds
                         text: Upscaler.guessing ? Translation.tr("Kind: guessing…")
                             : root.kind === Upscaler.pendingKind ? Translation.tr("Kind (guessed)") : Translation.tr("Kind")
                         font.pixelSize: Appearance.font.pixelSize.smaller
                         color: Appearance.colors.colSubtext
                     }
                     RowLayout {
+                        visible: Upscaler.kinds.length > 1
                         spacing: 6
                         Repeater {
                             model: Upscaler.kinds
@@ -174,7 +177,7 @@ Scope {
                     }
                     StyledText {
                         Layout.topMargin: 2
-                        text: Translation.tr("Model")
+                        text: Upscaler.upscayl ? Translation.tr("Upscayl model") : Translation.tr("Model")
                         font.pixelSize: Appearance.font.pixelSize.smaller
                         color: Appearance.colors.colSubtext
                     }
@@ -234,7 +237,7 @@ Scope {
                         onClicked: {
                             if (Upscaler.ready) Upscaler.accept(root.kind, root.model);
                             else {
-                                Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install --pause`]);
+                                Upscaler.install();
                                 Upscaler.dismiss();
                             }
                         }
