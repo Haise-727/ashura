@@ -23,7 +23,7 @@ Item {
                 source: AshuraWallpapers.oldPath ? "file://" + AshuraWallpapers.oldPath : ""
                 sourceSize: Qt.size(win.width, win.height); fillMode: Image.PreserveAspectCrop }
             Image { id: newImg; visible: false; asynchronous: true; cache: true
-                source: AshuraWallpapers.newPath ? "file://" + AshuraWallpapers.newPath : ""
+                source: AshuraWallpapers.newStill ? "file://" + AshuraWallpapers.newStill : ""
                 sourceSize: Qt.size(win.width, win.height); fillMode: Image.PreserveAspectCrop }
             // The maps hold numbers, not colours: contagion's are read texel by
             // texel (no filtering), the outline's are interpolated on purpose.

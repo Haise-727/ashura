@@ -21,8 +21,15 @@ reads them. Two kinds:
     wallfx perfil IMG                      path to IMG's outline map; exit 1 if
                                            IMG has no clear character
     wallfx warm [DIR]                      precomputes the outline maps of a folder
+                                           (pictures and videos)
+    wallfx frame VIDEO                     path to VIDEO's first frame (a still, cached)
     wallfx elige NEW                       "perfil <map> <line>" or "contagio <map> <smooth>"
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
+
+Videos (live wallpapers): their FIRST FRAME stands in for them. It is grabbed
+once and cached by content like the maps, the outline is made from it, and
+`elige VIDEO` adds that frame's path as a 4th word, so the shell can draw the
+transition onto it and then let the video play from that frame.
 
 The cut-out needs ~/.local/share/wallfx/venv (rembg + onnxruntime + opencv) and
 the birefnet-general-lite model; without them, every wallpaper gets contagion.
@@ -226,8 +233,58 @@ def renew(path):
 # ───────────────────────────── outline ─────────────────────────────
 
 def _key(img):
+    """The cache name of IMG's maps: its CONTENT (size and the first and last
+    MB), not its path, so a wallpaper keeps its prepared outline when it is
+    moved, copied or renamed (a folder dropped into the wallpaper folder later
+    is ready at once). Reading 2 MB costs a few ms."""
+    st = os.stat(img)
+    h = hashlib.sha1(str(st.st_size).encode())
+    with open(img, "rb") as f:
+        h.update(f.read(1 << 20))
+        if st.st_size > 2 << 20:
+            f.seek(-(1 << 20), os.SEEK_END)
+            h.update(f.read(1 << 20))
+    return h.hexdigest()[:16]
+
+
+def _old_key(img):
     st = os.stat(img)
     return hashlib.sha1(f"{os.path.realpath(img)}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+
+
+def _base(img):
+    """Where IMG's maps live. Maps made before the content key (keyed by
+    path) are renamed to the new key on first use, so nothing is cut out
+    twice."""
+    d = os.path.join(CACHE, "perfil")
+    base = os.path.join(d, _key(img))
+    if not os.path.exists(base + ".json"):
+        old = os.path.join(d, _old_key(img))
+        if os.path.exists(old + ".json"):
+            for suffix in (".json", "-campo.png", "-linea.png", "-mascara.png"):
+                if os.path.exists(old + suffix):
+                    os.replace(old + suffix, base + suffix)
+    return base
+
+
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".avi")
+
+
+def is_video(path):
+    return path.lower().endswith(VIDEO_EXTS)
+
+
+def frame(video):
+    """VIDEO's first frame as a PNG in the cache (grabbed once)."""
+    d = os.path.join(CACHE, "frames")
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, _key(video) + ".png")
+    if not os.path.exists(out):
+        import subprocess
+        tmp = out + ".part.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-frames:v", "1", tmp], check=True)
+        os.replace(tmp, out)
+    return out
 
 
 _session = None
@@ -261,9 +318,8 @@ def _cutout(im):
 
 def perfil(img, force=False):
     """(map, line) for IMG, or None when it has no clear character."""
-    d = os.path.join(CACHE, "perfil")
-    os.makedirs(d, exist_ok=True)
-    base = os.path.join(d, _key(img))
+    os.makedirs(os.path.join(CACHE, "perfil"), exist_ok=True)
+    base = _base(img)
     meta_path = base + ".json"
     if not force and os.path.exists(meta_path):
         meta = json.load(open(meta_path))
@@ -447,7 +503,7 @@ def warm(folder):
         path, liso = os.path.join(d, f"spread-{k}.png"), os.path.join(d, f"spread-{k}-liso.png")
         if not (os.path.exists(path) and os.path.exists(liso)):
             _write_pair(path, liso, contagion_map(random.randrange(1 << 30)))
-    exts = (".jpg", ".jpeg", ".png", ".webp")
+    exts = (".jpg", ".jpeg", ".png", ".webp") + VIDEO_EXTS
 
     def listing():
         # Ashura: subfolders count too (a folder inside the chosen folder is
@@ -473,7 +529,8 @@ def warm(folder):
             break
         for name, _, _ in now:
             try:
-                r = perfil(os.path.join(folder, name))
+                path = os.path.join(folder, name)
+                r = perfil(frame(path) if is_video(path) else path)
                 print(("perfil  " if r else "contagio") + "  " + name, flush=True)
             except Exception as e:                       # one bad file must not stop the rest
                 print(f"error     {name}: {e}", file=sys.stderr, flush=True)
@@ -490,8 +547,11 @@ def main(argv):
         return 0
     if cmd in ("perfil", "warm"):
         _reexec_in_venv()
+    if cmd == "frame":
+        print(frame(rest[0]))
+        return 0
     if cmd == "perfil":
-        r = perfil(rest[0], force="--force" in rest)
+        r = perfil(frame(rest[0]) if is_video(rest[0]) else rest[0], force="--force" in rest)
         if not r:
             return 1
         print(*r)
@@ -505,10 +565,18 @@ def main(argv):
         # and set-wallpaper.sh waits: a new wallpaper has to get its outline
         # too. That costs ~7 s on the GPU the first time, so it says so.
         img = rest[0]
-        if os.path.basename(img) in sin_perfil():
-            print("contagio", *contagio(img))
+        still = []                                # a video: its first frame stands in for it
+        if is_video(img):
+            try:
+                img = frame(img)
+            except Exception:
+                print("contagio", *contagio(img))  # no frame: no still to draw onto
+                return 0
+            still = [img]
+        if os.path.basename(rest[0]) in sin_perfil():
+            print("contagio", *contagio(img), *still)
             return 0
-        base = os.path.join(CACHE, "perfil", _key(img))
+        base = _base(img)
         try:
             meta = json.load(open(base + ".json"))
         except (OSError, ValueError):
@@ -541,14 +609,14 @@ def main(argv):
                 signal.alarm(0)
                 aviso.cancel()
         if r:
-            print("perfil", *r)
+            print("perfil", *r, *still)
         else:
-            print("contagio", *contagio(img))
+            print("contagio", *contagio(img), *still)
         return 0
     if cmd == "mascara":
         # Ashura: the character's cut-out mask for IMG (for the desktop
         # parallax), only when IMG was found to have a character. Exit 1 if not.
-        base = os.path.join(CACHE, "perfil", _key(rest[0]))
+        base = _base(frame(rest[0]) if is_video(rest[0]) else rest[0])
         try:
             meta = json.load(open(base + ".json"))
         except (OSError, ValueError):

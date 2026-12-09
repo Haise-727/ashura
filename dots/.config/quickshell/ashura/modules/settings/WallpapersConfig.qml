@@ -89,7 +89,7 @@ ContentPage {
             wrapMode: Text.Wrap
             color: Appearance.colors.colSubtext
             font.pixelSize: Appearance.font.pixelSize.small
-            text: Translation.tr("A wallpaper's character is cut out once and remembered, which takes about 10 s per new image. Prepare them all now after adding wallpapers, so no change has to wait.")
+            text: Translation.tr("A wallpaper's character is cut out once and remembered (for a live wallpaper, from its first frame), which takes about 10 s per new wallpaper. It stays remembered when files are moved or renamed. Prepare them all now after adding wallpapers, so no change has to wait.")
         }
         RowLayout {
             Layout.leftMargin: 8
