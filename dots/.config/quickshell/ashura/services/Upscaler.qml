@@ -22,6 +22,10 @@ import Quickshell.Io
  * The kind of picture (anime, flat art, photo) is guessed by CLIP and can be
  * changed on the card; each kind has its model (Settings, Wallpapers). A
  * model that is not downloaded yet is fetched the first time it is used.
+ *
+ * Engine (Settings, Wallpapers): Ashura's own models on PyTorch, or Upscayl's
+ * upscaler and models (Vulkan, any graphics card, small). With Upscayl there
+ * is no guessing: one kind, "Any picture", and the model chosen for it.
  */
 Singleton {
     id: root
@@ -32,14 +36,22 @@ Singleton {
     readonly property string jobPath: `${home}/.cache/ashura/upscale-job.json`
     readonly property var options: Config.options.background.upscale
 
-    // What each kind can use, best first.
-    readonly property var kinds: [
+    readonly property bool upscayl: root.options.engine === "upscayl"
+    readonly property var upscaylModels: Object.keys(root.models).filter(k => root.models[k].engine === "upscayl")
+    // What each kind can use, best first. Upscayl: one kind for everything.
+    readonly property var kinds: root.upscayl
+        ? [{ key: "any", name: Translation.tr("Any picture"), icon: "image", models: root.upscaylModels }]
+        : root.ownKinds
+    readonly property var ownKinds: [
         { key: "anime", name: Translation.tr("Anime"), icon: "brush", models: ["ultrasharp2", "unidat", "anime6b", "apisr"] },
         { key: "flat", name: Translation.tr("Flat art"), icon: "category", models: ["ultrasharp2", "animesharp4", "anime6b"] },
         { key: "photo", name: Translation.tr("Photo"), icon: "photo_camera", models: ["unidat", "ultrasharp2"] }
     ]
     function kindInfo(key) { return root.kinds.find(k => k.key === key) ?? root.kinds[0]; }
-    function modelFor(kind) { return root.options[kind] ?? "ultrasharp2"; }
+    function modelFor(kind) {
+        if (root.upscayl || kind === "any") return root.options.upscayl ?? "u-digitalart";
+        return root.options[kind] ?? "ultrasharp2";
+    }
     property var models: ({})          // key -> {name, for, licence, mb, installed}
     function modelName(key) { return root.models[key]?.name ?? key; }
     function modelInstalled(key) { return root.models[key]?.installed ?? false; }
@@ -51,8 +63,27 @@ Singleton {
     }
 
     // ---------------------------------------------------------------- state
-    property bool ready: false         // installed: the venv and CLIP are there
-    property bool partial: false       // an install that stopped half way
+    // Installed: Ashura's engine needs the venv and CLIP, Upscayl its upscaler.
+    readonly property bool ready: root.upscayl ? root.upscaylBin !== "" : root.ownReady
+    readonly property bool partial: !root.upscayl && root.ownPartial
+    property bool ownReady: false
+    property bool ownPartial: false    // an install that stopped half way
+    property string upscaylBin: ""
+    property bool upscaylApp: false    // it is the installed Upscayl app's
+    // Install opens a terminal; until it is done, look again now and then.
+    function install() {
+        Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${root.tool}' ${root.upscayl ? "install-upscayl" : "install"} --pause`]);
+        root.installing = true;
+    }
+    property bool installing: false
+    Timer {
+        interval: 4000; repeat: true; running: root.installing
+        property int left: 300
+        onTriggered: {
+            if (root.ready || --left <= 0) { root.installing = false; left = 300; root.refresh(); return; }
+            root.refresh();
+        }
+    }
     property var index: ({})           // picture -> {model, from, size}
     function upscaled(path) { return root.index[FileUtils.trimFileProtocol(String(path ?? ""))] ?? null; }
     // The card: {path, w, h} while it asks; the kind fills in when guessed.
@@ -136,12 +167,16 @@ Singleton {
     // kind's model). Runs on its own, so closing Settings does not stop it.
     function upscaleFolder(dir, model) {
         if (root.jobRunning) return;
+        if (root.upscayl) model = root.modelFor("any");   // no guessing there
         Quickshell.execDetached(["setsid", root.tool, "folder", dir, "--model", model,
             "--anime", root.modelFor("anime"), "--flat", root.modelFor("flat"), "--photo", root.modelFor("photo")].concat(root.sizeArgs()));
     }
     function cancelFolder() { Quickshell.execDetached([root.tool, "cancel"]); }
 
     function startGuess() {
+        // Upscayl: nothing to guess, one kind.
+        if (root.upscayl && root.pending && root.pendingKind === "") { root.pendingKind = "any"; return; }
+        if (root.upscayl) return;
         if (!root.ready || !root.pending || root.pendingKind !== "" || root.guessing) return;
         root.guessing = true;
         guessProc.path = root.pending.path;
@@ -165,6 +200,10 @@ Singleton {
     }
 
     Component.onCompleted: refresh()
+    onUpscaylChanged: {
+        if (root.pending && !root.working) { root.pendingKind = ""; root.startGuess(); }
+        root.refresh();
+    }
 
     // ---------------------------------------------------------------- files and processes
     FileView {
@@ -207,9 +246,11 @@ Singleton {
             onStreamFinished: {
                 try {
                     const s = JSON.parse(text);
-                    root.ready = s.ready;
-                    root.partial = s.partial ?? false;
-                } catch (e) { root.ready = false; }
+                    root.ownReady = s.ready;
+                    root.ownPartial = s.partial ?? false;
+                    root.upscaylBin = s.upscayl ?? "";
+                    root.upscaylApp = s.upscaylApp ?? false;
+                } catch (e) { root.ownReady = false; }
                 root.startGuess();
             }
         }

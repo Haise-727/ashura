@@ -188,15 +188,6 @@ ContentPage {
             values: Config.options.search.excludedSites
             onEdited: list => Config.options.search.excludedSites = list
         }
-        ConfigTextField {
-            icon: "image_search"
-            text: Translation.tr("Image search address")
-            subtext: Translation.tr("Used by the screen region search (Google Lens)")
-            stacked: true
-            monospace: true
-            value: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-            onCommitted: v => Config.options.search.imageSearch.imageSearchEngineBaseUrl = v.trim()
-        }
         ConfigSpinBox {
             icon: "timer"
             text: Translation.tr("Wait before searching beyond apps (ms)")

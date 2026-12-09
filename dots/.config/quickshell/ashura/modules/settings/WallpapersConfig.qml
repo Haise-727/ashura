@@ -122,6 +122,48 @@ ContentPage {
         property string folder: AshuraWallpapers.normalFolder
         function shell(fn) { Quickshell.execDetached(["qs", "-c", "ashura", "ipc", "call", "upscaler", fn]); }
 
+        // ---- which engine. Both described in full: the user decides, nothing
+        // looks at their graphics card.
+        ContentSubsection {
+            title: Translation.tr("Engine")
+            ConfigSelectionArray {
+                currentValue: Config.options.background.upscale.engine
+                onSelected: newValue => Config.options.background.upscale.engine = newValue
+                options: [
+                    { displayName: Translation.tr("Ashura's models"), icon: "auto_awesome", value: "ashura" },
+                    { displayName: "Upscayl", icon: "bolt", value: "upscayl" }
+                ]
+            }
+            Repeater {
+                model: [
+                    { on: !Upscaler.upscayl, name: Translation.tr("Ashura's models"),
+                      text: Translation.tr("The sharpest results, above all on anime (UltraSharp V2, UniDAT, APISR, and more), and it guesses the kind of picture to pick the model. Big: about 8 GB (PyTorch with CUDA). Quick on an Nvidia card; on AMD or Intel graphics it runs on the processor, which can take minutes for one picture.") },
+                    { on: Upscaler.upscayl, name: "Upscayl",
+                      text: Translation.tr("Upscayl's upscaler and models (Upscayl is a free upscaling app). Small: about 50 MB, or nothing more if the Upscayl app is installed (it is then used as it is). Quick on any graphics card, Nvidia, AMD or Intel, through Vulkan. Older models that are a bit softer on anime, and no guessing: one model for every picture, chosen below.") }
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4
+                    spacing: 8
+                    MaterialSymbol {
+                        Layout.alignment: Qt.AlignTop
+                        text: modelData.on ? "radio_button_checked" : "radio_button_unchecked"
+                        iconSize: 16
+                        color: modelData.on ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: `<b>${modelData.name}</b>: ${modelData.text}`
+                        textFormat: Text.StyledText
+                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        color: modelData.on ? Appearance.colors.colOnLayer1 : Appearance.colors.colSubtext
+                    }
+                }
+            }
+        }
+
         // ---- installed?
         RowLayout {
             Layout.fillWidth: true
@@ -136,21 +178,27 @@ ContentPage {
             StyledText {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: Upscaler.partial
+                text: Upscaler.upscayl
+                    ? (!Upscaler.ready
+                        ? Translation.tr("Upscayl is not here yet. Install opens a terminal that downloads its upscaler (4 MB) and its Digital Art and Standard models (40 MB). If you install the Upscayl app instead (AUR: upscayl-bin), it is used as it is.")
+                        : Translation.tr("Using %1. %2 of Upscayl's %3 models are here; the others download by themselves (2 to 32 MB) the first time you choose them.")
+                            .arg(Upscaler.upscaylApp ? Translation.tr("the installed Upscayl app") : Translation.tr("Upscayl's upscaler, downloaded by Ashura"))
+                            .arg(Upscaler.upscaylModels.filter(k => Upscaler.modelInstalled(k)).length).arg(Upscaler.upscaylModels.length))
+                    : Upscaler.partial
                     ? Translation.tr("The install stopped half way (the download was cut off or a step failed). Install again finishes it; what is already there is kept.")
                     : !Upscaler.ready
                     ? Translation.tr("Not installed. Install opens a terminal that sets it up, about 8 GB: PyTorch with CUDA, CLIP (guesses the kind of picture) and the two default models. Every other model downloads by itself the first time you choose it.")
-                    : Object.values(Upscaler.models).every(m => m.installed)
-                        ? Translation.tr("Installed, with all %1 models downloaded.").arg(Object.keys(Upscaler.models).length)
-                        : Translation.tr("Installed, with %1 of the %2 models downloaded. The others (marked with a download icon) download by themselves the first time you choose them.").arg(Object.values(Upscaler.models).filter(m => m.installed).length).arg(Object.keys(Upscaler.models).length)
+                    : Object.values(Upscaler.models).filter(m => m.engine !== "upscayl").every(m => m.installed)
+                        ? Translation.tr("Installed, with all %1 models downloaded.").arg(Object.values(Upscaler.models).filter(m => m.engine !== "upscayl").length)
+                        : Translation.tr("Installed, with %1 of the %2 models downloaded. The others (marked with a download icon) download by themselves the first time you choose them.").arg(Object.values(Upscaler.models).filter(m => m.engine !== "upscayl" && m.installed).length).arg(Object.values(Upscaler.models).filter(m => m.engine !== "upscayl").length)
                 font.pixelSize: Appearance.font.pixelSize.small
                 color: Appearance.colors.colOnLayer1
             }
             RippleButtonWithIcon {
                 visible: !Upscaler.ready
-                materialIcon: "download"
-                mainText: Translation.tr("Install")
-                onClicked: Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e '${Upscaler.tool}' install --pause`])
+                materialIcon: Upscaler.installing ? "hourglass_top" : "download"
+                mainText: Upscaler.installing ? Translation.tr("Installing…") : Translation.tr("Install")
+                onClicked: Upscaler.install()
             }
         }
 
@@ -238,9 +286,10 @@ ContentPage {
                 text: Upscaler.jobRunning
                     ? (Upscaler.job.total > 0
                         ? Translation.tr("%1 of %2 done. Now: %3 (%4)").arg(Upscaler.job.done).arg(Upscaler.job.total).arg((Upscaler.job.current ?? "").split("/").pop()).arg(Upscaler.modelName(Upscaler.job.model ?? ""))
-                        : Translation.tr("Looking for pictures to upscale and guessing their kinds…"))
+                        : Upscaler.upscayl ? Translation.tr("Looking for pictures to upscale…") : Translation.tr("Looking for pictures to upscale and guessing their kinds…"))
                     : Upscaler.job.state === "done" ? Translation.tr("Last run: %1 upscaled in %2%3").arg(Upscaler.job.done - (Upscaler.job.failed ?? 0)).arg((Upscaler.job.dir ?? "").replace(Upscaler.home, "~")).arg(Upscaler.job.failed ? Translation.tr(", %1 failed (%2)").arg(Upscaler.job.failed).arg(Upscaler.job.lastError ?? "") : "")
                     : Upscaler.job.state === "cancelled" ? Translation.tr("Stopped after %1 of %2").arg(Upscaler.job.done).arg(Upscaler.job.total)
+                    : Upscaler.upscayl ? Translation.tr("Every picture in it and its folders below the size above, with the Upscayl model chosen below.")
                     : Translation.tr("Every picture in it and its folders below the size above. Each one's kind is guessed and gets the model chosen for it below.")
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 color: Appearance.colors.colSubtext
@@ -253,7 +302,7 @@ ContentPage {
             ConfigSwitch {
                 buttonIcon: "help"
                 text: Translation.tr("Offer it for pictures smaller than the screen")
-                subtext: Translation.tr("A card asks, with the kind of picture guessed")
+                subtext: Upscaler.upscayl ? Translation.tr("A card asks, with the model to use") : Translation.tr("A card asks, with the kind of picture guessed")
                 checked: Config.options.background.upscale.ask
                 onCheckedChanged: Config.options.background.upscale.ask = checked
             }
@@ -292,13 +341,14 @@ ContentPage {
             delegate: ContentSubsection {
                 id: kindRow
                 required property var modelData
-                readonly property string chosen: Config.options.background.upscale[modelData.key]
-                title: modelData.key === "anime" ? Translation.tr("Model for anime pictures")
+                readonly property string chosen: Upscaler.modelFor(modelData.key)
+                title: modelData.key === "any" ? Translation.tr("Upscayl model")
+                    : modelData.key === "anime" ? Translation.tr("Model for anime pictures")
                     : modelData.key === "flat" ? Translation.tr("Model for flat art (vector, minimal, few colours)")
                     : Translation.tr("Model for photos")
                 ConfigSelectionArray {
                     currentValue: kindRow.chosen
-                    onSelected: newValue => Config.options.background.upscale[kindRow.modelData.key] = newValue
+                    onSelected: newValue => Config.options.background.upscale[kindRow.modelData.key === "any" ? "upscayl" : kindRow.modelData.key] = newValue
                     options: kindRow.modelData.models.map(k => ({ displayName: Upscaler.modelName(k), icon: Upscaler.modelInstalled(k) ? "" : "download", value: k }))
                 }
                 StyledText {
@@ -316,6 +366,7 @@ ContentPage {
             Layout.leftMargin: 8
             Layout.rightMargin: 8
             Layout.topMargin: 4
+            visible: !Upscaler.upscayl
             wrapMode: Text.Wrap
             color: Appearance.colors.colSubtext
             font.pixelSize: Appearance.font.pixelSize.smaller

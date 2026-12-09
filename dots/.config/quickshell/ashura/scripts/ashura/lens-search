@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# lens-search PICTURE: search Google Lens for a picture, in the browser.
+#
+# Lens ties an upload to whoever uploaded it, so the browser itself has to
+# send the picture (sent from here, the browser would get "Image not found:
+# not associated with your account"). So this writes a small local page that
+# holds the picture and, when the browser opens it, posts it to Lens the same
+# way dropping a picture on the Lens page does. Lens then shows its results.
+#
+# No file host in between (end-4 uploaded to uguu.se and gave Lens that link;
+# uguu.se is gone, so Lens opened empty): the picture goes to Google only.
+
+img="$1"
+fail() {
+    notify-send -a Shell "Google Lens" "$1"
+    exit 1
+}
+[ -s "$img" ] || fail "No picture to search for"
+
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/ashura/lens"
+mkdir -p "$dir"
+# Pages from earlier searches: the browser read them long ago.
+find "$dir" -name '*.html' -mmin +10 -delete 2>/dev/null
+page="$dir/search-$(date +%s%N).html"
+type=$(file -b --mime-type "$img")
+
+{
+    cat <<'EOF'
+<!doctype html>
+<meta charset="utf-8">
+<title>Google Lens</title>
+<body style="font: 16px sans-serif; background: #15151a; color: #ccc; display: grid; place-items: center; height: 90vh">
+<p>Sending the picture to Google Lens…</p>
+<form id="f" method="post" enctype="multipart/form-data"><input type="file" name="encoded_image" id="i" hidden></form>
+<script>
+EOF
+    # One line: a JavaScript string cannot hold a line break.
+    printf 'const data = "%s";\nconst type = "%s";\n' "$(base64 -w0 "$img")" "$type"
+    cat <<'EOF'
+const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+const files = new DataTransfer();
+files.items.add(new File([bytes], "search." + type.split("/")[1], { type }));
+document.getElementById("i").files = files.files;
+const form = document.getElementById("f");
+form.action = "https://lens.google.com/v3/upload?ep=ccm&re=dcsp&s=4&st=" + Date.now();
+form.submit();
+</script>
+EOF
+} > "$page" || fail "Could not write the search page"
+
+xdg-open "$page" || fail "Could not open the browser"

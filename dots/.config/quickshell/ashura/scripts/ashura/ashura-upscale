@@ -22,6 +22,7 @@ back. The wallpaper pickers never list what is inside a "low res" folder.
   ashura-upscale status [IMG]             {"ready":..,"models":[..]} (+ that picture's upscale)
   ashura-upscale install [KEY ...]        the venv, CLIP and the default models (or KEYs)
   ashura-upscale download KEY             one model (run also downloads a missing one)
+  ashura-upscale install-upscayl          Upscayl's upscaler and two of its models (no PyTorch)
 
 Guessing the kind: CLIP ViT-L/14 (OpenAI weights, through open_clip) compares
 the picture with a few descriptions of each kind. On a test of 32 pictures it
@@ -34,13 +35,22 @@ quarter and saved as JPEG). Only the
 defaults (UltraSharp V2, UniDAT) come with the install; any other is
 downloaded the first time it is chosen. They are never committed: some
 licences do not allow passing them on.
+
+Upscayl (Settings, Wallpapers, Engine): the same flow with Upscayl's
+upscaler (upscayl-bin, Vulkan, so any graphics card) and Upscayl's models,
+instead of PyTorch. It uses an installed Upscayl app (AUR upscayl-bin, the
+.deb) when there is one; otherwise install-upscayl downloads Upscayl's
+upscaler (4 MB) and two models. No guessing there (that needs CLIP); the
+model is chosen by hand.
 """
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import zipfile
 
 HOME = os.path.expanduser("~")
 BASE = os.path.join(HOME, ".local", "share", "ashura", "upscale")
@@ -53,6 +63,14 @@ GUESSES = os.path.join(HOME, ".cache", "ashura", "upscale-guess.json")
 JOB = os.path.join(HOME, ".cache", "ashura", "upscale-job.json")
 CLIP = ("ViT-L-14", "openai")
 LORES = "low res"
+COLOUR_PY = os.path.join(HOME, ".local", "state", "quickshell", ".venv", "bin", "python")  # has Pillow
+UPSCAYL_DIR = os.path.join(BASE, "upscayl")       # our copy: upscayl-bin and models/
+UPSCAYL_ZIP = "https://github.com/upscayl/upscayl-ncnn/releases/download/20251207-174704/upscayl-bin-20251207-174704-linux.zip"
+UPSCAYL_MODELS_URL = "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/"
+# Where an installed Upscayl app keeps its upscaler (its models are in ../models).
+UPSCAYL_APP_BINS = ["/usr/share/upscayl/bin/upscayl-bin",            # AUR upscayl-bin
+                    "/opt/Upscayl/resources/bin/upscayl-bin",        # .deb / .rpm
+                    "/opt/upscayl/resources/bin/upscayl-bin"]
 EXTS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}
 
 MODELS = {
@@ -87,6 +105,26 @@ MODELS = {
         "for": "Bold inked lines. For old, blurry anime screenshots; over-inks good ones.",
     },
 }
+# Upscayl's own models (Settings, Wallpapers, Engine: Upscayl). All 4x.
+for key, file, mb, name, what in [
+    ("u-digitalart", "digital-art-4x", 9, "Digital Art",
+     "Upscayl's model for anime, drawings and digital art. Clean lines, a little soft."),
+    ("u-standard", "upscayl-standard-4x", 32, "Upscayl Standard",
+     "Upscayl's default. A good all-rounder for photos and most pictures."),
+    ("u-lite", "upscayl-lite-4x", 2, "Upscayl Lite",
+     "Like Standard but quicker and lighter, with a bit less detail."),
+    ("u-hifi", "high-fidelity-4x", 32, "High Fidelity",
+     "Keeps fine texture and grain. For detailed photos."),
+    ("u-remacri", "remacri-4x", 32, "Remacri",
+     "Natural, lightly sharpened photos. Smooths less than Standard."),
+    ("u-ultramix", "ultramix-balanced-4x", 32, "Ultramix Balanced",
+     "Between sharp and natural. A safe middle for anything."),
+    ("u-ultrasharp", "ultrasharp-4x", 32, "UltraSharp (first version)",
+     "Very sharp. Good on art and anime; can over-sharpen photos."),
+]:
+    MODELS[key] = {"engine": "upscayl", "file": file, "mb": mb, "name": name, "for": what,
+                   "licence": "as in Upscayl"}
+UPSCAYL_DEFAULTS = ["u-digitalart", "u-standard"]
 DEFAULTS = {"anime": "ultrasharp2", "flat": "ultrasharp2", "photo": "unidat"}
 
 PROMPTS = {
@@ -104,6 +142,14 @@ def reexec_in_venv():
     # link to the system one.
     if os.path.realpath(sys.prefix) != os.path.realpath(VENV) and os.path.exists(VENV_PY):
         os.execv(VENV_PY, [VENV_PY, os.path.abspath(__file__), *sys.argv[1:]])
+    # No PyTorch venv (Upscayl only): any Python with Pillow will do, such
+    # as the colour generator's venv when the system has none.
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        if os.path.exists(COLOUR_PY) and os.path.realpath(sys.executable) != os.path.realpath(COLOUR_PY):
+            os.execv(COLOUR_PY, [COLOUR_PY, os.path.abspath(__file__), *sys.argv[1:]])
+        fail("Pillow is missing (sudo pacman -S python-pillow)")
 
 
 def out(obj):
@@ -146,19 +192,58 @@ def in_lores(img):
     return LORES in os.path.dirname(img).split(os.sep)
 
 
+def engine_of(key):
+    return MODELS[key].get("engine", "ashura")
+
+
+def upscayl_bin():
+    """Upscayl's upscaler: an installed Upscayl app's, else our own copy."""
+    for b in UPSCAYL_APP_BINS + [shutil.which("upscayl-ncnn") or "", os.path.join(UPSCAYL_DIR, "upscayl-bin")]:
+        if b and os.access(b, os.X_OK):
+            return b
+    return None
+
+
+def upscayl_app_models():
+    """An installed Upscayl app's models folder (next to its bin folder)."""
+    b = upscayl_bin()
+    if b and not b.startswith(UPSCAYL_DIR):
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(b))), "models")
+        if os.path.isdir(d):
+            return d
+    return None
+
+
 def model_path(key):
-    return os.path.join(MODELS_DIR, MODELS[key]["file"])
+    m = MODELS[key]
+    if engine_of(key) == "upscayl":
+        # The .bin; its .param sits next to it.
+        app = upscayl_app_models()
+        if app and os.path.exists(os.path.join(app, m["file"] + ".bin")):
+            return os.path.join(app, m["file"] + ".bin")
+        return os.path.join(UPSCAYL_DIR, "models", m["file"] + ".bin")
+    return os.path.join(MODELS_DIR, m["file"])
 
 
-def download(key):
+def fetch(url, dest):
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dest + ".part", url], check=True)
+    os.replace(dest + ".part", dest)
+
+
+def download(key, quiet=False):
     dest = model_path(key)
     if os.path.exists(dest):
         return
     m = MODELS[key]
-    print(json.dumps({"downloading": key, "mb": m["mb"]}), file=sys.stderr, flush=True)
-    os.makedirs(MODELS_DIR, exist_ok=True)
-    subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dest + ".part", m["url"]], check=True)
-    os.replace(dest + ".part", dest)
+    if not quiet:   # the install says it in words instead
+        print(json.dumps({"downloading": key, "mb": m["mb"]}), file=sys.stderr, flush=True)
+    if engine_of(key) == "upscayl":
+        base = os.path.splitext(dest)[0]
+        fetch(UPSCAYL_MODELS_URL + m["file"] + ".param", base + ".param")
+        fetch(UPSCAYL_MODELS_URL + m["file"] + ".bin", dest)
+        return
+    fetch(m["url"], dest)
 
 
 # ------------------------------------------------------------------ guessing
@@ -207,8 +292,109 @@ class Guesser:
 
 
 # ------------------------------------------------------------------ upscaling
-class Upscaler:
+class Engine:
+    """What both engines share: one picture, in place, to a size. Each engine
+    has use(key) (load or check the model), scale (the model's factor) and
+    once(img) (one pass of the model)."""
+
+    def picture(self, img, key, width, height):
+        """Upscales IMG in place; the original goes to "low res" next to it.
+        A picture upscaled before starts again from its original."""
+        from PIL import Image
+        img = os.path.realpath(img)
+        fmt = EXTS.get(os.path.splitext(img)[1].lower())
+        if not fmt:
+            raise ValueError("only jpg, png and webp pictures")
+        if in_lores(img):
+            raise ValueError(f'this is an original kept in "{LORES}"')
+        lo = lores_of(img)
+        src_path = lo if os.path.exists(lo) else img
+        t = time.time()
+        with Image.open(src_path) as im:
+            src = im.convert("RGB")
+        s = max(width / src.width, height / src.height)
+        if s <= 1.05:
+            raise ValueError("already as big as the screen")
+        tw, th = round(src.width * s), round(src.height * s)
+        self.use(key)
+        up = src
+        while up.width < tw or up.height < th:
+            # More passes needed (a 2x model, or a tiny picture to 4K): before
+            # the last pass shrink to what that pass needs, so it lands on the
+            # target instead of far past it (a second 4x pass on 1920 px
+            # would make 7680 px: four times the work and the memory).
+            k = self.scale
+            if up is not src and up.width * k >= tw and up.height * k >= th:
+                need = max(tw / k / up.width, th / k / up.height)
+                if need < 0.95:
+                    up = up.resize((max(1, round(up.width * need)), max(1, round(up.height * need))), Image.LANCZOS)
+            up = self.once(up)
+        up = up.resize((tw, th), Image.LANCZOS)
+        # Written next to the picture under a name the pickers ignore, then
+        # swapped in: the original is moved away only once the new one exists.
+        d, name = os.path.split(img)
+        tmp = os.path.join(d, f".{name}.part")
+        opts = {"quality": 95, "subsampling": 0} if fmt == "JPEG" else {"quality": 95} if fmt == "WEBP" else {}
+        up.save(tmp, fmt, **opts)
+        if src_path == img:
+            os.makedirs(os.path.dirname(lo), exist_ok=True)
+            os.replace(img, lo)
+        os.replace(tmp, img)
+        index = load_json(INDEX, {})
+        index[img] = {"model": key, "from": [src.width, src.height], "size": [tw, th],
+                      "seconds": round(time.time() - t, 1)}
+        save_json(INDEX, index)
+        return round(time.time() - t, 1)
+
+
+class Upscayl(Engine):
+    """Upscayl's upscaler (upscayl-bin, Vulkan). Each pass is a run of it on
+    a temporary PNG; it picks the graphics card itself."""
+    scale = 4
+
+    def __init__(self):
+        self.bin = upscayl_bin()
+        if not self.bin:
+            raise ValueError("Upscayl is not installed (Settings, Wallpapers, Install)")
+        self.key = None
+
+    def use(self, key):
+        download(key)
+        self.key = key
+
+    def once(self, img):
+        from PIL import Image
+        with tempfile.TemporaryDirectory(prefix="ashura-upscayl-") as t:
+            src, dst = os.path.join(t, "in.png"), os.path.join(t, "out.png")
+            img.save(src)
+            mp = model_path(self.key)
+            r = subprocess.run([self.bin, "-i", src, "-o", dst, "-m", os.path.dirname(mp),
+                                "-n", MODELS[self.key]["file"], "-s", "4", "-f", "png"],
+                               capture_output=True, text=True)
+            if r.returncode != 0 or not os.path.exists(dst):
+                tail = (r.stderr or r.stdout).strip().splitlines()[-1:] or ["no output"]
+                raise ValueError(f"Upscayl failed: {tail[0]}")
+            with Image.open(dst) as im:
+                return im.convert("RGB")
+
+
+_engines = {}
+
+
+def engine_for(key):
+    """The engine a model runs on, made once (PyTorch loads only for its models)."""
+    e = engine_of(key)
+    if e not in _engines:
+        _engines[e] = Upscayl() if e == "upscayl" else Upscaler()
+    return _engines[e]
+
+
+class Upscaler(Engine):
     """One model on the GPU at a time; loads another when asked for it."""
+
+    @property
+    def scale(self):
+        return self.m.scale
 
     def __init__(self):
         import torch
@@ -256,61 +442,14 @@ class Upscaler:
                         (o.float().clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
         return Image.fromarray(res)
 
-    def picture(self, img, key, width, height):
-        """Upscales IMG in place; the original goes to "low res" next to it.
-        A picture upscaled before starts again from its original."""
-        from PIL import Image
-        img = os.path.realpath(img)
-        fmt = EXTS.get(os.path.splitext(img)[1].lower())
-        if not fmt:
-            raise ValueError("only jpg, png and webp pictures")
-        if in_lores(img):
-            raise ValueError(f'this is an original kept in "{LORES}"')
-        lo = lores_of(img)
-        src_path = lo if os.path.exists(lo) else img
-        t = time.time()
-        with Image.open(src_path) as im:
-            src = im.convert("RGB")
-        s = max(width / src.width, height / src.height)
-        if s <= 1.05:
-            raise ValueError("already as big as the screen")
-        tw, th = round(src.width * s), round(src.height * s)
-        self.use(key)
-        up = src
-        while up.width < tw or up.height < th:
-            # More passes needed (a 2x model, or a tiny picture to 4K): before
-            # the last pass shrink to what that pass needs, so it lands on the
-            # target instead of far past it (a second 4x pass on 1920 px
-            # would make 7680 px: four times the work and the memory).
-            k = self.m.scale
-            if up is not src and up.width * k >= tw and up.height * k >= th:
-                need = max(tw / k / up.width, th / k / up.height)
-                if need < 0.95:
-                    up = up.resize((max(1, round(up.width * need)), max(1, round(up.height * need))), Image.LANCZOS)
-            up = self.once(up)
-        up = up.resize((tw, th), Image.LANCZOS)
-        # Written next to the picture under a name the pickers ignore, then
-        # swapped in: the original is moved away only once the new one exists.
-        d, name = os.path.split(img)
-        tmp = os.path.join(d, f".{name}.part")
-        opts = {"quality": 95, "subsampling": 0} if fmt == "JPEG" else {"quality": 95} if fmt == "WEBP" else {}
-        up.save(tmp, fmt, **opts)
-        if src_path == img:
-            os.makedirs(os.path.dirname(lo), exist_ok=True)
-            os.replace(img, lo)
-        os.replace(tmp, img)
-        index = load_json(INDEX, {})
-        index[img] = {"model": key, "from": [src.width, src.height], "size": [tw, th],
-                      "seconds": round(time.time() - t, 1)}
-        save_json(INDEX, index)
-        return round(time.time() - t, 1)
-
 
 def needs(img, width, height):
-    """Smaller than the screen (covering it needs more than 5 % zoom)?"""
+    """Smaller than the target (covering it needs more than 5 % zoom)? The
+    picture as it is now: one upscaled to 4K before is left alone when the
+    target is 1080p (picture() still starts from the original when it does
+    need doing again)."""
     from PIL import Image
-    src = lores_of(img) if os.path.exists(lores_of(img)) else img
-    with Image.open(src) as im:
+    with Image.open(img) as im:
         return max(width / im.width, height / im.height) > 1.05
 
 
@@ -330,7 +469,7 @@ def cmd_run(img, key, width, height):
     if key not in MODELS:
         fail(f"unknown model {key}")
     try:
-        secs = Upscaler().picture(img, key, width, height)
+        secs = engine_for(key).picture(img, key, width, height)
     except (ValueError, OSError, subprocess.CalledProcessError) as e:
         fail(str(e))
     out({"out": os.path.realpath(img), "seconds": secs})
@@ -375,7 +514,6 @@ def cmd_folder(folder, opts, width, height):
     else:
         plan = [(choice, p) for p in todo]
     plan.sort(key=lambda x: x[0])
-    up = Upscaler()
     for key, p in plan:
         if load_json(JOB, {}).get("state") == "cancelling":
             job["state"] = "cancelled"
@@ -386,7 +524,7 @@ def cmd_folder(folder, opts, width, height):
         job["model"] = key
         save_json(JOB, job)
         try:
-            up.picture(p, key, width, height)
+            engine_for(key).picture(p, key, width, height)
         except Exception as e:   # one bad picture must not stop the rest
             job["failed"] += 1
             job["lastError"] = f"{os.path.basename(p)}: {e}"
@@ -424,7 +562,7 @@ def cmd_restore(img):
 
 def cmd_models():
     out([{"key": k, "name": v["name"], "for": v["for"], "licence": v["licence"], "mb": v["mb"],
-          "installed": os.path.exists(model_path(k))} for k, v in MODELS.items()])
+          "engine": engine_of(k), "installed": os.path.exists(model_path(k))} for k, v in MODELS.items()])
 
 
 def clip_present():
@@ -437,7 +575,9 @@ def cmd_status(img=None):
     # CLIP is the last thing install fetches, so with it there the install
     # finished. A venv without it is an install that stopped half way.
     s = {"ready": os.path.exists(VENV_PY) and clip_present(),
-         "partial": os.path.exists(VENV_PY) and not clip_present(), "models": present}
+         "partial": os.path.exists(VENV_PY) and not clip_present(), "models": present,
+         # Upscayl: its upscaler, and whether it is the Upscayl app's.
+         "upscayl": upscayl_bin() or "", "upscaylApp": upscayl_app_models() is not None}
     if img:
         img = os.path.realpath(img)
         entry = load_json(INDEX, {}).get(img)
@@ -464,12 +604,36 @@ def cmd_install(keys):
             continue
         if not os.path.exists(model_path(k)):
             print(f"downloading {MODELS[k]['name']} ({MODELS[k]['mb']} MB, {MODELS[k]['licence']})...", flush=True)
-            download(k)
+            download(k, quiet=True)
     print("downloading CLIP for guessing the kind of picture (1.6 GB)...", flush=True)
     env = dict(os.environ, HF_HOME=HF_HOME)
     subprocess.run([VENV_PY, "-c", f"import open_clip; open_clip.create_model_and_transforms('{CLIP[0]}', pretrained='{CLIP[1]}')"],
                    check=True, env=env)
     print("done. Other models download the first time you choose them.", flush=True)
+
+
+def cmd_install_upscayl():
+    """Upscayl's upscaler (when no Upscayl app is installed) and its Digital
+    Art and Standard models. About 45 MB, no PyTorch, no root."""
+    if upscayl_app_models():
+        print(f"using the installed Upscayl app ({upscayl_bin()})", flush=True)
+    elif not os.path.exists(os.path.join(UPSCAYL_DIR, "upscayl-bin")):
+        print("downloading Upscayl's upscaler (4 MB)...", flush=True)
+        os.makedirs(UPSCAYL_DIR, exist_ok=True)
+        z = os.path.join(UPSCAYL_DIR, "upscayl-bin.zip")
+        fetch(UPSCAYL_ZIP, z)
+        with zipfile.ZipFile(z) as f:
+            member = next(n for n in f.namelist() if n.endswith("/upscayl-bin"))
+            with f.open(member) as src, open(os.path.join(UPSCAYL_DIR, "upscayl-bin.part"), "wb") as dst:
+                shutil.copyfileobj(src, dst)
+        os.chmod(os.path.join(UPSCAYL_DIR, "upscayl-bin.part"), 0o755)
+        os.replace(os.path.join(UPSCAYL_DIR, "upscayl-bin.part"), os.path.join(UPSCAYL_DIR, "upscayl-bin"))
+        os.remove(z)
+    for k in UPSCAYL_DEFAULTS:
+        if not os.path.exists(model_path(k)):
+            print(f"downloading {MODELS[k]['name']} ({MODELS[k]['mb']} MB)...", flush=True)
+            download(k, quiet=True)
+    print("done. Other Upscayl models download the first time you choose them.", flush=True)
 
 
 def opts_of(rest):
@@ -491,12 +655,15 @@ def main():
         print(__doc__)
         return
     cmd, rest = a[0], a[1:]
-    if cmd == "install":
+    if cmd in ("install", "install-upscayl"):
         # --pause: opened from the shell in its own terminal, which would
         # close the moment this ends; wait so the result can be read.
         pause = "--pause" in rest
         try:
-            cmd_install([k for k in rest if k != "--pause"])
+            if cmd == "install":
+                cmd_install([k for k in rest if k != "--pause"])
+            else:
+                cmd_install_upscayl()
             ok = True
         except (subprocess.CalledProcessError, OSError) as e:
             why = "uv is missing (sudo pacman -S uv)" if isinstance(e, FileNotFoundError) and "uv" in str(e) else str(e)
