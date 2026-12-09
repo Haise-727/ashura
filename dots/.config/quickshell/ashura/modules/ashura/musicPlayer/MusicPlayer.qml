@@ -193,6 +193,21 @@ Scope {
             if (ahead.length > 0 && !searchProc.json) Quickshell.execDetached([root.playScript, "prefetch"].concat(ahead));
         }
     }
+    // Spotify sign-in: ashura-spotify opens the browser and waits (up to 3
+    // minutes) for Spotify to send it back; then this view loads the playlists.
+    Process {
+        id: spotifyLogin
+        command: [root.spotifyScript, "login"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text);
+                    if (d.error) root.toast(Translation.tr("Spotify sign-in: %1").arg(d.error));
+                } catch (e) {}
+                MusicExtras.recheck();
+            }
+        }
+    }
     Process {
         id: spotifyCmd
         property string note
@@ -688,7 +703,15 @@ Scope {
                                 visible: root.source === "spotify" && !MusicExtras.spotifySignedIn
                                 symbol: "key"
                                 title: Translation.tr("Sign in to browse Spotify here")
-                                text: Translation.tr("Run ashura-spotify login once (the client id is already in ~/.config/ashura/spotify.json). Until then Spotify still plays, and is controlled here, when its app is open.")
+                                text: !MusicExtras.spotifyConfigured
+                                    ? Translation.tr("First make a Spotify app at developer.spotify.com/dashboard (any name, redirect URI http://127.0.0.1:8898/callback, Web API) and put its Client ID in ~/.config/ashura/spotify.json as {\"client_id\": \"...\"}. Until then Spotify still plays, and is controlled here, when its app is open.")
+                                    : spotifyLogin.running
+                                    ? Translation.tr("Say yes to Ashura in the browser tab that opened, then come back here. This waits up to 3 minutes.")
+                                    : Translation.tr("Once, to see your playlists and liked songs here. Your browser opens on Spotify; say yes and come back. Until then Spotify still plays, and is controlled here, when its app is open.")
+                                button: !MusicExtras.spotifyConfigured ? ""
+                                    : spotifyLogin.running ? Translation.tr("Waiting for the browser…") : Translation.tr("Sign in")
+                                buttonEnabled: !spotifyLogin.running
+                                onButtonClicked: spotifyLogin.running = true
                             }
                             Item { visible: root.source === "spotify" && !MusicExtras.spotifySignedIn; Layout.fillHeight: true }
 
@@ -1427,6 +1450,9 @@ Scope {
         property string symbol
         property string title
         property string text
+        property string button: ""          // a button under the text, when set
+        property bool buttonEnabled: true
+        signal buttonClicked()
         Layout.fillWidth: true
         implicitHeight: infoCol.implicitHeight + 24
         radius: Appearance.rounding.normal
@@ -1441,6 +1467,24 @@ Scope {
                 spacing: 4
                 StyledText { text: info.title; font.weight: Font.DemiBold; color: Appearance.colors.colOnLayer2 }
                 StyledText { Layout.fillWidth: true; wrapMode: Text.Wrap; text: info.text; font.pixelSize: Appearance.font.pixelSize.small; color: Appearance.colors.colOnLayer2 }
+                RippleButton {
+                    visible: info.button !== ""
+                    // Not "enabled: false": a disabled button loses its colour here.
+                    Layout.topMargin: 4
+                    implicitHeight: 34
+                    implicitWidth: infoButtonText.implicitWidth + 32
+                    buttonRadius: 17
+                    colBackground: Appearance.colors.colPrimary
+                    colBackgroundHover: Appearance.colors.colPrimaryHover
+                    opacity: info.buttonEnabled ? 1 : 0.7
+                    onClicked: if (info.buttonEnabled) info.buttonClicked()
+                    contentItem: StyledText {
+                        id: infoButtonText
+                        anchors.centerIn: parent
+                        text: info.button
+                        color: Appearance.colors.colOnPrimary
+                    }
+                }
             }
         }
     }

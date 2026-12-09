@@ -39,6 +39,7 @@ Singleton {
         return m ? m[1] : "";
     }
     property bool spotifySignedIn: false
+    property bool spotifyConfigured: true   // a client id is in ~/.config/ashura/spotify.json
 
     property var spotifyQueue: []   // what Spotify plays next (it lets apps read and add, not edit)
     property string nextTitle: ""
@@ -142,7 +143,15 @@ Singleton {
     Process {
         id: statusProc
         command: [root.script, "status"]
-        stdout: StdioCollector { onStreamFinished: { try { root.spotifySignedIn = JSON.parse(text).signedIn === true; } catch (e) {} } }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const s = JSON.parse(text);
+                    root.spotifySignedIn = s.signedIn === true;
+                    root.spotifyConfigured = s.configured !== false;
+                } catch (e) {}
+            }
+        }
     }
     Process {
         id: queueProc
