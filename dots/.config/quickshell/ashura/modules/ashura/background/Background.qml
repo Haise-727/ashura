@@ -225,7 +225,7 @@ Variants {
             }
 
             // Ashura: wallpaper transitions, drawn right above the wallpaper image
-            WallpaperFxLayer {}
+            WallpaperFxLayer { fracX: wallpaper.usedFractionX; fracY: wallpaper.usedFractionY }
 
             WidgetCanvas {
                 id: widgetCanvas

@@ -13,6 +13,11 @@ import Quickshell
 Item {
     id: win
     anchors.fill: parent
+    // Where the background has the picture right now (0-1 of the room its
+    // zoom leaves: workspaces and open panels move it); Background.qml binds
+    // these, so a change in Settings carries over at once.
+    property real fracX: 0.5
+    property real fracY: 0.5
 
             readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
                 && fieldImg.status === Image.Ready && lineImg.status === Image.Ready
@@ -33,16 +38,18 @@ Item {
             Image { id: lineImg; visible: false; asynchronous: true; cache: false
                 source: AshuraWallpapers.linePath ? "file://" + AshuraWallpapers.linePath : "" }
 
-            // Frame it exactly as the background does: cover the screen, then
-            // zoom by its "workspace zoom" (1.07 by default), centred. A
-            // different framing made the picture jump when the layer stepped
-            // aside.
+            // Frame it exactly as what is on screen does, or the picture jumps
+            // when the layer steps aside. A still: cover the screen, zoom by the
+            // parallax zoom, and sit where the background has it now (not
+            // centred: workspaces and panels move it). A video: as mpvpaper
+            // shows it, covering the screen, centred, no zoom.
             readonly property real zoom: Config.options.background.parallax.workspaceZoom
-            function crop(img) {
+            function crop(img, video) {
                 const iw = Math.max(img.implicitWidth, 1), ih = Math.max(img.implicitHeight, 1);
-                const s = Math.max(win.width / iw, win.height / ih) * win.zoom;
+                const s = Math.max(win.width / iw, win.height / ih) * (video ? 1 : win.zoom);
                 const w = win.width / (iw * s), h = win.height / (ih * s);
-                return Qt.vector4d((1 - w) / 2, (1 - h) / 2, w, h);
+                const fx = video ? 0.5 : win.fracX, fy = video ? 0.5 : win.fracY;
+                return Qt.vector4d(fx * (1 - w), fy * (1 - h), w, h);
             }
 
             ShaderEffect {
@@ -66,8 +73,8 @@ Item {
                 property real lineW: 1.5
                 property real sdRange: 16
                 property real seed: AshuraWallpapers.seed
-                property vector4d cropOld: win.crop(oldImg)
-                property vector4d cropNew: win.crop(newImg)
+                property vector4d cropOld: win.crop(oldImg, AshuraWallpapers.oldIsVideo)
+                property vector4d cropNew: win.crop(newImg, AshuraWallpapers.isVideo(AshuraWallpapers.newPath))
                 property color ember: AshuraWallpapers.ember
                 property color ink: AshuraWallpapers.ink
                 fragmentShader: Quickshell.shellPath("assets/ashura/shaders/wallfx.v2.frag.qsb")

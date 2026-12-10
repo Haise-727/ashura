@@ -137,6 +137,7 @@ Singleton {
             return;
         }
         root.pendingOld = oldStill;
+        root.pendingOldVideo = root.isVideo(current);
         root.pendingNew = path;
         root.startChoose(path);
     }
@@ -150,6 +151,7 @@ Singleton {
         chooseWatchdog.restart();
     }
     property string pendingOld: ""
+    property bool pendingOldVideo: false      // the old one is a video (drawn as mpvpaper frames it)
     property string pendingNew: ""
     Process {
         id: choose
@@ -194,6 +196,7 @@ Singleton {
         root.t = 1;
         root.chaining = true;
         root.pendingOld = root.newStill || root.newPath;   // a video: the frame it showed
+        root.pendingOldVideo = root.isVideo(root.newPath);
         root.pendingNew = next;
         if (!root.transitions || !root.canFx(next)) {      // a shader wallpaper: no effect, step aside
             root.chaining = false;
@@ -214,6 +217,7 @@ Singleton {
     property string oldPath: ""
     property string newPath: ""
     property string newStill: ""              // what is drawn for newPath (its first frame for a video)
+    property bool oldIsVideo: false           // the old one is a video: framed as mpvpaper shows it
     property string kind: "contagio"          // "contagio" | "perfil"
     property string fieldPath: ""
     property string linePath: ""
@@ -232,6 +236,7 @@ Singleton {
         root.chaining = false;
         if (root.active && !chained) root.finish();
         root.oldPath = o; root.newPath = n; root.newStill = still || n;
+        root.oldIsVideo = root.pendingOldVideo;
         root.kind = k === "perfil" ? "perfil" : "contagio";
         root.fieldPath = f; root.linePath = l || f;
         root.t = 0; root.swapped = false; root.screensReady = 0;
