@@ -52,14 +52,14 @@ Scope {
         }
         if (/\.(mp4|webm|mkv|mov|avi)$/i.test(path)) {
             const uri = "file://" + path.split("/").map(encodeURIComponent).join("/");
-            return `file://${FileUtils.trimFileProtocol(Directories.home)}/.cache/thumbnails/x-large/${Qt.md5(uri)}.png?${root.thumbsGen}`;
+            return `file://${FileUtils.trimFileProtocol(Directories.home)}/.cache/thumbnails/xx-large/${Qt.md5(uri)}.png?${root.thumbsGen}`;
         }
         return "file://" + path;
     }
 
     Process {
         id: thumbsProc
-        command: ["bash", "-c", `find -L '${StringUtils.shellSingleQuoteEscape(AshuraWallpapers.liveFolder)}' -type d | while read -r d; do bash '${root.thumbScript}' "$d" x-large >/dev/null; done`]
+        command: ["bash", "-c", `find -L '${StringUtils.shellSingleQuoteEscape(AshuraWallpapers.liveFolder)}' -type d | while read -r d; do bash '${root.thumbScript}' "$d" xx-large >/dev/null; done`]
         onExited: root.thumbsGen++
     }
 
