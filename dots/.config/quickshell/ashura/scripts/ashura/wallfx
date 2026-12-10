@@ -290,27 +290,71 @@ def frame(video):
 _session = None
 
 
+def _bars(im):
+    """(left, top, right, bottom) of the picture inside plain black bars
+    (letterboxing), or the whole picture."""
+    import numpy as np
+    g = np.asarray(im.convert("L"), np.int16)
+    def run(lines):
+        n = 0
+        for l in lines:
+            if l.max() >= 28 or l.std() >= 6:
+                break
+            n += 1
+        return n
+    t, b = run(g), run(g[::-1])
+    l, r = run(g.T), run(g[:, ::-1].T)
+    h, w = g.shape
+    if t + b >= h - 16 or l + r >= w - 16:              # (nearly) all black: leave it
+        return 0, 0, w, h
+    return l, t, w - r, h - b
+
+
 def _cutout(im):
     """The character's mask. Ashura: the full BiRefNet model in half precision
     (the one depthcut uses), on the GPU when onnxruntime-gpu has CUDA, instead
-    of rembg's birefnet-general-lite on the CPU, whose outlines were rough."""
+    of rembg's birefnet-general-lite on the CPU, whose outlines were rough.
+    Black bars are left out of what the model sees (the character would be a
+    small part of a mostly black frame) and come back as background."""
+    from PIL import Image
+    box = _bars(im)
+    if box != (0, 0) + im.size:
+        mask = Image.new("L", im.size, 0)
+        mask.paste(_cutout_plain(im.crop(box)), box[:2])
+        return mask
+    return _cutout_plain(im)
+
+
+def _session_for(cpu=False):
+    import onnxruntime as ort
+    try:
+        ort.preload_dlls()
+    except Exception:
+        pass
+    have = ort.get_available_providers()
+    cuda = ("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested",
+                                      "cudnn_conv_algo_search": "HEURISTIC", "gpu_mem_limit": 6 * 1024 ** 3})
+    model = os.path.join(VENV, "models", "birefnet_fp16.onnx")
+    gpu = [cuda] if ("CUDAExecutionProvider" in have and not cpu) else []
+    return ort.InferenceSession(model, providers=gpu + ["CPUExecutionProvider"])
+
+
+def _cutout_plain(im):
     global _session
     import numpy as np
-    import onnxruntime as ort
     from PIL import Image
     if _session is None:
-        try:
-            ort.preload_dlls()
-        except Exception:
-            pass
-        have = ort.get_available_providers()
-        cuda = ("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested",
-                                          "cudnn_conv_algo_search": "HEURISTIC", "gpu_mem_limit": 6 * 1024 ** 3})
-        model = os.path.join(VENV, "models", "birefnet_fp16.onnx")
-        _session = ort.InferenceSession(model, providers=([cuda] if "CUDAExecutionProvider" in have else []) + ["CPUExecutionProvider"])
+        _session = _session_for()
     x = np.asarray(im.convert("RGB").resize((1024, 1024), Image.BILINEAR), np.float32) / 255.0
     x = (x - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
-    out = _session.run(None, {_session.get_inputs()[0].name: x.transpose(2, 0, 1)[None].astype(np.float32)})[0][0, 0]
+    feed = x.transpose(2, 0, 1)[None].astype(np.float32)
+    try:
+        out = _session.run(None, {_session.get_inputs()[0].name: feed})[0][0, 0]
+    except Exception:
+        # Out of GPU memory (a 4K live wallpaper, a game, a browser...): the
+        # CPU does it too, only slower, instead of the wallpaper losing its outline.
+        _session = _session_for(cpu=True)
+        out = _session.run(None, {_session.get_inputs()[0].name: feed})[0][0, 0]
     if out.min() < 0 or out.max() > 1:
         out = 1 / (1 + np.exp(-out))
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).resize(im.size, Image.BILINEAR)

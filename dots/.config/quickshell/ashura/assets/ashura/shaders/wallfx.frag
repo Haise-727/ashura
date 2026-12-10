@@ -111,7 +111,7 @@ vec3 contagion(vec2 uv) {
         if (flick > 0.985 && ahead < 0.02)
             c = mix(c, hot, (1.0 - ahead / 0.02) * 0.8 * glow * step(0.0, T));
     } else {
-        c = texture(newTex, newUv(uv, 1.0 + 0.025 * (1.0 - escena(t)))).rgb;   // settles from a touch closer
+        c = texture(newTex, newUv(uv, 1.0)).rgb;   // Ashura: no settle zoom (it read as the picture moving)
         bool edge = max(max(arrivalAt(cell + vec2(1.0, 0.0)), arrivalAt(cell - vec2(1.0, 0.0))),
                         max(arrivalAt(cell + vec2(0.0, 1.0)), arrivalAt(cell - vec2(0.0, 1.0)))) > T;
         float life = clamp((T - a) / LIFE, 0.0, 1.0);
@@ -132,8 +132,11 @@ vec3 contagion(vec2 uv) {
 vec3 outline(vec2 uv) {
     // Two cameras, barely: the character settles from a touch closer than its
     // background, which is enough to give it a little depth.
-    float zCh = 1.0 + 0.03 * (1.0 - escena(t));
-    float zBg = 1.0 + 0.015 * (1.0 - escena(t));
+    // Ashura: the character and the rest no longer start zoomed in (3 % and
+    // 1.5 %) and settle: at different rates, the character slid into place
+    // as the outline finished. Everything stays exactly where it ends up.
+    float zCh = 1.0;
+    float zBg = 1.0;
     vec4 f = texture(fieldTex, newUv(uv, zCh));
     float sdPx = (f.b * 2.0 - 1.0) * sdRange * sw * zCh / (fw * cropNew.z);
     float inside = clamp(0.5 - sdPx / max(fwidth(sdPx), 1e-3), 0.0, 1.0);
@@ -179,7 +182,7 @@ vec3 inkSpread(vec2 uv) {
     float s = surface(uv);
     float m = smoothstep(T + 0.035, T - 0.035, s);          // 1 where the new one arrived
     vec3 o = oldAt(uv);
-    vec3 n = texture(newTex, newUv(uv, 1.0 + 0.02 * (1.0 - escena(t)))).rgb;
+    vec3 n = texture(newTex, newUv(uv, 1.0)).rgb;
     vec3 c = mix(o, n, m);
     float rim = exp(-abs(s - T) / 0.015) * sin(PI * t);
     return c + ember.rgb * 0.16 * glow * rim;
