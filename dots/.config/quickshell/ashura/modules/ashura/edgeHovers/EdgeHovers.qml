@@ -87,6 +87,13 @@ Scope {
     // while paused does not count), not over a fullscreen window, and not
     // when the full player is open (it shows the song already).
     property string lastTitle: ""
+    // Not for a fast stream of titles (YouTube Shorts, skipping through a
+    // playlist): only when the song before played for a while, and not more
+    // often than every half minute.
+    property double lastTitleAt: 0
+    property double lastPopAt: 0
+    readonly property int minSongMs: 40000
+    readonly property int popCooldownMs: 30000
     Connections {
         target: MprisController.activePlayer
         function onTrackTitleChanged() { songSettle.restart(); }
@@ -104,10 +111,14 @@ Scope {
             const title = p?.trackTitle ?? "";
             if (title === "" || title === root.lastTitle) return;
             root.lastTitle = title;
+            const now = Date.now(), playedFor = now - root.lastTitleAt;
+            root.lastTitleAt = now;
+            if (playedFor < root.minSongMs || now - root.lastPopAt < root.popCooldownMs) return;
             const fullscreen = Hyprland.focusedMonitor?.activeWorkspace?.hasFullscreen ?? false;
             // osdArmed: not for what was already playing when the shell started
             if (!root.osdArmed || !p.isPlaying || fullscreen || GlobalStates.musicPlayerOpen) return;
             if (!root.musicOpen) {
+                root.lastPopAt = now;
                 root.musicPinned = true;
                 musicPinTimeout.interval = 2000;
                 musicPinTimeout.restart();
