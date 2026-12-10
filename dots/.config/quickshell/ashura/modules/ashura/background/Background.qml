@@ -118,7 +118,14 @@ Variants {
                 // Ashura: also hidden while a shader live wallpaper draws underneath
                 opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo && !ShaderWallpaper.active) ? 1 : 0
                 cache: false
-                smooth: false
+                // Ashura: decoded at full size (StyledImage decodes at the drawn
+                // size rounded to whole pixels, 2035.2 x 1144.8 -> 2035 x 1144:
+                // a slightly different shape) and filtered with mipmaps, exactly
+                // as the transition layer draws it, so the hand-over between
+                // them cannot move an edge.
+                sourceSize: undefined
+                smooth: true
+                mipmap: true
 
                 property int workspaceIndex: (bgRoot.monitor.activeWorkspace?.id ?? 1) - 1
                 property real middleFraction: 0.5

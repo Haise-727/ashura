@@ -23,16 +23,17 @@ Item {
                 && fieldImg.status === Image.Ready && lineImg.status === Image.Ready
             onLoadedChanged: if (loaded) AshuraWallpapers.screenReady()
 
-            // Decoded whole, fitted within twice the screen (enough for the
-            // zoom), NOT cropped to the screen: crop() below needs the picture's
-            // real shape. Decoded cropped, a picture that is not 16:9 was framed
-            // a little off and moved into place when the background took over.
+            // Decoded whole and at full size, exactly as the background decodes
+            // the wallpaper: crop() needs the picture's real shape (decoded
+            // cropped to the screen, a picture that is not 16:9 was framed off),
+            // and sampled from the same pixels with the same filtering, the
+            // hand-over cannot shift an edge by a fraction of a pixel.
             Image { id: oldImg; visible: false; asynchronous: true; cache: true   // cached: a chained change reuses the last new image
                 source: AshuraWallpapers.oldPath ? "file://" + AshuraWallpapers.oldPath : ""
-                sourceSize: Qt.size(win.width * 2, win.height * 2); fillMode: Image.PreserveAspectFit }
+                smooth: true; mipmap: true }
             Image { id: newImg; visible: false; asynchronous: true; cache: true
                 source: AshuraWallpapers.newStill ? "file://" + AshuraWallpapers.newStill : ""
-                sourceSize: Qt.size(win.width * 2, win.height * 2); fillMode: Image.PreserveAspectFit }
+                smooth: true; mipmap: true }
             // The maps hold numbers, not colours: contagion's are read texel by
             // texel (no filtering), the outline's are interpolated on purpose.
             Image { id: fieldImg; visible: false; asynchronous: true; cache: false
