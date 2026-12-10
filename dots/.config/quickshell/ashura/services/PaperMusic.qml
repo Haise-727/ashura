@@ -8,6 +8,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 
 /*
@@ -24,8 +25,10 @@ import Quickshell.Services.Pipewire
  *     screen. A video's own extracted sound (same length as the video) is nudged
  *     back in step every 15 s.
  *   - When any other app makes sound, it fades to silence (or to `quieter`) and
- *     comes back after a few quiet seconds. PipeWire peak meters decide, so a
- *     paused player or a muted tab does not count.
+ *     comes back after a few quiet seconds. Two signals decide: any other MPRIS
+ *     player that is playing (Spotify, the full player, a browser tab), and
+ *     PipeWire peak meters for everything else (games, calls), so a paused
+ *     player or a muted tab does not count.
  *   - It pauses while the screen is locked, and stays paused if you pause it
  *     yourself (it is an MPRIS player, so the music bar can).
  *   - Missing music gives one toast; no music is silence.
@@ -447,19 +450,28 @@ Singleton {
     }
 
     // ---------------------------------------------------------------- ducking
-    // Every audio stream but ours gets a peak meter while our music plays. Sound
+    // Every readable audio stream but ours gets a peak meter while our music plays. Sound
     // must last 300 ms to count (a notification blip does not), and the music
     // comes back after 2.5 s of quiet.
     readonly property bool duckOn: root.playing && root.cfg.duck !== "off" && !root.userPaused
     readonly property var others: Pipewire.nodes.values.filter(n =>
         n.type === PwNodeType.AudioOutStream && n.name !== root.clientName
         && (n.properties?.["application.name"] ?? "") !== root.clientName)
+    // Quickshell's peak meter only reads streams that name their channels front
+    // left and right. Others (Spotify says "unknown", a mono stream) read 0 and
+    // log an error every frame, so they get no meter: their player's MPRIS
+    // state covers them instead.
+    readonly property var meterable: root.others.filter(n => {
+        const ch = n.audio?.channels ?? [];
+        return ch.includes(PwAudioChannel.FrontLeft) && ch.includes(PwAudioChannel.FrontRight);
+    })
+    readonly property bool otherPlayerPlaying: Mpris.players.values.some(p => p.isPlaying && !root.isOurs(p))
 
     PwObjectTracker { objects: root.duckOn ? root.others : [] }
 
     Instantiator {
         id: meters
-        model: root.duckOn ? root.others : []
+        model: root.duckOn ? root.meterable : []
         delegate: PwNodePeakMonitor {
             required property PwNode modelData
             node: modelData
@@ -475,9 +487,10 @@ Singleton {
         repeat: true
         running: root.duckOn || root.ducked
         onTriggered: {
-            let loud = false;
+            let loud = root.otherPlayerPlaying;
             for (let i = 0; i < meters.count; i++) {
-                if ((meters.objectAt(i)?.peak ?? 0) > 0.02) { loud = true; break; }
+                if (loud) break;
+                if ((meters.objectAt(i)?.peak ?? 0) > 0.02) loud = true;
             }
             if (!root.duckOn) loud = false;
             if (loud) { root.loudFor += 100; root.quietFor = 0; }

@@ -33,6 +33,7 @@ ContentPage {
     property var folderRules: ({})      // absolute folder path -> music label
     property string busy: ""            // what is running, for the status line
     property string lastMessage: ""
+    property string url: ""             // what is typed in the link field
 
     function wallsong(args) {
         return ["bash", "-c", 'if command -v wallsong >/dev/null; then exec wallsong "$@"; elif [ -x "$HOME/.local/bin/wallsong" ]; then exec "$HOME/.local/bin/wallsong" "$@"; else exit 127; fi',
@@ -43,7 +44,7 @@ ContentPage {
         if (music.kind === "file") return music.path.split("/").pop().replace(/\.[^.]+$/, "");
         return music.title || music.url;
     }
-    function abs(rel) { return rel.startsWith("/") ? rel : `${page.root}/${rel}`; }
+    function abs(rel) { return rel.startsWith("/") ? rel : rel === "." ? page.root : `${page.root}/${rel}`; }   // "." is the collection itself
 
     function refresh() { listProc.running = true; }
     Component.onCompleted: page.refresh()
@@ -362,7 +363,7 @@ ContentPage {
                             width: songList.width
                             implicitHeight: 38
                             buttonRadius: Appearance.rounding.small
-                            colBackground: row.chosen ? Appearance.colors.colPrimary : "transparent"
+                            toggled: row.chosen   // primary, and its own hover colour (a plain colBackground lost to hover)
                             onClicked: row.fileIsDir ? musicPane.at = row.filePath : page.music = row.filePath
                             contentItem: RowLayout {
                                 anchors.fill: parent
@@ -456,12 +457,12 @@ ContentPage {
         ContentSubsection {
             title: Translation.tr("Or a link")
             ConfigTextField {
-                id: urlField
                 icon: "link"
                 text: Translation.tr("YouTube, SoundCloud or any page yt-dlp can read")
                 stacked: true
                 placeholder: "https://…"
                 monospace: true
+                onTyped: t => page.url = t.trim()   // `value` is only what it starts with
             }
             ConfigSwitch {
                 id: saveSwitch
@@ -474,9 +475,9 @@ ContentPage {
                 Layout.leftMargin: 8
                 materialIcon: "add_link"
                 mainText: Translation.tr("Give the selected wallpapers this link")
-                enabled: page.selected.length > 0 && /^https?:\/\//.test(urlField.value) && page.busy === ""
+                enabled: page.selected.length > 0 && /^https?:\/\//.test(page.url) && page.busy === ""
                 onClicked: page.run(saveSwitch.checked ? Translation.tr("Downloading…") : Translation.tr("Linking…"),
-                    ["--music", page.musicRoot, "link"].concat(page.selected, [urlField.value.trim(), "--start", String(page.start)], saveSwitch.checked ? ["--download"] : []),
+                    ["--music", page.musicRoot, "link"].concat(page.selected, [page.url, "--start", String(page.start)], saveSwitch.checked ? ["--download"] : []),
                     page.selected)
             }
         }
