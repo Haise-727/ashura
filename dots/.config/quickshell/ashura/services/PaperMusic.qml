@@ -59,7 +59,16 @@ Singleton {
     readonly property string sockPath: `${root.home}/.cache/ashura/wallsong.sock`   // per HOME: the sandbox has its own
     readonly property string clientName: "ashura-wallsong"                          // PipeWire node name of our mpv
 
-    function load() {}   // called from shell.qml so the service starts at login
+    // Only the shell starts the engine. Other Quickshell processes (the Settings
+    // window is one) get their own copy of every singleton; theirs stays inert so
+    // the music never plays twice. They talk to the shell's copy over IPC.
+    property bool engaged: false
+    function load() {   // called from shell.qml at login
+        if (root.engaged) return;
+        root.engaged = true;
+        leftover.connected = true;                           // a player from an earlier shell
+        root.wallpaperSwitched();                            // the wallpaper already up at login
+    }
 
     // mpv-mpris puts mpv's audio client name in its bus name:
     // org.mpris.MediaPlayer2.mpv.ashura-wallsong.instance-XXXX
@@ -68,8 +77,11 @@ Singleton {
     }
 
     // Run wallsong from PATH, or from ~/.local/bin when the session's PATH lacks it.
+    // Links live in the wallpaper folder Ashura uses (Settings > Wallpapers).
     function wallsong(args) {
-        return ["bash", "-c", 'if command -v wallsong >/dev/null; then exec wallsong "$@"; elif [ -x "$HOME/.local/bin/wallsong" ]; then exec "$HOME/.local/bin/wallsong" "$@"; else exit 127; fi', "wallsong"].concat(args);
+        const folder = AshuraWallpapers.normalFolder || `${root.home}/Pictures/Wallpapers`;
+        return ["bash", "-c", 'if command -v wallsong >/dev/null; then exec wallsong "$@"; elif [ -x "$HOME/.local/bin/wallsong" ]; then exec "$HOME/.local/bin/wallsong" "$@"; else exit 127; fi',
+            "wallsong", "--wallpapers", folder].concat(args);
     }
 
     function toast(text) {
@@ -77,11 +89,7 @@ Singleton {
     }
 
     // ---------------------------------------------------------------- wallpaper changes
-    onWallpaperChanged: root.wallpaperSwitched()
-    Component.onCompleted: {
-        leftover.connected = true;                           // a player from an earlier shell
-        root.wallpaperSwitched();                            // the wallpaper already up at login
-    }
+    onWallpaperChanged: if (root.engaged) root.wallpaperSwitched()
 
     // A player left by a shell that did not end cleanly still owns the socket:
     // tell it to quit before ours takes the path over.
@@ -96,6 +104,7 @@ Singleton {
     }
 
     function wallpaperSwitched() {
+        if (!root.engaged) return;
         root.shownAt = Date.now();
         delay.stop();
         if (root.pinned && player.running) return;
@@ -118,6 +127,7 @@ Singleton {
     }
 
     function reload() {
+        if (!root.engaged) return;
         root.pinned = false;
         root.wallpaperSwitched();
         delay.interval = 0;
@@ -485,9 +495,41 @@ Singleton {
         }
     }
 
+    // ---------------------------------------------------------------- what has music
+    // For the picker's note badges: absolute wallpaper path -> song title.
+    // Asked when the picker opens and after Settings changes a link.
+    property var links: ({})
+    function refreshLinks() { if (!linksProc.running) linksProc.running = true; }
+    Process {
+        id: linksProc
+        command: root.wallsong(["list", "--json"])
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let d;
+                try { d = JSON.parse(text); } catch (e) { return; }
+                const folder = AshuraWallpapers.normalFolder || `${root.home}/Pictures/Wallpapers`;
+                const l = {};
+                for (const p of d.papers) {
+                    const m = p.music ?? {};
+                    l[p.path.startsWith("/") ? p.path : `${folder}/${p.path}`] =
+                        m.kind === "file" ? m.path.split("/").pop().replace(/\.[^.]+$/, "") : (m.title || m.url);
+                }
+                root.links = l;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- control
+    // The music bar's chip: fade mode in turn, and off.
+    function cycleDuck() {
+        const order = ["silence", "quieter", "off"];
+        root.cfg.duck = order[(order.indexOf(root.cfg.duck) + 1) % order.length];
+    }
+    function turnOff() { root.cfg.enabled = false; }
+
     function togglePin() { root.pinned = !root.pinned; if (!root.pinned) root.wallpaperSwitched(); }
     function togglePause() {
+        if (!root.engaged) return;
         if (!player.running) { root.reload(); return; }
         root.userPaused = !root.userPaused;
         root.expectedPause = root.userPaused;
@@ -502,7 +544,7 @@ Singleton {
                 pinned: root.pinned, userPaused: root.userPaused, ducked: root.ducked, level: root.level,
                 toolMissing: root.toolMissing, others: root.others.length });
         }
-        function reload(): void { root.reload(); }
+        function reload(): void { root.refreshLinks(); root.reload(); }
         function stop(): void { root.stop(); }
         function pin(): void { root.togglePin(); }
         function pause(): void { root.togglePause(); }
