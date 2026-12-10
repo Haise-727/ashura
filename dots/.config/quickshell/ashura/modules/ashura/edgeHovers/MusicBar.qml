@@ -149,6 +149,50 @@ Item {
                 }
             }
 
+            // Wallpaper music (PaperMusic): keep this song across wallpapers,
+            // how it fades under other sound, and off. Only while it plays.
+            Rectangle {
+                visible: PaperMusic.playing
+                implicitWidth: paperChip.implicitWidth + 8
+                implicitHeight: 38
+                radius: 19
+                color: Appearance.colors.colLayer2
+                RowLayout {
+                    id: paperChip
+                    anchors.centerIn: parent
+                    spacing: 0
+                    Repeater {
+                        model: [
+                            { icon: "push_pin", on: PaperMusic.pinned, act: () => PaperMusic.togglePin(),
+                              tip: PaperMusic.pinned ? Translation.tr("Kept across wallpapers (click to follow the wallpaper again)") : Translation.tr("Keep this song when the wallpaper changes") },
+                            { icon: Config.options.background.music.duck === "silence" ? "volume_off" : Config.options.background.music.duck === "quieter" ? "volume_down" : "volume_up",
+                              on: false, act: () => PaperMusic.cycleDuck(),
+                              tip: Config.options.background.music.duck === "silence" ? Translation.tr("Other sound fades it to silence (click: quieter)")
+                                 : Config.options.background.music.duck === "quieter" ? Translation.tr("Other sound makes it quieter (click: keep playing)")
+                                 : Translation.tr("It keeps playing under other sound (click: fade to silence)") },
+                            { icon: "music_off", on: false, act: () => PaperMusic.turnOff(),
+                              tip: Translation.tr("Turn wallpaper music off (Settings, Wallpaper music turns it on)") }
+                        ]
+                        delegate: RippleButton {
+                            required property var modelData
+                            implicitWidth: 32; implicitHeight: 32
+                            buttonRadius: 16
+                            colBackground: "transparent"
+                            colBackgroundHover: Appearance.colors.colLayer1Hover
+                            onClicked: modelData.act()
+                            contentItem: MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: modelData.icon
+                                fill: modelData.on ? 1 : 0
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: modelData.on ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer0
+                            }
+                            StyledToolTip { text: modelData.tip }
+                        }
+                    }
+                }
+            }
+
             // Like: the Spotify library for Spotify songs (when signed in),
             // Ashura's own list for everything else.
             RippleButton {

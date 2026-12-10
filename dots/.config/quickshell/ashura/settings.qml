@@ -16,6 +16,9 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions as CF
+// Pages load by path, which the module scanner does not follow: a module a
+// page needs must be imported here (WallpaperMusicConfig: the grid tiles).
+import qs.modules.ashura.wallpaperSelector
 
 // Ashura Settings. Laid out like GNOME Settings: a sidebar with a search
 // field and the pages in groups, and on the right the page's title over
@@ -48,6 +51,9 @@ ApplicationWindow {
         { group: Translation.tr("Features"), name: Translation.tr("Music"), icon: "graphic_eq",
           about: Translation.tr("Players, sources, Spotify, visualizers, song recognition"),
           component: "modules/settings/MusicConfig.qml" },
+        { group: Translation.tr("Features"), name: Translation.tr("Wallpaper music"), icon: "music_note",
+          about: Translation.tr("A song for each wallpaper, how it fades, sound inside live wallpapers"),
+          component: "modules/settings/WallpaperMusicConfig.qml" },
         { group: Translation.tr("Features"), name: Translation.tr("Cockpits"), icon: "rocket_launch",
           about: Translation.tr("Repos with a workspace space of their own"),
           component: "modules/settings/CockpitConfig.qml" },
