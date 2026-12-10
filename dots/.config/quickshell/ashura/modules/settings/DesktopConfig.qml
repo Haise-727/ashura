@@ -161,7 +161,8 @@ ContentPage {
         }
         ConfigSwitch {
             buttonIcon: "side_navigation"
-            text: Translation.tr("Slide it a little when a sidebar opens")
+            text: Translation.tr("Slide it away from panels as they open")
+            subtext: Translation.tr("Sidebars, the bar's panels and the music player")
             checked: Config.options.background.parallax.enableSidebar
             onCheckedChanged: Config.options.background.parallax.enableSidebar = checked
         }
@@ -190,6 +191,25 @@ ContentPage {
             to: 200
             stepSize: 1
             onValueChanged: Config.options.background.parallax.workspaceZoom = value / 100
+        }
+        ConfigRow {
+            uniform: true
+            ConfigSpinBox {
+                enabled: Config.options.background.parallax.enableWorkspace
+                icon: "swipe"
+                text: Translation.tr("Workspace slide (%)")
+                value: Math.round((Config.options.background.parallax.workspaceRange ?? 0.3) * 100)
+                from: 0; to: 50; stepSize: 5
+                onValueChanged: Config.options.background.parallax.workspaceRange = value / 100
+            }
+            ConfigSpinBox {
+                enabled: Config.options.background.parallax.enableSidebar
+                icon: "side_navigation"
+                text: Translation.tr("Panel push (%)")
+                value: Math.round((Config.options.background.parallax.panelShift ?? 0.22) * 100)
+                from: 0; to: 50; stepSize: 1
+                onValueChanged: Config.options.background.parallax.panelShift = value / 100
+            }
         }
     }
 }
