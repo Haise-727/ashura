@@ -168,12 +168,16 @@ fi
 
 # 144 fps in the Balanced power profile: keep the CPU's energy preference on
 # "performance" outside the power saver (ashura/system/ashura-epp).
-if [ "$PACKAGES" = 1 ] && ! systemctl is-enabled ashura-epp.service >/dev/null 2>&1; then
+# Also reinstalls when the installed copy is out of date (older copies were
+# wanted by multi-user.target, which made an ordering cycle and never started).
+if [ "$PACKAGES" = 1 ] && { ! systemctl is-enabled ashura-epp.service >/dev/null 2>&1 ||
+     ! cmp -s "$REPO/ashura/system/ashura-epp.service" /etc/systemd/system/ashura-epp.service; }; then
     say "CPU energy preference service (144 fps in Balanced)"
     run sudo install -m 755 "$REPO/ashura/system/ashura-epp" /usr/local/bin/ashura-epp
     run sudo install -m 644 "$REPO/ashura/system/ashura-epp.service" /etc/systemd/system/ashura-epp.service
     run sudo systemctl daemon-reload
-    run sudo systemctl enable --now ashura-epp.service
+    run sudo systemctl reenable ashura-epp.service
+    run sudo systemctl restart ashura-epp.service
 fi
 
 # The on-screen keyboard (Super+K) presses keys through ydotoold, which must run

@@ -32,7 +32,9 @@ if shutil.which("nvidia-smi"):
                             "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=3)
         name, temp, util = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
         out["gpu"] = name.replace("NVIDIA ", "")
-        out["gpuTemp"], out["gpuUsage"] = int(temp), int(util) / 100
+        # Driver 620 prints the temperature with decimals ("62.20"), so parse
+        # through float; int("62.20") raised and dropped both readings
+        out["gpuTemp"], out["gpuUsage"] = round(float(temp)), float(util) / 100
     except Exception:
         pass
 disks = []

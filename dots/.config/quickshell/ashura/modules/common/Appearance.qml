@@ -20,7 +20,11 @@ Singleton {
         id: wallColorQuant
         property string wallpaperPath: Config.options.background.wallpaperPath
         property bool wallpaperIsVideo: wallpaperPath.endsWith(".mp4") || wallpaperPath.endsWith(".webm") || wallpaperPath.endsWith(".mkv") || wallpaperPath.endsWith(".avi") || wallpaperPath.endsWith(".mov")
-        source: Qt.resolvedUrl(wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath)
+        // Ashura: a shader wallpaper (.ashura) is sampled from its shipped preview
+        property bool wallpaperIsShader: wallpaperPath.endsWith(".ashura")
+        source: wallpaperIsShader
+            ? "file://" + Quickshell.shellPath(`assets/ashura/shaders/${wallpaperPath.split("/").pop().slice(0, -7)}.png`)
+            : Qt.resolvedUrl(wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath)
         depth: 0 // 2^0 = 1 color
         rescaleSize: 10
     }

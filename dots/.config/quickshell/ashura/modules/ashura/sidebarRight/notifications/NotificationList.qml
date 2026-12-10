@@ -17,6 +17,22 @@ Item {
     id: root
     property int unfoldedId: -1
 
+    ScriptModel {
+        id: notifModel
+        values: Notifications.list.slice().reverse()
+        objectProp: "notificationId"
+    }
+    // "Clear all" empties the list in one go, and the model then missed every
+    // other row: they stayed drawn, blank (an icon and "Now" over "All caught
+    // up"). The view is reset instead, so nothing can be left behind.
+    Connections {
+        target: Notifications
+        function onDiscardAll() {
+            list.model = null;
+            Qt.callLater(() => list.model = notifModel);
+        }
+    }
+
     StyledListView {
         id: list
         anchors {
@@ -29,10 +45,7 @@ Item {
         clip: true
         spacing: 2
         animateAppearance: false
-        model: ScriptModel {
-            values: Notifications.list.slice().reverse()
-            objectProp: "notificationId"
-        }
+        model: notifModel
         delegate: Line {
             required property var modelData
             required property int index

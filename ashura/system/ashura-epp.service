@@ -1,5 +1,8 @@
 [Unit]
 Description=Ashura: CPU energy preference "performance" outside the power saver (144 fps in Balanced)
+# power-profiles-daemon starts after multi-user.target (graphical.target wants
+# it), so this unit must hang off graphical.target too, or the two form an
+# ordering cycle and systemd silently drops this unit at boot.
 After=power-profiles-daemon.service
 
 [Service]
@@ -7,4 +10,4 @@ ExecStart=/usr/local/bin/ashura-epp
 Restart=on-failure
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
