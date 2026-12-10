@@ -40,7 +40,10 @@ Variants {
         property int totalWorkspaces: Math.ceil(lastWorkspaceId / workspaceChunkSize) * workspaceChunkSize
         // Wallpaper
         property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
-        property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
+        // Ashura: a shader wallpaper (.ashura) is drawn by ShaderWallpaper, so
+        // there is no picture to load or measure here
+        property bool wallpaperIsShader: Config.options.background.wallpaperPath.endsWith(".ashura")
+        property string wallpaperPath: wallpaperIsShader ? "" : wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
         readonly property real parallaxRation: Config.options.background.parallax.workspaceZoom
         property real minSuitableScale: 1 // Some reasonable init, to be updated
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
@@ -83,6 +86,7 @@ Variants {
 
         // Wallpaper zoom scale
         function updateZoomScale() {
+            if (!bgRoot.wallpaperPath) return;
             getWallpaperSizeProc.path = bgRoot.wallpaperPath;
             getWallpaperSizeProc.running = true;
         }

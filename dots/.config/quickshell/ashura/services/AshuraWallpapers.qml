@@ -87,7 +87,12 @@ Singleton {
     Process {
         id: scanLives
         command: root.findCmd(root.liveFolder, root.liveExts, "")
-        stdout: StdioCollector { onStreamFinished: root.lives = text.split("\n").filter(l => l.length > 0) }
+        // The built-in shader wallpapers (.ashura) go last, after the user's own.
+        stdout: StdioCollector { onStreamFinished: {
+            const all = text.split("\n").filter(l => l.length > 0);
+            const builtIn = p => /\.ashura$/i.test(p);
+            root.lives = all.filter(p => !builtIn(p)).concat(all.filter(builtIn));
+        } }
     }
 
     function random(live) {
