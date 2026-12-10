@@ -109,6 +109,7 @@ Scope {
         onTriggered: {
             const p = MprisController.activePlayer;
             const title = p?.trackTitle ?? "";
+            if (PaperMusic.isOurs(p)) return;   // wallpaper music changes with every wallpaper: no pop
             if (title === "" || title === root.lastTitle) return;
             root.lastTitle = title;
             const now = Date.now(), playedFor = now - root.lastTitleAt;

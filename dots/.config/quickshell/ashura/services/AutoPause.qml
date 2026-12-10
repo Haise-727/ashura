@@ -19,10 +19,12 @@ Singleton {
         console.log("[AutoPause] watching players");
     }
 
+    // Wallpaper music (PaperMusic) is left out both ways: it fades under other
+    // sound instead of being paused, and starting it pauses nothing.
     function onlyThis(player) {
-        if (!player.isPlaying) return;
+        if (!player.isPlaying || PaperMusic.isOurs(player)) return;
         for (const other of Mpris.players.values) {
-            if (other !== player && other.isPlaying && other.canPause) other.pause();
+            if (other !== player && other.isPlaying && other.canPause && !PaperMusic.isOurs(other)) other.pause();
         }
     }
 

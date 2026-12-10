@@ -17,6 +17,7 @@ The shell is written in QML on [Quickshell](https://quickshell.org).
 | **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking. Hover the bar's volume icon for a per app mixer. Each edge can be switched in Settings, Edges. |
 | **Music** | While something plays: a wave round the focused window in the border's colour, a visualizer along the bottom edge, synced lyrics on the desktop ([LRCLIB](https://lrclib.net)), and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. Switches are in Settings, Music. |
 | **Wallpapers** | Super+W picks a random one, Super+Shift+W opens a coverflow picker with Normal and Live modes. Changes are drawn: the new wallpaper's character is outlined first, or it spreads in as pixel colonies. Live mode plays videos and shader wallpapers that react to music and the mouse. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. |
+| **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. When any other app makes sound it fades to silence and comes back after a few quiet seconds. It pauses on the lock screen and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
 | **Login screen picker** | `/logintheme` in search: pick any [qylock](https://github.com/Darkkal44/qylock) SDDM theme from animated previews. |
 | **Lock** | An on screen keyboard on the lock screen. If the shell crashes or reloads while locked, hyprlock takes over the lock, so you can always type your password. |
@@ -76,6 +77,9 @@ same Hyprland login entry.
   top edge for the dashboard.
 - Cockpits need [devpit](https://github.com/Haise-727/devpit). The installer
   links the copy in `devpit/` when nothing else provides it.
+- Wallpaper music needs [wallsong](https://github.com/Haise-727/wallsong), linked
+  from `wallsong/` the same way. Give a wallpaper a song with
+  `wallsong link <wallpaper> <music file or URL>`; `wallsong help` lists the rest.
 
 ### Updating
 

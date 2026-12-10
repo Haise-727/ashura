@@ -61,7 +61,9 @@ Singleton {
 
     function fetch() {
         const p = root.player;
-        if (!p) { root.index = -1; root.lines = []; root.status = ""; root.trackKey = ""; return; }
+        // No player, or wallpaper music (its title is a file name, so a title
+        // search finds some other song's words): no lyrics.
+        if (!p || PaperMusic.isOurs(p)) { root.index = -1; root.lines = []; root.status = ""; root.trackKey = ""; return; }
         const c = root.clean(p.trackTitle, p.trackArtist);
         const key = `${c.artist}|${c.title}`;
         if (c.title.length === 0) { root.index = -1; root.lines = []; root.status = ""; root.trackKey = ""; return; }

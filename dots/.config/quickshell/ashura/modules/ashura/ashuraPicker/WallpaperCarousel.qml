@@ -66,6 +66,7 @@ Scope {
     onOpenChanged: {
         if (!open) return;
         AshuraWallpapers.rescan();
+        PaperMusic.refreshLinks();            // the note badges
         if (root.live && !thumbsProc.running) thumbsProc.running = true;
         // Bring the current wallpaper to the middle.
         const i = root.list.indexOf(Config.options.background.wallpaperPath);
@@ -253,6 +254,14 @@ Scope {
                                 transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -carousel.skew, 0, carousel.skew * carousel.ih / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
                             }
                         }
+                        // Ashura: this wallpaper has a song (PaperMusic, the wallsong tool)
+                        Rectangle {
+                            visible: PaperMusic.links[slot.modelData] !== undefined
+                            anchors { top: parent.top; right: parent.right; margins: carousel.bw + 10 }
+                            implicitWidth: 34; implicitHeight: 34; radius: 17
+                            color: Appearance.colors.colPrimary
+                            MaterialSymbol { anchors.centerIn: parent; text: "music_note"; iconSize: 20; color: Appearance.colors.colOnPrimary }
+                        }
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
@@ -264,6 +273,7 @@ Scope {
 
             // The middle card's name, under the carousel
             StyledText {
+                id: cardName
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: carousel.bottom
                 anchors.topMargin: -40
@@ -272,6 +282,20 @@ Scope {
                 font.pixelSize: Appearance.font.pixelSize.large
                 layer.enabled: true
                 layer.effect: MultiEffect { shadowEnabled: true; shadowColor: "#000000"; shadowBlur: 1.0; blurMax: 16 }
+            }
+
+            // ...and its song, if it has one
+            Row {
+                readonly property string song: PaperMusic.links[root.list[carousel.currentIndex] ?? ""] ?? ""
+                visible: song !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: cardName.bottom
+                anchors.topMargin: 4
+                spacing: 6
+                layer.enabled: true
+                layer.effect: MultiEffect { shadowEnabled: true; shadowColor: "#000000"; shadowBlur: 1.0; blurMax: 16 }
+                MaterialSymbol { anchors.verticalCenter: parent.verticalCenter; text: "music_note"; iconSize: Appearance.font.pixelSize.larger; color: "white" }
+                StyledText { anchors.verticalCenter: parent.verticalCenter; text: parent.song; color: "white"; font.pixelSize: Appearance.font.pixelSize.normal }
             }
 
             StyledText {
