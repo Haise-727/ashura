@@ -84,6 +84,8 @@ Singleton {
 
             property JsonObject appearance: JsonObject {
                 property bool extraBackgroundTint: true
+                // How much of the wallpaper's deep accent colour the panels take (0-0.4).
+                property real wallpaperTint: 0.2
                 property int fakeScreenRounding: 2 // 0: None | 1: Always | 2: When not fullscreen
                 property JsonObject fonts: JsonObject {
                     property string main: "Google Sans Flex"
@@ -154,9 +156,13 @@ Singleton {
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false
                     property bool autoVertical: false
-                    property bool enableWorkspace: false
-                    property real workspaceZoom: 1.07 // Relative to wallpaper size
-                    property bool enableSidebar: false
+                    property bool enableWorkspace: true
+                    property real workspaceZoom: 1.12 // Relative to wallpaper size
+                    property bool enableSidebar: true
+                    // Ashura: how far workspaces and panels slide it, as a share of
+                    // the room the zoom leaves (0.5 would reach the edge on its own).
+                    property real workspaceRange: 0.3   // workspaces span the middle 60 %
+                    property real panelShift: 0.22      // an open panel pushes it this far
                     property real widgetsFactor: 1.2
                 }
             }

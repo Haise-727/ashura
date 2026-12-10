@@ -234,12 +234,14 @@ ContentPage {
                 ]
             }
         }
-        ConfigSwitch {
+        // Full strength mixes 40 % of the wallpaper's deep accent into every
+        // panel; more than that and chips melt into the cards behind them.
+        ConfigSlider {
             buttonIcon: "format_color_fill"
-            text: Translation.tr("Tint backgrounds with the accent colour")
-            subtext: Translation.tr("A faint touch of colour instead of plain grey")
-            checked: Config.options.appearance.extraBackgroundTint
-            onCheckedChanged: Config.options.appearance.extraBackgroundTint = checked
+            text: Translation.tr("Wallpaper colour in panels")
+            textWidth: 200
+            value: (Config.options.appearance.wallpaperTint ?? 0.2) / 0.4
+            onValueChanged: Config.options.appearance.wallpaperTint = Math.round(value * 40) / 100
         }
     }
 
