@@ -18,8 +18,10 @@ import Quickshell.Services.Pipewire
  * which wallpaper; this service only asks it (`wallsong resolve --json`) and plays
  * the answer. Everything about *how* it plays lives here:
  *
- *   - Nothing loads until a wallpaper has stayed `delay` ms (3 s), so flicking
- *     through wallpapers costs nothing. Then the music fades in.
+ *   - Nothing is looked up until a wallpaper has stayed `delay` ms (3 s), so
+ *     flicking through wallpapers costs nothing. The song playing keeps playing
+ *     meanwhile; then the new wallpaper's song crossfades in (or the old one
+ *     fades out if the new wallpaper has none, or keeps going if it is the same).
  *   - It starts where the wallpaper is: a video's current time (read from its
  *     mpvpaper over the IPC socket switchwall.sh gives it), a still's time on
  *     screen. A video's own extracted sound (same length as the video) is nudged
@@ -33,8 +35,12 @@ import Quickshell.Services.Pipewire
  *     yourself (it is an MPRIS player, so the music bar can).
  *   - Missing music gives one toast; no music is silence.
  *
- * The player is one mpv (mpv-mpris makes it a player in the music bar). Other
- * services ask `isOurs(player)` so it never pauses other players (AutoPause,
+ * Two mpv slots (Track below) make the crossfade: `active` plays the wallpaper's
+ * song, `leaving` fades out. A new song becomes audible only once its mpv answers,
+ * so a slow start never leaves a gap, and never more than two run: a song that
+ * was still starting when an even newer one came is dropped instead.
+ *
+ * Other services ask `isOurs(player)` so it never pauses other players (AutoPause,
  * MprisController) and does not pop the music bar on every wallpaper.
  */
 Singleton {
@@ -46,21 +52,19 @@ Singleton {
 
     // ---------------------------------------------------------------- state
     property bool pinned: false             // keep this song across wallpaper changes
-    property var current: null              // the resolve answer that is playing (+ paper, target)
-    readonly property bool playing: player.running && !root.stopping
+    property Track active: null             // plays the current wallpaper's song
+    property Track leaving: null            // the song before, fading out
+    readonly property var current: root.active?.res ?? null    // its resolve answer (+ paper, target)
+    readonly property bool playing: root.active?.running ?? false
+    readonly property real level: root.active?.level ?? 0
     property bool userPaused: false         // paused from the music bar: stays paused
     property bool toolMissing: false        // wallsong is not installed
-    property bool stopping: false
     property double shownAt: Date.now()     // when the current wallpaper appeared
-
-    // Volume = setting x link's volume x fade (start/stop) x duck (other sound)
-    property real fade: 0
-    property real duck: 1
-    readonly property real level: root.cfg.volume * (root.current?.volume ?? 1) * root.fade * root.duck
+    property real duck: 1                   // other sound: 1, or down to silence / `quieter`
 
     readonly property string home: FileUtils.trimFileProtocol(Directories.home)
-    readonly property string sockPath: `${root.home}/.cache/ashura/wallsong.sock`   // per HOME: the sandbox has its own
-    readonly property string clientName: "ashura-wallsong"                          // PipeWire node name of our mpv
+    readonly property string clientName: "ashura-wallsong"     // PipeWire node name of our mpv
+    readonly property int crossfadeMs: 2500
 
     // Only the shell starts the engine. Other Quickshell processes (the Settings
     // window is one) get their own copy of every singleton; theirs stays inert so
@@ -69,7 +73,8 @@ Singleton {
     function load() {   // called from shell.qml at login
         if (root.engaged) return;
         root.engaged = true;
-        leftover.connected = true;                           // a player from an earlier shell
+        trackA.clearLeftover();                              // players from an earlier shell
+        trackB.clearLeftover();
         root.wallpaperSwitched();                            // the wallpaper already up at login
     }
 
@@ -94,45 +99,34 @@ Singleton {
     // ---------------------------------------------------------------- wallpaper changes
     onWallpaperChanged: if (root.engaged) root.wallpaperSwitched()
 
-    // A player left by a shell that did not end cleanly still owns the socket:
-    // tell it to quit before ours takes the path over.
-    Socket {
-        id: leftover
-        path: root.sockPath
-        onConnectedChanged: if (connected) {
-            write('{"command": ["quit"]}\n');
-            flush();
-            connected = false;
-        }
-    }
-
+    // The song playing keeps playing; the delay restarts on every change, so only
+    // the wallpaper you stay on is looked up.
     function wallpaperSwitched() {
         if (!root.engaged) return;
         root.shownAt = Date.now();
         delay.stop();
-        if (root.pinned && player.running) return;
-        root.stop();
-        if (!root.cfg.enabled || root.wallpaper === "") return;
+        if (root.pinned && root.playing) return;
+        if (!root.cfg.enabled || root.wallpaper === "") { root.stop(); return; }
         delay.interval = Math.max(0, root.cfg.delay);
         delay.restart();
     }
 
+    // Fade everything out and quit (turned off, or a wallpaper without music).
     function stop() {
         delay.stop();
-        root.queued = null;
-        if (!player.running) return;
-        root.stopping = true;
-        fadeAnim.stop();
-        fadeAnim.to = 0;
-        fadeAnim.duration = 500;
-        fadeAnim.start();
-        quitTimer.restart();
+        for (const t of [trackA, trackB]) {
+            t.queued = null;
+            if (t.running) t.leave(t === root.leaving ? 300 : 600);
+        }
+        root.active = null;
+        root.leaving = null;
     }
 
     function reload() {
         if (!root.engaged) return;
         root.pinned = false;
         root.wallpaperSwitched();
+        if (!root.cfg.enabled) return;
         delay.interval = 0;
         delay.restart();
     }
@@ -160,11 +154,9 @@ Singleton {
                 let res;
                 try { res = JSON.parse(text); } catch (e) { return; }
                 root.toolMissing = false;
-                if (res.status === "missing") {
+                if (res.status === "missing")
                     root.toast(res.reason || Translation.tr("The music for this wallpaper is missing"));
-                    return;
-                }
-                if (res.status !== "ok") return;
+                if (res.status !== "ok") { root.stop(); return; }
                 res.paper = resolveProc.paper;
                 const m = res.music;
                 res.target = m.kind === "file" ? m.path.replace(/^~(?=\/)/, root.home) : m.url;
@@ -175,156 +167,247 @@ Singleton {
                 }
             }
         }
-        onExited: code => { if (code === 127) root.toolMissing = true; }
+        onExited: code => { if (code === 127) { root.toolMissing = true; root.stop(); } }
     }
 
-    // ---------------------------------------------------------------- the player
-    property var queued: null               // a start waiting for the old player to exit
-
+    // ---------------------------------------------------------------- starting a song
     function begin(res, offset) {
         if (res.paper !== root.wallpaper) return;
-        if (player.running) {                // reload: let the old one go first
-            root.queued = { res: res, offset: offset, at: Date.now() };
-            root.stopping = true;
-            player.running = false;
+        const a = root.active;
+        if (a && a.running && a.res?.target === res.target) {   // the same song: keep it going
+            a.res = res;
             return;
         }
-        quitTimer.stop();
-        root.stopping = false;
-        root.expectedPause = true;
+        let slot;
+        if (a && !a.audible) {
+            // still starting when an even newer song came: drop it, the one before
+            // (still `leaving`, still audible) carries on until this one is ready
+            slot = a;
+        } else {
+            if (root.leaving) root.leaving.leave(250);          // a fade-out in progress: hurry it
+            root.leaving = a;                                    // faded out once the new one is up
+            slot = (a === trackA) ? trackB : trackA;
+            if (slot === root.leaving) slot = trackB;            // (a is null: either slot)
+        }
+        root.active = slot;
         root.userPaused = false;
-        root.current = res;
-        root.fade = 0;
-        const start = Math.max(0, (res.start ?? 0) + offset);
-        // Starts paused and silent; it is unpaused and faded in once its socket answers.
-        // setpriv: mpv ends with the shell (a restart or crash leaves no music behind)
-        player.command = ["setpriv", "--pdeathsig", "TERM", "--", "mpv", "--no-video", "--no-terminal", "--really-quiet", "--idle=no",
-            "--loop-file=inf", "--pause", "--volume=0", `--audio-client-name=${root.clientName}`,
-            `--input-ipc-server=${root.sockPath}`, `--force-media-title=${res.title}`,
-            `--start=${start.toFixed(2)}`]
-            // wallsong's measured levelling: every song at the same loudness
-            .concat(typeof res.gain === "number" ? [`--af=lavfi=[volume=${res.gain}dB]`] : [])
-            .concat(["--", res.target]);
-        Quickshell.execDetached(["mkdir", "-p", `${root.home}/.cache/ashura`]);
-        player.running = true;
-        connectTimer.restart();
+        slot.play(res, offset);
     }
 
-    Process {
-        id: player
-        onExited: (code, status) => {
-            ctl.connected = false;
-            const wasStopping = root.stopping;
-            root.stopping = false;
-            if (!wasStopping && code !== 0 && root.current?.music?.kind === "url")
-                root.toast(Translation.tr("Could not play %1").arg(root.current.title));
-            if (wasStopping || code !== 0) root.current = null;
-            if (root.queued) {
-                const q = root.queued;
-                root.queued = null;
-                root.begin(q.res, q.offset + (Date.now() - q.at) / 1000);
-            }
-        }
-    }
-
-    Timer {   // after the fade out: quit mpv (and kill it if it does not listen)
-        id: quitTimer
-        interval: 600
-        onTriggered: {
-            root.send(["quit"]);
-            killTimer.restart();
-        }
-    }
-    Timer { id: killTimer; interval: 800; onTriggered: if (root.stopping) player.running = false }
-
-    // mpv's IPC socket: connect once it exists, then start.
-    Timer {
-        id: connectTimer
-        interval: 150
-        repeat: true
-        property int tries: 0
-        onRunningChanged: if (running) tries = 0
-        onTriggered: {
-            if (!player.running || root.stopping) { stop(); return; }
-            if (ctl.connected) {
-                stop();
-                root.send(["observe_property", 1, "pause"]);
-                root.resume();
-                return;
-            }
-            if (++tries > 40) { stop(); return; }   // 6 s: give up, mpv will exit on its own
-            ctl.connected = false;
-            ctl.connected = true;
-        }
+    // The active track answered: crossfade to it (from the video's current time).
+    function crossfade(t) {
+        if (t !== root.active) return;
+        root.resume(t, () => {
+            if (root.leaving && root.leaving !== t) root.leaving.leave(root.crossfadeMs);
+            root.leaving = null;
+        });
     }
 
     // Unpause and fade in. Over a video, first seek to where the video is right
     // now: mpv takes a few hundred ms to start, and the lock screen may have
     // paused the music while the video kept going.
-    function resume() {
-        if (!player.running || root.stopping || root.userPaused || GlobalStates.screenLocked) return;
+    function resume(t, then) {
+        if (!t || !t.running || root.userPaused || GlobalStates.screenLocked) return;
         const go = () => {
-            root.expectedPause = false;
-            root.send(["set_property", "pause", false]);
-            fadeAnim.stop();
-            fadeAnim.to = 1;
-            fadeAnim.duration = 1500;
-            fadeAnim.start();
+            t.expectedPause = false;
+            t.send(["set_property", "pause", false]);
+            t.audible = true;
+            t.fadeTo(1, root.crossfadeMs);
+            if (then) then();
         };
-        if (!root.wallpaperIsVideo || root.current?.paper !== root.wallpaper) { go(); return; }
-        videoTime.ask(t => {
-            if (t === null || t === undefined) { go(); return; }
-            root.send(["get_property", "duration"], dur => {
-                let pos = t + (root.current?.start ?? 0) + 0.05;   // + the unpause itself
+        if (!root.wallpaperIsVideo || t.res?.paper !== root.wallpaper) { go(); return; }
+        videoTime.ask(vt => {
+            if (vt === null || vt === undefined) { go(); return; }
+            t.send(["get_property", "duration"], dur => {
+                let pos = vt + (t.res?.start ?? 0) + 0.05;   // + the unpause itself
                 if (dur) pos %= dur;
-                root.send(["seek", pos, "absolute"], () => go());
+                t.send(["seek", pos, "absolute"], () => go());
             });
         });
     }
 
-    // ---------------------------------------------------------------- talking to mpv
-    property int nextRequest: 10
-    property var waiting: ({})              // request_id -> callback
-    property bool expectedPause: true       // what we last set; a different change came from the bar
-
-    function send(cmd, callback) {
-        if (!ctl.connected) { if (callback) callback(null); return; }
-        const id = root.nextRequest++;
-        if (callback) root.waiting[id] = callback;
-        ctl.write(JSON.stringify({ command: cmd, request_id: id }) + "\n");
-        ctl.flush();
+    function trackExited(t, code, stopped) {
+        if (!stopped && code !== 0 && t.res?.music?.kind === "url")
+            root.toast(Translation.tr("Could not play %1").arg(t.res.title));
+        if (t === root.active) {
+            root.active = null;
+            if (root.leaving) { root.leaving.leave(600); root.leaving = null; }   // nothing to hand over to
+        }
+        if (t === root.leaving) root.leaving = null;
     }
 
-    Socket {
-        id: ctl
-        path: root.sockPath
-        parser: SplitParser {
-            onRead: line => {
-                let msg;
-                try { msg = JSON.parse(line); } catch (e) { return; }
-                if (msg.request_id !== undefined && root.waiting[msg.request_id]) {
-                    const cb = root.waiting[msg.request_id];
-                    delete root.waiting[msg.request_id];
-                    cb(msg.error === "success" ? msg.data : null);
-                } else if (msg.event === "property-change" && msg.name === "pause") {
-                    if (msg.data === root.expectedPause) return;
-                    // paused or resumed from the music bar
-                    root.expectedPause = msg.data;
-                    root.userPaused = msg.data === true;
-                    if (!root.userPaused) root.resume();
+    function trackPaused(t, paused) {   // paused or resumed from the music bar
+        if (t !== root.active) return;
+        root.userPaused = paused;
+        if (!paused) root.resume(t);
+    }
+
+    // ---------------------------------------------------------------- one mpv
+    component Track: QtObject {
+        id: track
+        required property string sock          // its own IPC socket (per HOME: the sandbox has its own)
+        property var res: null                  // the resolve answer it plays
+        property real gain: 0                   // 0..1, the loudness factor fades move (see fadeTo)
+        readonly property real fade: Math.cbrt(Math.max(0, track.gain))    // what mpv's cubic volume gets
+        property bool audible: false            // unpaused and fading in or playing
+        property bool expectedPause: true       // what we last set; a different change came from the bar
+        property bool stopping: false           // we asked it to quit
+        property var queued: null               // a start waiting for this slot's old mpv to exit
+        readonly property bool running: track.proc.running
+        readonly property real level: root.cfg.volume * (track.res?.volume ?? 1) * track.fade * root.duck
+        onLevelChanged: if (track.ctl.connected) track.send(["set_property", "volume", Math.round(1000 * track.level) / 10])
+
+        function play(res, offset) {
+            if (track.proc.running) {                 // the slot's old mpv must go first (the socket)
+                track.queued = { res: res, offset: offset, at: Date.now() };
+                track.stopping = true;
+                track.proc.running = false;
+                return;
+            }
+            track.quitTimer.stop();
+            track.stopping = false;
+            track.audible = false;
+            track.expectedPause = true;
+            track.anim.stop();
+            track.gain = 0;
+            track.res = res;
+            const start = Math.max(0, (res.start ?? 0) + offset);
+            // Starts paused and silent; it is unpaused and faded in once its socket answers.
+            // setpriv: mpv ends with the shell (a restart or crash leaves no music behind)
+            track.proc.command = ["setpriv", "--pdeathsig", "TERM", "--", "mpv", "--no-video", "--no-terminal", "--really-quiet", "--idle=no",
+                "--loop-file=inf", "--pause", "--volume=0", `--audio-client-name=${root.clientName}`,
+                `--input-ipc-server=${track.sock}`, `--force-media-title=${res.title}`,
+                `--start=${start.toFixed(2)}`]
+                // wallsong's measured levelling: every song at the same loudness
+                .concat(typeof res.gain === "number" ? [`--af=lavfi=[volume=${res.gain}dB]`] : [])
+                .concat(["--", res.target]);
+            Quickshell.execDetached(["mkdir", "-p", `${root.home}/.cache/ashura`]);
+            track.proc.running = true;
+            track.connectTimer.restart();
+        }
+
+        // Fade out over MS, then quit (and kill it if it does not listen).
+        function leave(ms) {
+            if (!track.proc.running) { track.queued = null; return; }
+            track.queued = null;
+            track.stopping = true;
+            if (!track.ctl.connected || !track.audible) { track.proc.running = false; return; }   // silent anyway
+            track.fadeTo(0, ms);
+            track.quitTimer.interval = ms + 100;
+            track.quitTimer.restart();
+        }
+
+        // mpv's volume is cubic (50 % is -18 dB), so the animation moves the
+        // loudness factor (amplitude) and mpv gets its cube root. Fading in follows
+        // sin, fading out cos: two songs crossfading keep the same total power
+        // (sin² + cos² = 1) instead of dipping 3 dB midway.
+        function fadeTo(to, ms) {
+            track.anim.stop();
+            track.anim.easing.type = to > track.gain ? Easing.OutSine : Easing.InSine;
+            track.anim.to = to;
+            track.anim.duration = ms;
+            track.anim.start();
+        }
+        readonly property NumberAnimation anim: NumberAnimation {
+            target: track
+            property: "gain"
+        }
+
+        function pause(on) {
+            track.expectedPause = on;
+            track.send(["set_property", "pause", on]);
+        }
+
+        // A player left by a shell that did not end cleanly still owns the socket:
+        // tell it to quit before ours takes the path over.
+        function clearLeftover() { track.leftover.connected = true; }
+        readonly property Socket leftover: Socket {
+            path: track.sock
+            onConnectedChanged: if (connected) {
+                write('{"command": ["quit"]}\n');
+                flush();
+                connected = false;
+            }
+        }
+
+        // ---- talking to mpv
+        property int nextRequest: 10
+        property var waiting: ({})              // request_id -> callback
+        function send(cmd, callback) {
+            if (!track.ctl.connected) { if (callback) callback(null); return; }
+            const id = track.nextRequest++;
+            if (callback) track.waiting[id] = callback;
+            track.ctl.write(JSON.stringify({ command: cmd, request_id: id }) + "\n");
+            track.ctl.flush();
+        }
+        readonly property Socket ctl: Socket {
+            path: track.sock
+            parser: SplitParser {
+                onRead: line => {
+                    let msg;
+                    try { msg = JSON.parse(line); } catch (e) { return; }
+                    if (msg.request_id !== undefined && track.waiting[msg.request_id]) {
+                        const cb = track.waiting[msg.request_id];
+                        delete track.waiting[msg.request_id];
+                        cb(msg.error === "success" ? msg.data : null);
+                    } else if (msg.event === "property-change" && msg.name === "pause") {
+                        if (msg.data === track.expectedPause) return;
+                        track.expectedPause = msg.data;
+                        root.trackPaused(track, msg.data === true);
+                    }
                 }
+            }
+        }
+
+        readonly property Process proc: Process {
+            onExited: (code, status) => {
+                track.ctl.connected = false;
+                track.waiting = ({});
+                const stopped = track.stopping;
+                track.stopping = false;
+                track.audible = false;
+                track.anim.stop();
+                track.gain = 0;
+                if (!track.queued) root.trackExited(track, code, stopped);   // not a slot being reused
+                if (track.queued) {
+                    const q = track.queued;
+                    track.queued = null;
+                    track.play(q.res, q.offset + (Date.now() - q.at) / 1000);
+                }
+            }
+        }
+        readonly property Timer quitTimer: Timer {    // after the fade out
+            onTriggered: {
+                track.send(["quit"]);
+                track.killTimer.restart();
+            }
+        }
+        readonly property Timer killTimer: Timer { interval: 800; onTriggered: if (track.stopping) track.proc.running = false }
+
+        // mpv's IPC socket: connect once it exists, then crossfade to it.
+        readonly property Timer connectTimer: Timer {
+            interval: 150
+            repeat: true
+            property int tries: 0
+            onRunningChanged: if (running) tries = 0
+            onTriggered: {
+                if (!track.proc.running || track.stopping) { stop(); return; }
+                if (track.ctl.connected) {
+                    stop();
+                    track.send(["observe_property", 1, "pause"]);
+                    root.crossfade(track);
+                    return;
+                }
+                if (++tries > 40) { stop(); track.proc.running = false; return; }   // 6 s: give up
+                track.ctl.connected = false;
+                track.ctl.connected = true;
             }
         }
     }
 
-    onLevelChanged: if (ctl.connected) root.send(["set_property", "volume", Math.round(1000 * root.level) / 10])
+    Track { id: trackA; sock: `${root.home}/.cache/ashura/wallsong-a.sock` }
+    Track { id: trackB; sock: `${root.home}/.cache/ashura/wallsong-b.sock` }
 
-    NumberAnimation {
-        id: fadeAnim
-        target: root
-        property: "fade"
-        easing.type: Easing.InOutQuad
-    }
     NumberAnimation {
         id: duckAnim
         target: root
@@ -375,24 +458,27 @@ Singleton {
         repeat: true
         running: root.playing && root.wallpaperIsVideo && root.current?.paper === root.wallpaper
                  && !root.userPaused && !GlobalStates.screenLocked
-        onTriggered: root.send(["get_property", "duration"], dur => {
-            if (!dur) return;
-            videoTime.ask(vt => {
-                if (vt === null || vt === undefined) return;
-                root.send(["get_property", "time-pos"], at => {
-                    if (at === null || at === undefined) return;
-                    // only when the music is as long as the video (its own sound)
-                    paperDuration.check(ok => {
-                        if (!ok) return;
-                        const want = (vt + (root.current?.start ?? 0)) % dur;
-                        let off = at - want;
-                        if (off > dur / 2) off -= dur;
-                        if (off < -dur / 2) off += dur;
-                        if (Math.abs(off) > 0.25) root.send(["seek", want, "absolute"]);
-                    }, dur);
+        onTriggered: {
+            const t = root.active;
+            t?.send(["get_property", "duration"], dur => {
+                if (!dur) return;
+                videoTime.ask(vt => {
+                    if (vt === null || vt === undefined) return;
+                    t.send(["get_property", "time-pos"], at => {
+                        if (at === null || at === undefined) return;
+                        // only when the music is as long as the video (its own sound)
+                        paperDuration.check(ok => {
+                            if (!ok || t !== root.active) return;
+                            const want = (vt + (t.res?.start ?? 0)) % dur;
+                            let off = at - want;
+                            if (off > dur / 2) off -= dur;
+                            if (off < -dur / 2) off += dur;
+                            if (Math.abs(off) > 0.25) t.send(["seek", want, "absolute"]);
+                        }, dur);
+                    });
                 });
             });
-        })
+        }
     }
     // mpvpaper's duration, asked over the same socket as the time.
     QtObject {
@@ -427,26 +513,22 @@ Singleton {
     Connections {
         target: GlobalStates
         function onScreenLockedChanged() {
-            if (!root.playing) return;
+            if (root.leaving) { root.leaving.leave(300); root.leaving = null; }
+            const t = root.active;
+            if (!t || !t.running) return;
             if (GlobalStates.screenLocked) {
-                fadeAnim.stop();
-                fadeAnim.to = 0;
-                fadeAnim.duration = 400;
-                fadeAnim.start();
+                t.fadeTo(0, 400);
                 lockPause.restart();
             } else {
                 lockPause.stop();
-                if (!root.userPaused) root.resume();
+                if (!root.userPaused) root.resume(t);
             }
         }
     }
     Timer {
         id: lockPause
         interval: 450
-        onTriggered: if (GlobalStates.screenLocked && !root.userPaused) {
-            root.expectedPause = true;
-            root.send(["set_property", "pause", true]);
-        }
+        onTriggered: if (GlobalStates.screenLocked && !root.userPaused) root.active?.pause(true)
     }
 
     // ---------------------------------------------------------------- ducking
@@ -546,11 +628,11 @@ Singleton {
     function togglePin() { root.pinned = !root.pinned; if (!root.pinned) root.wallpaperSwitched(); }
     function togglePause() {
         if (!root.engaged) return;
-        if (!player.running) { root.reload(); return; }
+        const t = root.active;
+        if (!t || !t.running) { root.reload(); return; }
         root.userPaused = !root.userPaused;
-        root.expectedPause = root.userPaused;
-        root.send(["set_property", "pause", root.userPaused]);
-        if (!root.userPaused) root.resume();
+        t.pause(root.userPaused);
+        if (!root.userPaused) root.resume(t);
     }
 
     IpcHandler {
@@ -558,7 +640,8 @@ Singleton {
         function status(): string {
             return JSON.stringify({ playing: root.playing, title: root.current?.title ?? "", paper: root.current?.paper ?? "",
                 pinned: root.pinned, userPaused: root.userPaused, ducked: root.ducked, level: root.level,
-                toolMissing: root.toolMissing, others: root.others.length });
+                toolMissing: root.toolMissing, others: root.others.length,
+                leaving: root.leaving?.res?.title ?? "", players: (trackA.running ? 1 : 0) + (trackB.running ? 1 : 0) });
         }
         function reload(): void { root.refreshLinks(); root.reload(); }
         function stop(): void { root.stop(); }
