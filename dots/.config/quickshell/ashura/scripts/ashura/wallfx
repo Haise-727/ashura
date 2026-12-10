@@ -25,6 +25,9 @@ reads them. Two kinds:
     wallfx frame VIDEO                     path to VIDEO's first frame (a still, cached)
     wallfx elige NEW                       "perfil <map> <line>" or "contagio <map> <smooth>"
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
+    wallfx focus WALLPAPER L T R B         cut the character out of that box only
+                                           (fractions 0..1), then redo its outline;
+                                           `wallfx focus WALLPAPER clear` undoes it
 
 Videos (live wallpapers): their FIRST FRAME stands in for them. It is grabbed
 once and cached by content like the maps, the outline is made from it, and
@@ -396,10 +399,14 @@ def perfil(img, force=False):
     # The cut-out is the slow part (~10 s) and does not depend on how the maps
     # are drawn: it is kept, so redrawing the maps (--force) does not redo it.
     mask_path = base + "-mascara.png"
+    box = _focus_box(img)
+    # With a focus box the character is judged against the box, not the
+    # whole picture: a small figure in a wide scene is the point of the box.
+    part = (box[2] - box[0]) * (box[3] - box[1]) if box else 1.0
     if os.path.exists(mask_path):
         mask = Image.open(mask_path).convert("L")
     else:
-        mask = _cutout(im).convert("L")
+        mask = (_cutout_box(im, box) if box else _cutout(im)).convert("L")
         mask.save(mask_path)
     m = np.asarray(mask.resize(im.size), np.float32) / 255.0
     h, w = m.shape
@@ -407,10 +414,10 @@ def perfil(img, force=False):
     # Specks of foreground: out. They would be drawn as dots all over the screen.
     n, lab, stats, _ = cv2.connectedComponentsWithStats(b, connectivity=8)
     keep = np.zeros(n, bool)
-    keep[1:] = stats[1:, cv2.CC_STAT_AREA] >= 0.002 * w * h
+    keep[1:] = stats[1:, cv2.CC_STAT_AREA] >= 0.002 * w * h * part
     b = keep[lab].astype(np.uint8)
-    cover = float(b.mean())
-    unsure = float(((m > 0.1) & (m < 0.9)).mean())
+    cover = float(b.mean()) / part
+    unsure = float(((m > 0.1) & (m < 0.9)).mean()) / part
     # The decision: a character is something that takes part of the picture,
     # not almost all of it (Charizard: the model calls the whole poster
     # "foreground") nor a crumb, and that the model is sure about.
@@ -528,6 +535,71 @@ def sin_perfil():
         return set()
 
 
+FOCUS_FILE = os.path.join(HOME, ".config", "wallfx", "focus.json")
+
+
+def _focus_key(img):
+    """The content key a focus box is stored under: a video's own key (its
+    cached first frame is named after it), else the picture's."""
+    if os.path.dirname(os.path.abspath(img)) == os.path.join(CACHE, "frames"):
+        return os.path.splitext(os.path.basename(img))[0]
+    return _key(img)
+
+
+def _focus_box(img):
+    """Ashura: where to cut IMG's character out of, as fractions (l, t, r, b),
+    or None for the whole picture. ~/.config/wallfx/focus.json, keyed by
+    content (so moving or renaming keeps it). For a small character in a wide
+    scene the model outlines the biggest thing instead (Lucia Twilight
+    Tempest: a sword and a mechanical hand in the foreground); on a crop
+    around the character it finds the character."""
+    try:
+        with open(FOCUS_FILE) as f:
+            entry = json.load(f).get(_focus_key(img))
+    except (OSError, ValueError):
+        return None
+    return tuple(entry["box"]) if entry else None
+
+
+def _cutout_box(im, box):
+    from PIL import Image
+    W, H = im.size
+    px = (int(box[0] * W), int(box[1] * H), int(box[2] * W), int(box[3] * H))
+    mask = Image.new("L", im.size, 0)
+    mask.paste(_cutout_plain(im.crop(px)), px[:2])
+    return mask
+
+
+def set_focus(wallpaper, box):
+    """Store (or with box None, remove) WALLPAPER's focus box and redo its outline."""
+    try:
+        with open(FOCUS_FILE) as f:
+            boxes = json.load(f)
+    except (OSError, ValueError):
+        boxes = {}
+    key = _key(wallpaper)
+    if box is None:
+        boxes.pop(key, None)
+    else:
+        l, t, r, b = (min(max(float(v), 0.0), 1.0) for v in box)
+        if r - l < 0.02 or b - t < 0.02:
+            raise ValueError("the box must have left < right and top < bottom")
+        boxes[key] = {"box": [l, t, r, b], "name": os.path.basename(wallpaper)}
+    os.makedirs(os.path.dirname(FOCUS_FILE), exist_ok=True)
+    tmp = FOCUS_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(boxes, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, FOCUS_FILE)
+    img = frame(wallpaper) if is_video(wallpaper) else wallpaper
+    base = _base(img)
+    for suffix in ("-mascara.png", ".json", "-campo.png", "-linea.png"):
+        try:
+            os.remove(base + suffix)               # the old cut-out and maps
+        except FileNotFoundError:
+            pass
+    return perfil(img, force=True)
+
+
 def warm(folder):
     import fcntl
     os.makedirs(CACHE, exist_ok=True)
@@ -589,8 +661,16 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm"):
+    if cmd in ("perfil", "warm", "focus"):
         _reexec_in_venv()
+    if cmd == "focus":
+        box = None if rest[1:2] == ["clear"] else rest[1:5]
+        if box is not None and len(box) != 4:
+            print("usage: wallfx focus WALLPAPER L T R B | clear", file=sys.stderr)
+            return 2
+        r = set_focus(rest[0], box)
+        print(*(r or ["no character found in that box"]))
+        return 0 if r else 1
     if cmd == "frame":
         print(frame(rest[0]))
         return 0

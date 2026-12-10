@@ -111,15 +111,14 @@ Scope {
             Connections { target: root; function onOpenChanged() { if (root.open) stage.forceActiveFocus(); } }
 
             Keys.onEscapePressed: root.open = false
-            Keys.onLeftPressed: carousel.decrementCurrentIndex()
-            Keys.onRightPressed: carousel.incrementCurrentIndex()
+            Keys.onLeftPressed: carousel.step(-1)
+            Keys.onRightPressed: carousel.step(1)
             Keys.onReturnPressed: carousel.applyCurrent()
             Keys.onEnterPressed: carousel.applyCurrent()
             Keys.onTabPressed: root.setLive(!root.live)
             WheelHandler {
                 onWheel: e => {
-                    if (e.angleDelta.y > 0 || e.angleDelta.x > 0) carousel.decrementCurrentIndex();
-                    else carousel.incrementCurrentIndex();
+                    carousel.step(e.angleDelta.y > 0 || e.angleDelta.x > 0 ? -1 : 1);
                 }
             }
 
@@ -175,11 +174,29 @@ Scope {
                 highlightRangeMode: ListView.StrictlyEnforceRange
                 preferredHighlightBegin: (width - slotW) / 2
                 preferredHighlightEnd: (width + slotW) / 2
-                highlightMoveDuration: 420
-                highlightMoveVelocity: 3000
+                // While jumping round from one end to the other: no sweep across the list
+                property bool jumping: false
+                highlightMoveDuration: jumping ? 0 : 420
+                highlightMoveVelocity: jumping ? -1 : 3000
                 snapMode: ListView.SnapToItem
                 boundsBehavior: Flickable.StopAtBounds
                 maximumFlickVelocity: 6000
+
+                // One card left or right. Past either end it loops round to the
+                // other end, jumping straight there instead of sliding past every card.
+                function step(dir) {
+                    if (count < 2) return;
+                    const next = currentIndex + dir;
+                    if (next >= 0 && next < count) {
+                        currentIndex = next;
+                        return;
+                    }
+                    const target = (next + count) % count;
+                    jumping = true;
+                    currentIndex = target;
+                    positionViewAtIndex(target, ListView.Center);
+                    Qt.callLater(() => jumping = false);
+                }
 
                 function applyCurrent() {
                     if (currentIndex < 0 || currentIndex >= root.list.length) return;
