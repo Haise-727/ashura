@@ -25,8 +25,17 @@ for f in "${files[@]}"; do
         [ -f "$out" ] || { magick "$assets/$name.png" -resize "${px}x${px}" "$out.part.png" 2>/dev/null && mv "$out.part.png" "$out"; }
     else
         # written to a temp name first: an interrupted run must not leave a
-        # truncated PNG that the existence check would then keep forever
-        [ -f "$out" ] || { ffmpegthumbnailer -i "$real" -o "$out.part.png" -s "$px" -t 15% >/dev/null 2>&1 && mv "$out.part.png" "$out"; }
+        # truncated PNG that the existence check would then keep forever.
+        # Made again when the video is newer (upscaled, sound removed...).
+        # ffmpeg with lanczos, not ffmpegthumbnailer: its scaler is soft, and
+        # the picker's centre card shows the preview ~870 px wide.
+        if [ ! -f "$out" ] || [ "$real" -nt "$out" ]; then
+            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$real" 2>/dev/null)
+            at=$(awk -v d="${d:-0}" 'BEGIN { printf "%.3f", d * 0.15 }')
+            ffmpeg -nostdin -v error -y -ss "$at" -i "$real" -frames:v 1 \
+                -vf "scale='if(gte(iw,ih),$px,-2)':'if(gte(iw,ih),-2,$px)':flags=lanczos" \
+                "$out.part.png" && mv "$out.part.png" "$out"
+        fi
     fi
     echo "PROGRESS $n/$total"
     echo "FILE $f"
