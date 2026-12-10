@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import sys
-import cv2
 import numpy as np
+from PIL import Image
+# Ashura: Pillow instead of OpenCV. The colour venv (install.sh) has Pillow and
+# NumPy but no cv2, so with cv2 this script failed on every wallpaper, quietly,
+# and switchwall.sh fell back to scheme-tonal-spot every time.
 
 # Allowed scheme types
 SCHEMES = [
@@ -17,7 +20,7 @@ SCHEMES = [
 
 def image_colorfulness(image):
     # Based on Hasler and Süsstrunk's colorfulness metric
-    (B, G, R) = cv2.split(image.astype("float"))
+    B, G, R = (image[..., i].astype("float") for i in range(3))
     rg = np.absolute(R - G)
     yb = np.absolute(0.5 * (R + G) - B)
     std_rg = np.std(rg)
@@ -27,23 +30,25 @@ def image_colorfulness(image):
     colorfulness = np.sqrt(std_rg ** 2 + std_yb ** 2) + (0.3 * np.sqrt(mean_rg ** 2 + mean_yb ** 2))
     return colorfulness
 
-# scheme-content respects the image's colors very well, but it might
-# look too saturated, so we only use it for not very colorful images to be safe
+# Ashura: scheme-content keeps the picture's own colours (tonal-spot and
+# neutral, which end-4 picked between, both come out a similar muted tone
+# whatever the wallpaper). Neutral only for (nearly) black-and-white art.
 def pick_scheme(colorfulness):
-    if colorfulness < 40:
+    if colorfulness < 9:
         return "scheme-neutral"
     else:
-        return "scheme-tonal-spot"
+        return "scheme-content"
 
 def load_and_resize_image(img_path, max_dim=128):
-    img = cv2.imread(img_path)
-    if img is None:
+    """The picture as a small BGR array (the channel order the metric expects)."""
+    try:
+        im = Image.open(img_path)
+        im.draft("RGB", (max_dim * 2, max_dim * 2))
+        im = im.convert("RGB")
+    except OSError:
         return None
-    h, w = img.shape[:2]
-    if max(h, w) > max_dim:
-        scale = max_dim / max(h, w)
-        img = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
-    return img
+    im.thumbnail((max_dim, max_dim), Image.BOX)
+    return np.asarray(im)[..., ::-1]
 
 def main():
     colorfulness_mode = False
