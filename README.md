@@ -81,8 +81,7 @@ same Hyprland login entry.
   from `wallsong/` the same way. Give a wallpaper a song with
   `wallsong link <wallpaper> <music file or URL>`; `wallsong help` lists the rest.
 - The wallpapers in the screenshots are backed up in
-  [ashura-wallpapers](https://github.com/Haise-727/ashura-wallpapers) (private: ask for
-  an invite). Each series is a zip in its release; `./wallpapers restore` there puts
+  [ashura-wallpapers](https://github.com/Haise-727/ashura-wallpapers). Each series is a zip in its release; `./wallpapers restore` there puts
   them in `~/Pictures/Wallpapers`, and `./wallpapers backup` uploads what changed.
 
 ### Updating
