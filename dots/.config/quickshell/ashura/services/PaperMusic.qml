@@ -198,7 +198,10 @@ Singleton {
         player.command = ["setpriv", "--pdeathsig", "TERM", "--", "mpv", "--no-video", "--no-terminal", "--really-quiet", "--idle=no",
             "--loop-file=inf", "--pause", "--volume=0", `--audio-client-name=${root.clientName}`,
             `--input-ipc-server=${root.sockPath}`, `--force-media-title=${res.title}`,
-            `--start=${start.toFixed(2)}`, "--", res.target];
+            `--start=${start.toFixed(2)}`]
+            // wallsong's measured levelling: every song at the same loudness
+            .concat(typeof res.gain === "number" ? [`--af=lavfi=[volume=${res.gain}dB]`] : [])
+            .concat(["--", res.target]);
         Quickshell.execDetached(["mkdir", "-p", `${root.home}/.cache/ashura`]);
         player.running = true;
         connectTimer.restart();
