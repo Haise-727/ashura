@@ -131,21 +131,28 @@ Variants {
                     return Math.max(0, Math.min(1, workspaceIndex / (bgRoot.totalWorkspaces - 1)));
                 }
 
+                // Ashura: workspaces move it a little (within the middle of the
+                // room the zoom leaves), open panels push it further, away from
+                // the side they open on: sidebars sideways, the bar's panels and
+                // the music player up or down.
+                readonly property var px: Config.options.background.parallax
+                readonly property real panelShift: px.panelShift ?? 0.22
+                property real workspaceFraction: middleFraction + (fraction - middleFraction) * 2 * (px.workspaceRange ?? 0.3)
                 property real usedFractionX: {
                     let usedFraction = middleFraction;
-                    if (Config.options.background.parallax.enableWorkspace && !bgRoot.verticalParallax) {
-                        usedFraction = fraction;
-                    }
-                    if (Config.options.background.parallax.enableSidebar) {
-                        let sidebarFraction = bgRoot.parallaxRation / bgRoot.workspaceChunkSize / 2;
-                        usedFraction += (sidebarFraction * GlobalStates.sidebarRightOpen - sidebarFraction * GlobalStates.sidebarLeftOpen);
-                    }
+                    if (px.enableWorkspace && !bgRoot.verticalParallax) usedFraction = workspaceFraction;
+                    if (px.enableSidebar)
+                        usedFraction += panelShift * (GlobalStates.sidebarRightOpen - GlobalStates.sidebarLeftOpen);
                     return Math.max(0, Math.min(1, usedFraction));
                 }
                 property real usedFractionY: {
                     let usedFraction = middleFraction;
-                    if (Config.options.background.parallax.enableWorkspace && bgRoot.verticalParallax) {
-                        usedFraction = fraction;
+                    if (px.enableWorkspace && bgRoot.verticalParallax) usedFraction = workspaceFraction;
+                    if (px.enableSidebar) {
+                        // +1: something open on the top edge, -1: on the bottom edge
+                        const barSide = GlobalStates.barPanelsOpen > 0 ? 1 : 0, farSide = GlobalStates.musicPlayerOpen ? 1 : 0;
+                        const push = (barSide - farSide) * (Config.options.bar.bottom ? -1 : 1);
+                        usedFraction -= panelShift * push;      // top panel: the wallpaper moves down
                     }
                     return Math.max(0, Math.min(1, usedFraction));
                 }

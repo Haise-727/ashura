@@ -61,6 +61,10 @@ Scope {
     // crosses it again does not bring it back and reaches what is beneath.
     property bool open: false
     readonly property bool shown: !GlobalStates.screenLocked && root.open
+    // The wallpaper slides away from an open panel (Background.qml) - counted
+    // here so it knows one is open.
+    onShownChanged: GlobalStates.barPanelsOpen = Math.max(0, GlobalStates.barPanelsOpen + (shown ? 1 : -1))
+    Component.onDestruction: if (shown) GlobalStates.barPanelsOpen = Math.max(0, GlobalStates.barPanelsOpen - 1)
     readonly property bool flip: Config.options.bar.bottom   // the bar is at the bottom
     readonly property real band: root.attached ? Appearance.sizes.barHeight : 0
     readonly property real fillet: root.attached ? Appearance.rounding.screenRounding : 0
