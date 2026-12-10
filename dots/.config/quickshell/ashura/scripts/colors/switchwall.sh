@@ -43,7 +43,9 @@ CUSTOM_DIR="$XDG_CONFIG_HOME/hypr/custom"
 RESTORE_SCRIPT_DIR="$CUSTOM_DIR/scripts"
 RESTORE_SCRIPT="$RESTORE_SCRIPT_DIR/__restore_video_wallpaper.sh"
 THUMBNAIL_DIR="$RESTORE_SCRIPT_DIR/mpvpaper_thumbnails"
-VIDEO_OPTS="no-audio loop hwdec=auto scale=bilinear interpolation=no video-sync=display-resample panscan=1.0 video-scale-x=1.0 video-scale-y=1.0 video-align-x=0.5 video-align-y=0.5 load-scripts=no"
+# mpv aligns from -1 to 1 with 0 as the centre (0.5 pushed wide videos a quarter
+# of their overflow to one side, away from where the transition had drawn them).
+VIDEO_OPTS="no-audio loop hwdec=auto scale=bilinear interpolation=no video-sync=display-resample panscan=1.0 video-scale-x=1.0 video-scale-y=1.0 video-align-x=0 video-align-y=0 load-scripts=no"
 # Ashura: each monitor's mpvpaper answers on its own mpv IPC socket, so wallpaper
 # music (services/PaperMusic.qml) can start at the video's current time.
 MPVPAPER_SOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}"
