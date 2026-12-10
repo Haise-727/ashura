@@ -50,7 +50,7 @@ Singleton {
 			target: modelData;
 
 			Component.onCompleted: {
-				if (root.trackedPlayer == null || modelData.isPlaying) {
+				if (root.trackedPlayer == null || (modelData.isPlaying && !PaperMusic.isOurs(modelData))) {
 					root.trackedPlayer = modelData;
 				}
 			}
@@ -76,11 +76,18 @@ Singleton {
 			// talk over each other). A pause only hands over when something
 			// else is still playing; otherwise the paused one stays, ready to resume.
 			function onPlaybackStateChanged() {
+				// Ashura: wallpaper music (PaperMusic) never pauses anything; it fades
+				// under other sound instead, and only takes the controls when nothing
+				// else is playing.
+				if (PaperMusic.isOurs(modelData)) {
+					if (modelData.isPlaying && !root.trackedPlayer?.isPlaying) root.trackedPlayer = modelData;
+					return;
+				}
 				if (modelData.isPlaying) {
 					root.trackedPlayer = modelData;
 					if (Config.options.media.onlyOnePlays) {
 						for (const p of Mpris.players.values) {
-							if (p && p !== modelData && p.isPlaying && p.canPause) p.pause();
+							if (p && p !== modelData && p.isPlaying && p.canPause && !PaperMusic.isOurs(p)) p.pause();
 						}
 					}
 					return;

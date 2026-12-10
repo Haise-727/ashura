@@ -153,6 +153,14 @@ Singleton {
                     property string photo: "unidat"
                     property list<string> skip: []   // pictures you said never for
                 }
+                // Wallpaper music: services/PaperMusic.qml, links kept by the wallsong tool
+                property JsonObject music: JsonObject {
+                    property bool enabled: true
+                    property real volume: 0.6        // all wallpaper music, before each link's own volume
+                    property int delay: 3000         // ms a wallpaper must stay before its music loads
+                    property string duck: "silence"  // when other apps make sound: "silence", "quieter" or "off"
+                    property real quieter: 0.3       // share of the volume kept when duck is "quieter"
+                }
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false
                     property bool autoVertical: false

@@ -5,3 +5,7 @@
 	path = devpit
 	url = https://github.com/Haise-727/devpit.git
 	branch = main
+[submodule "wallsong"]
+	path = wallsong
+	url = https://github.com/Haise-727/wallsong.git
+	branch = main

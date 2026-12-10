@@ -44,6 +44,10 @@ RESTORE_SCRIPT_DIR="$CUSTOM_DIR/scripts"
 RESTORE_SCRIPT="$RESTORE_SCRIPT_DIR/__restore_video_wallpaper.sh"
 THUMBNAIL_DIR="$RESTORE_SCRIPT_DIR/mpvpaper_thumbnails"
 VIDEO_OPTS="no-audio loop hwdec=auto scale=bilinear interpolation=no video-sync=display-resample panscan=1.0 video-scale-x=1.0 video-scale-y=1.0 video-align-x=0.5 video-align-y=0.5 load-scripts=no"
+# Ashura: each monitor's mpvpaper answers on its own mpv IPC socket, so wallpaper
+# music (services/PaperMusic.qml) can start at the video's current time.
+MPVPAPER_SOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+video_opts_for() { printf '%s input-ipc-server=%s/ashura-mpvpaper-%s.sock' "$VIDEO_OPTS" "$MPVPAPER_SOCK_DIR" "$1"; }
 
 is_video() {
     local extension="${1##*.}"
@@ -64,7 +68,7 @@ create_restore_script() {
 pkill -f -9 mpvpaper
 
 for monitor in \$(hyprctl monitors -j | jq -r '.[] | .name'); do
-    mpvpaper -o "$VIDEO_OPTS" "\$monitor" "$video_path" &
+    mpvpaper -o "$VIDEO_OPTS input-ipc-server=$MPVPAPER_SOCK_DIR/ashura-mpvpaper-\$monitor.sock" "\$monitor" "$video_path" &
     sleep 0.1
 done
 EOF
@@ -156,7 +160,7 @@ switch() {
             local video_path="$imgpath"
             monitors=$(hyprctl monitors -j | jq -r '.[] | .name')
             for monitor in $monitors; do
-                mpvpaper -o "$VIDEO_OPTS" "$monitor" "$video_path" &
+                mpvpaper -o "$(video_opts_for "$monitor")" "$monitor" "$video_path" &
                 sleep 0.1
             done
 

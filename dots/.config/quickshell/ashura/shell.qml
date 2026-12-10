@@ -29,6 +29,7 @@ ShellRoot {
         Cliphist.refresh()
         Wallpapers.load()
         AutoPause.load() // Ashura: one player at a time
+        PaperMusic.load() // Ashura: wallpaper music (the wallsong tool)
         BorderPulse.load() // Ashura: window border follows the music
     }
 

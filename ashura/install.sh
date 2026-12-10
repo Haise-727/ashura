@@ -334,7 +334,7 @@ if [ "$PACKAGES" = 1 ]; then
     run sudo install -m 755 -o root -g root "$REPO/ashura/sddm/ashura-sddm-theme" /usr/local/bin/ashura-sddm-theme
 fi
 
-# ----------------------------------------------------------------- 6. devpit
+# ----------------------------------------------------------------- 6. devpit and wallsong
 # The cockpits call `devpit`. When none is on PATH, link the copy in the devpit/
 # submodule (clone with --recursive, or run `git submodule update --init`).
 if ! command -v devpit >/dev/null 2>&1 && [ ! -e "$TARGET/.local/bin/devpit" ]; then
@@ -345,6 +345,18 @@ if ! command -v devpit >/dev/null 2>&1 && [ ! -e "$TARGET/.local/bin/devpit" ]; 
         run ln -s "$REPO/devpit/bin/devpit" "$TARGET/.local/bin/devpit"
     else
         note "devpit not found: run 'git submodule update --init' for the cockpits"
+    fi
+fi
+
+# wallsong (wallpaper music, services/PaperMusic.qml) the same way, from wallsong/.
+if ! command -v wallsong >/dev/null 2>&1 && [ ! -e "$TARGET/.local/bin/wallsong" ]; then
+    if [ -x "$REPO/wallsong/bin/wallsong" ]; then
+        say "wallsong on PATH (from the wallsong/ submodule)"
+        [ "$DRY" = 1 ] || printf 'rm -f "$T/.local/bin/wallsong"\n' >> "$ROLLBACK"
+        run mkdir -p "$TARGET/.local/bin"
+        run ln -s "$REPO/wallsong/bin/wallsong" "$TARGET/.local/bin/wallsong"
+    else
+        note "wallsong not found: run 'git submodule update --init' for wallpaper music"
     fi
 fi
 
