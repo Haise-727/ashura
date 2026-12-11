@@ -315,9 +315,13 @@ Item {
                 id: systemButtonsRow
                 color: "transparent"
                 padding: 0
-                spacing: 2
+                spacing: 6
 
                 QuickToggleButton {
+                    // Each on a circle of the sidebar's own colour: unseen on the
+                    // plain background, it keeps the button readable over a
+                    // character rising behind it (who still shows between them)
+                    colBackground: Appearance.colors.colLayer0
                     toggled: root.editMode
                     buttonIcon: "edit"
                     onClicked: root.editMode = !root.editMode
@@ -326,6 +330,7 @@ Item {
                     }
                 }
                 QuickToggleButton {
+                    colBackground: Appearance.colors.colLayer0
                     toggled: false
                     buttonIcon: "restart_alt"
                     onClicked: {
@@ -337,6 +342,7 @@ Item {
                     }
                 }
                 QuickToggleButton {
+                    colBackground: Appearance.colors.colLayer0
                     toggled: false
                     buttonIcon: "settings"
                     onClicked: {
@@ -348,6 +354,7 @@ Item {
                     }
                 }
                 QuickToggleButton {
+                    colBackground: Appearance.colors.colLayer0
                     toggled: false
                     buttonIcon: "power_settings_new"
                     onClicked: {
