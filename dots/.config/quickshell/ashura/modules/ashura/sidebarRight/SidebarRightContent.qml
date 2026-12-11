@@ -315,9 +315,13 @@ Item {
                 id: systemButtonsRow
                 color: "transparent"
                 padding: 0
-                spacing: 2
+                spacing: 6
 
                 QuickToggleButton {
+                    // Each on a circle of the sidebar's own colour: unseen on the
+                    // plain background, it keeps the button readable over a
+                    // character rising behind it (who still shows between them)
+                    colBackground: Appearance.colors.colLayer0
                     toggled: root.editMode
                     buttonIcon: "edit"
                     onClicked: root.editMode = !root.editMode
@@ -326,6 +330,7 @@ Item {
                     }
                 }
                 QuickToggleButton {
+                    colBackground: Appearance.colors.colLayer0
                     toggled: false
                     buttonIcon: "restart_alt"
                     onClicked: {
@@ -337,6 +342,7 @@ Item {
                     }
                 }
                 QuickToggleButton {
+                    colBackground: Appearance.colors.colLayer0
                     toggled: false
                     buttonIcon: "settings"
                     onClicked: {
@@ -348,6 +354,7 @@ Item {
                     }
                 }
                 QuickToggleButton {
+                    colBackground: Appearance.colors.colLayer0
                     toggled: false
                     buttonIcon: "power_settings_new"
                     onClicked: {
@@ -446,20 +453,26 @@ Item {
             Image {
                 id: charImage
                 source: header.cfg.enable && header.cfg.character && HeaderBanner.character ? "file://" + HeaderBanner.character : ""
-                // As tall as the banner plus the rise, unless that would be wider
-                // than the banner: then as wide as it (wide group shots)
+                // As tall as the banner plus the rise, so it stands out of the top.
+                // A wide one may be up to 30% wider than the banner for that, cut at
+                // its sides (more on the side away from the head); wider still
+                // (someone lying down, group shots) it is made smaller instead.
                 readonly property real aspect: HeaderBanner.charHeight > 0 ? HeaderBanner.charWidth / HeaderBanner.charHeight : 0
-                width: aspect > 0 ? Math.min(band.width - 16, (band.height + header.rise) * aspect) : 0
+                readonly property real fit: band.width - 16
+                width: aspect > 0 ? Math.min(fit * 1.3, (band.height + header.rise) * aspect) : 0
                 height: aspect > 0 ? width / aspect : 0
                 // Decoded at the size it is shown: sharper than mipmapping a
                 // big picture down
                 sourceSize: Qt.size(Math.round(width), Math.round(height))
                 y: header.height - height
                 // Narrow enough: centred between the text's right end and the right
-                // edge; wider: as far right as it goes (the text may sit over it).
+                // edge; wider: as far right as it goes (the text may sit over it);
+                // wider than the banner: cut at both sides, the head's side less.
                 readonly property real textEnd: textBlock.x + textBlock.width + 12
                 readonly property real room: band.width - 8 - textEnd
-                x: width <= room ? textEnd + (room - width) / 2 : band.width - 8 - width
+                x: width <= room ? textEnd + (room - width) / 2
+                    : width <= fit ? band.width - 8 - width
+                    : (band.width - width) * (0.25 + 0.5 * HeaderBanner.headX)
                 asynchronous: true
                 smooth: true
             }

@@ -167,6 +167,7 @@ Singleton {
                     property bool enableWorkspace: true
                     property real workspaceZoom: 1.12 // Relative to wallpaper size
                     property bool enableSidebar: true
+                    property bool panelsOnlyWhenEmpty: true   // Ashura: panels leave it still while a window is open
                     // Ashura: how far workspaces and panels slide it, as a share of
                     // the room the zoom leaves (0.5 would reach the edge on its own).
                     property real workspaceRange: 0.3   // workspaces span the middle 60 %

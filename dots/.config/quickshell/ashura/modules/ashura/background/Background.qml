@@ -34,6 +34,10 @@ Variants {
         // Workspaces
         property HyprlandMonitor monitor: Hyprland.monitorFor(modelData)
         property list<var> relevantWindows: HyprlandData.windowList.filter(win => win.monitor == monitor?.id && win.workspace.id >= 0).sort((a, b) => a.workspace.id - b.workspace.id)
+        // Ashura: a window open on the workspace shown here; open panels then
+        // leave the wallpaper still (it is mostly hidden, and moving it under
+        // the windows only costs frames)
+        readonly property bool hasWindows: relevantWindows.some(win => win.workspace.id === monitor?.activeWorkspace?.id)
         property int firstWorkspaceId: relevantWindows[0]?.workspace.id || 1
         property int lastWorkspaceId: relevantWindows[relevantWindows.length - 1]?.workspace.id || 10
         property int workspaceChunkSize: Config?.options.bar.workspaces.shown ?? 10
@@ -145,21 +149,23 @@ Variants {
                 // Ashura: workspaces move it a little (within the middle of the
                 // room the zoom leaves), open panels push it further, away from
                 // the side they open on: sidebars sideways, the bar's panels and
-                // the music player up or down.
+                // the music player up or down. By default only on an empty
+                // workspace (parallax.panelsOnlyWhenEmpty).
                 readonly property var px: Config.options.background.parallax
+                readonly property bool panelsMove: px.enableSidebar && !(px.panelsOnlyWhenEmpty && bgRoot.hasWindows)
                 readonly property real panelShift: px.panelShift ?? 0.22
                 property real workspaceFraction: middleFraction + (fraction - middleFraction) * 2 * (px.workspaceRange ?? 0.3)
                 property real usedFractionX: {
                     let usedFraction = middleFraction;
                     if (px.enableWorkspace && !bgRoot.verticalParallax) usedFraction = workspaceFraction;
-                    if (px.enableSidebar)
+                    if (panelsMove)
                         usedFraction += panelShift * (GlobalStates.sidebarRightOpen - GlobalStates.sidebarLeftOpen);
                     return Math.max(0, Math.min(1, usedFraction));
                 }
                 property real usedFractionY: {
                     let usedFraction = middleFraction;
                     if (px.enableWorkspace && bgRoot.verticalParallax) usedFraction = workspaceFraction;
-                    if (px.enableSidebar) {
+                    if (panelsMove) {
                         // +1: something open on the top edge, -1: on the bottom edge
                         const barSide = GlobalStates.barPanelsOpen > 0 ? 1 : 0, farSide = GlobalStates.musicPlayerOpen ? 1 : 0;
                         const push = (barSide - farSide) * (Config.options.bar.bottom ? -1 : 1);
