@@ -271,21 +271,26 @@ Item {
     }
 
     // Ashura: the sidebar's header. A tall banner of the current wallpaper
-    // (services/HeaderBanner.qml). With a character: the wallpaper blurred and
-    // the character, cut out, standing on it and rising above its top edge,
-    // centred between the text and the right edge when it is narrow enough.
-    // Without one: the wallpaper alone, slightly blurred. The day and uptime sit on the
-    // banner over a soft shade; the Ashura mark and the shell buttons above it.
+    // (services/HeaderBanner.qml), zoomed to cover it around its character.
+    // With a character: the wallpaper blurred and the character, cut out,
+    // standing on it and rising above its top edge, centred between the text
+    // and the right edge when it is narrow enough, else as wide as the banner.
+    // Without one: the wallpaper alone, slightly blurred. The day and uptime
+    // sit on the banner over a soft shade; the Ashura mark and the shell
+    // buttons above it. Settings > Panels > Header banner (sidebar.banner)
+    // turns it off (a plain card with the date) and sets its size and blur.
     component SystemButtonRow: Item {
         id: header
-        implicitHeight: 330
-        readonly property bool hasBand: HeaderBanner.band !== "" && bandImage.status === Image.Ready
-        readonly property bool hasChar: HeaderBanner.character !== "" && charImage.status === Image.Ready
+        readonly property var cfg: Config.options.sidebar.banner
+        implicitHeight: cfg.enable ? cfg.height : topRow.height + 10 + textBlock.implicitHeight + 32
+        readonly property bool hasBand: cfg.enable && HeaderBanner.band !== "" && bandImage.status === Image.Ready
+        readonly property bool hasChar: hasBand && cfg.character && HeaderBanner.character !== "" && charImage.status === Image.Ready
         readonly property int rise: 44          // how far the character rises above the banner
 
         // The Ashura mark, small, then the shell buttons
         RowLayout {
             id: topRow
+            z: 1                                // over a character rising into it
             anchors {
                 top: parent.top
                 left: parent.left
@@ -377,10 +382,14 @@ Item {
             Image {
                 id: bandImage
                 visible: false                                  // drawn through the blur below
-                source: HeaderBanner.band ? "file://" + HeaderBanner.band : ""
-                width: parent.width
-                height: implicitWidth > 0 ? parent.width * implicitHeight / implicitWidth : parent.height
-                // The slice of the wallpaper around its character
+                source: header.cfg.enable && HeaderBanner.band ? "file://" + HeaderBanner.band : ""
+                // Zoomed to cover the banner, short wallpapers too, around the
+                // character
+                readonly property real zoom: implicitWidth > 0 && implicitHeight > 0
+                    ? Math.max(parent.width / implicitWidth, parent.height / implicitHeight) : 1
+                width: implicitWidth * zoom
+                height: implicitHeight * zoom
+                x: Math.max(parent.width - width, Math.min(0, parent.width / 2 - HeaderBanner.focusX * width))
                 y: Math.max(parent.height - height, Math.min(0, parent.height / 2 - HeaderBanner.focusY * height))
                 asynchronous: true
                 smooth: true
@@ -392,7 +401,7 @@ Item {
                 visible: header.hasBand
                 blurEnabled: true
                 blurMax: 40
-                blur: header.hasChar ? 0.55 : 0.18
+                blur: (header.hasChar ? header.cfg.blurWithCharacter : header.cfg.blurAlone) / 100
                 brightness: header.hasChar ? -0.22 : -0.08
                 saturation: header.hasChar ? 0.1 : 0.0
             }
@@ -437,11 +446,15 @@ Item {
             }
             Image {
                 id: charImage
-                source: HeaderBanner.character ? "file://" + HeaderBanner.character : ""
-                height: band.height + header.rise
-                width: implicitHeight > 0 ? Math.min(band.width * 0.72, height * implicitWidth / implicitHeight) : 0
-                fillMode: Image.PreserveAspectFit
-                verticalAlignment: Image.AlignBottom
+                source: header.cfg.enable && header.cfg.character && HeaderBanner.character ? "file://" + HeaderBanner.character : ""
+                // As tall as the banner plus the rise, unless that would be wider
+                // than the banner: then as wide as it (wide group shots)
+                readonly property real aspect: HeaderBanner.charHeight > 0 ? HeaderBanner.charWidth / HeaderBanner.charHeight : 0
+                width: aspect > 0 ? Math.min(band.width - 16, (band.height + header.rise) * aspect) : 0
+                height: aspect > 0 ? width / aspect : 0
+                // Decoded at the size it is shown: sharper than mipmapping a
+                // big picture down
+                sourceSize: Qt.size(Math.round(width), Math.round(height))
                 y: header.height - height
                 // Narrow enough: centred between the text's right end and the right
                 // edge; wider: as far right as it goes (the text may sit over it).
@@ -450,7 +463,6 @@ Item {
                 x: width <= room ? textEnd + (room - width) / 2 : band.width - 8 - width
                 asynchronous: true
                 smooth: true
-                mipmap: true
             }
         }
 

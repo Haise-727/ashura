@@ -79,6 +79,57 @@ ContentPage {
             checked: Config.options.sidebar.keepRightSidebarLoaded
             onCheckedChanged: Config.options.sidebar.keepRightSidebarLoaded = checked
         }
+
+        ContentSubsection {
+            title: Translation.tr("Header banner")
+        }
+        ConfigSwitch {
+            buttonIcon: "wallpaper"
+            text: Translation.tr("Wallpaper behind the date")
+            subtext: Translation.tr("Made 3 s after a wallpaper settles, so flipping through them costs nothing")
+            checked: Config.options.sidebar.banner.enable
+            onCheckedChanged: Config.options.sidebar.banner.enable = checked
+        }
+        ConfigSwitch {
+            enabled: Config.options.sidebar.banner.enable
+            buttonIcon: "person"
+            text: Translation.tr("Character standing over it")
+            subtext: Translation.tr("Cut out by the wallpaper outlines. A wallpaper without one shows alone")
+            checked: Config.options.sidebar.banner.character
+            onCheckedChanged: Config.options.sidebar.banner.character = checked
+        }
+        ConfigSpinBox {
+            enabled: Config.options.sidebar.banner.enable
+            icon: "height"
+            text: Translation.tr("Header height")
+            value: Config.options.sidebar.banner.height
+            from: 240
+            to: 480
+            stepSize: 10
+            onValueChanged: Config.options.sidebar.banner.height = value
+        }
+        ConfigRow {
+            uniform: true
+            enabled: Config.options.sidebar.banner.enable
+            ConfigSpinBox {
+                icon: "blur_on"
+                text: Translation.tr("Blur behind a character (%)")
+                value: Config.options.sidebar.banner.blurWithCharacter
+                from: 0
+                to: 100
+                stepSize: 5
+                onValueChanged: Config.options.sidebar.banner.blurWithCharacter = value
+            }
+            ConfigSpinBox {
+                icon: "blur_linear"
+                text: Translation.tr("Blur without one (%)")
+                value: Config.options.sidebar.banner.blurAlone
+                from: 0
+                to: 100
+                stepSize: 5
+                onValueChanged: Config.options.sidebar.banner.blurAlone = value
+            }
+        }
     }
 
     ContentSection {
