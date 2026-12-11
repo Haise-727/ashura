@@ -441,6 +441,11 @@ Singleton {
                     property int blurWithCharacter: 55  // percent, the wallpaper behind a character
                     property int blurAlone: 18          // percent, the wallpaper when it has none
                 }
+
+                // Ashura: the Docker bar at the bottom (opens into the full view)
+                property JsonObject docker: JsonObject {
+                    property bool enable: true
+                }
             }
 
             property JsonObject screenRecord: JsonObject {

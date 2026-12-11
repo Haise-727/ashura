@@ -130,6 +130,17 @@ ContentPage {
                 onValueChanged: Config.options.sidebar.banner.blurAlone = value
             }
         }
+
+        ContentSubsection {
+            title: Translation.tr("Docker")
+        }
+        ConfigSwitch {
+            buttonIcon: "deployed_code"
+            text: Translation.tr("Docker bar at the bottom")
+            subtext: Translation.tr("Opens into containers, images and volumes. A badge counts what changed since you last looked")
+            checked: Config.options.sidebar.docker.enable
+            onCheckedChanged: Config.options.sidebar.docker.enable = checked
+        }
     }
 
     ContentSection {
