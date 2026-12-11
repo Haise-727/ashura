@@ -132,10 +132,11 @@ ContentPage {
     readonly property string thumbSize: Images.thumbnailSizeNameForDimensions(120, 90)
     function makeThumbs() {
         const scripts = FileUtils.trimFileProtocol(Directories.scriptPath);
-        thumbProc.command = page.live
-            ? [`${scripts}/thumbnails/ashura-video-thumbs.sh`, page.folder, page.thumbSize]
-            : ["bash", "-c", `"$1" --size "$3" -d "$2" >/dev/null 2>&1 || "$4" --size "$3" -d "$2"`, "thumbs",
-               `${scripts}/thumbnails/thumbgen-venv.sh`, page.folder, page.thumbSize, `${scripts}/thumbnails/generate-thumbnails-magick.sh`];
+        // Videos and pictures both: a folder can hold either, whichever of
+        // Wallpapers or Live was picked to get there.
+        thumbProc.command = ["bash", "-c", `"$5" "$2" "$3" >/dev/null 2>&1; "$1" --size "$3" -d "$2" >/dev/null 2>&1 || "$4" --size "$3" -d "$2"`, "thumbs",
+               `${scripts}/thumbnails/thumbgen-venv.sh`, page.folder, page.thumbSize, `${scripts}/thumbnails/generate-thumbnails-magick.sh`,
+               `${scripts}/thumbnails/ashura-video-thumbs.sh`];
         thumbProc.running = false;
         thumbProc.running = true;
     }
@@ -224,21 +225,6 @@ ContentPage {
                 ]
             }
             Item { Layout.fillWidth: true }
-            RippleButtonWithIcon {
-                materialIcon: "arrow_upward"
-                mainText: Translation.tr("Up")
-                enabled: page.folder !== page.root && page.folder.startsWith(page.root)
-                onClicked: { page.folder = page.folder.slice(0, page.folder.lastIndexOf("/")); page.selected = []; }
-            }
-        }
-        StyledText {
-            Layout.fillWidth: true
-            Layout.leftMargin: 4
-            elide: Text.ElideMiddle
-            text: page.folder.replace(page.home, "~") + (page.folderRules[page.folder] ? "   ·   " + Translation.tr("whole folder: %1").arg(page.folderRules[page.folder]) : "")
-            font.family: Appearance.font.family.monospace
-            font.pixelSize: Appearance.font.pixelSize.small
-            color: Appearance.colors.colSubtext
         }
 
         RowLayout {
@@ -257,16 +243,50 @@ ContentPage {
                 FolderListModel {
                     id: papers
                     folder: `file://${page.folder}`
-                    nameFilters: (page.live ? Wallpapers.videoExtensions.filter(e => e !== "ashura") : Wallpapers.imageExtensions).map(e => `*.${e}`)
+                    // pictures and videos both, so a Live folder shows its videos
+                    // whichever of Wallpapers or Live was picked to get there
+                    nameFilters: Wallpapers.imageExtensions.concat(Wallpapers.videoExtensions.filter(e => e !== "ashura")).map(e => `*.${e}`)
                     caseSensitive: false
                     showDirsFirst: true
                     showDotAndDotDot: false
                     showHidden: false
                 }
+                // Where we are, and up one folder (like the music side's first row)
+                RippleButton {
+                    id: papersUp
+                    anchors {
+                        top: parent.top
+                        left: parent.left
+                        right: parent.right
+                        margins: 6
+                    }
+                    implicitHeight: 34
+                    buttonRadius: Appearance.rounding.small
+                    colBackground: "transparent"
+                    enabled: page.folder !== page.root && page.folder.startsWith(page.root)
+                    onClicked: {
+                        page.folder = page.folder.slice(0, page.folder.lastIndexOf("/"));
+                        page.selected = [];
+                    }
+                    contentItem: RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        spacing: 10
+                        MaterialSymbol { text: papersUp.enabled ? "arrow_upward" : "wallpaper"; iconSize: 18; color: Appearance.colors.colPrimary }
+                        StyledText {
+                            Layout.fillWidth: true
+                            elide: Text.ElideLeft
+                            text: page.folder.replace(page.home, "~") + (page.folderRules[page.folder] ? "   ·   " + Translation.tr("whole folder: %1").arg(page.folderRules[page.folder]) : "")
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            color: Appearance.colors.colSubtext
+                        }
+                    }
+                }
                 GridView {
                     id: grid
                     anchors.fill: parent
                     anchors.margins: 4
+                    anchors.topMargin: 44
                     cellWidth: width / 3
                     cellHeight: cellWidth * 0.8
                     clip: true
