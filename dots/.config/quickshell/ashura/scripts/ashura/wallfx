@@ -558,6 +558,12 @@ def banner(wallpaper):
     os.makedirs(d, exist_ok=True)
     key = f"{_key(img)}-v{BANNER_V}"
     meta_path = os.path.join(d, key + ".json")
+    if not os.path.exists(meta_path):
+        # Older versions of this wallpaper's banner are not used again
+        import glob
+        for old in glob.glob(os.path.join(d, _key(img) + "*")):
+            if not os.path.basename(old).startswith(key):
+                os.remove(old)
     if os.path.exists(meta_path):
         try:
             out = json.load(open(meta_path))
