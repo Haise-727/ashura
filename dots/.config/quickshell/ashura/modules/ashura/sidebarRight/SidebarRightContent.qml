@@ -270,15 +270,91 @@ Item {
         }
     }
 
-    // Ashura: the sidebar's header. A band of the current wallpaper with its
-    // character, cut out, standing over it (services/HeaderBanner.qml); the day
-    // and the uptime on the band; the shell buttons above it. No character: the
-    // Ashura mark stands in. No picture at all: a plain band in the layer colour.
+    // Ashura: the sidebar's header. A tall banner of the current wallpaper
+    // (services/HeaderBanner.qml). With a character: the wallpaper blurred and
+    // the character, cut out, standing on it and rising above its top edge,
+    // centred between the text and the right edge when it is narrow enough.
+    // Without one: the wallpaper alone, slightly blurred. The day and uptime sit on the
+    // banner over a soft shade; the Ashura mark and the shell buttons above it.
     component SystemButtonRow: Item {
         id: header
-        implicitHeight: 182
+        implicitHeight: 330
         readonly property bool hasBand: HeaderBanner.band !== "" && bandImage.status === Image.Ready
         readonly property bool hasChar: HeaderBanner.character !== "" && charImage.status === Image.Ready
+        readonly property int rise: 44          // how far the character rises above the banner
+
+        // The Ashura mark, small, then the shell buttons
+        RowLayout {
+            id: topRow
+            anchors {
+                top: parent.top
+                left: parent.left
+            }
+            spacing: 8
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: 4
+                implicitWidth: 30
+                implicitHeight: 30
+                radius: 15
+                color: Appearance.colors.colPrimaryContainer
+                Text {
+                    anchors.centerIn: parent
+                    text: "阿"
+                    font.family: "Noto Serif CJK JP"
+                    font.pixelSize: 17
+                    font.weight: Font.Bold
+                    color: Appearance.colors.colOnPrimaryContainer
+                }
+            }
+            ButtonGroup {
+                id: systemButtonsRow
+                color: "transparent"
+                padding: 0
+                spacing: 2
+
+                QuickToggleButton {
+                    toggled: root.editMode
+                    buttonIcon: "edit"
+                    onClicked: root.editMode = !root.editMode
+                    StyledToolTip {
+                        text: Translation.tr("Edit quick toggles") + (root.editMode && Config.options.sidebar.quickToggles.style === "android" ? Translation.tr("\nLMB to enable/disable\nRMB to toggle size\nScroll to swap position") : "")
+                    }
+                }
+                QuickToggleButton {
+                    toggled: false
+                    buttonIcon: "restart_alt"
+                    onClicked: {
+                        Quickshell.execDetached(["hyprctl", "reload"])
+                        Quickshell.reload(true);
+                    }
+                    StyledToolTip {
+                        text: Translation.tr("Reload Hyprland & Quickshell")
+                    }
+                }
+                QuickToggleButton {
+                    toggled: false
+                    buttonIcon: "settings"
+                    onClicked: {
+                        GlobalStates.sidebarRightOpen = false;
+                        Quickshell.execDetached(["qs", "-p", root.settingsQmlPath]);
+                    }
+                    StyledToolTip {
+                        text: Translation.tr("Settings")
+                    }
+                }
+                QuickToggleButton {
+                    toggled: false
+                    buttonIcon: "power_settings_new"
+                    onClicked: {
+                        GlobalStates.sessionOpen = true;
+                    }
+                    StyledToolTip {
+                        text: Translation.tr("Session")
+                    }
+                }
+            }
+        }
 
         Rectangle {
             id: band
@@ -287,7 +363,7 @@ Item {
                 right: parent.right
                 bottom: parent.bottom
             }
-            height: 132
+            height: parent.height - topRow.height - 10
             radius: Appearance.rounding.normal
             color: Appearance.colors.colLayer1
             layer.enabled: true
@@ -300,7 +376,7 @@ Item {
             }
             Image {
                 id: bandImage
-                visible: false
+                visible: false                                  // drawn through the blur below
                 source: HeaderBanner.band ? "file://" + HeaderBanner.band : ""
                 width: parent.width
                 height: implicitWidth > 0 ? parent.width * implicitHeight / implicitWidth : parent.height
@@ -310,138 +386,102 @@ Item {
                 smooth: true
                 mipmap: true
             }
-            MultiEffect {
+            MultiEffect {                                       // well blurred behind a character, slightly when alone
                 source: bandImage
                 anchors.fill: bandImage
                 visible: header.hasBand
                 blurEnabled: true
-                blurMax: 32
-                blur: 0.5
-                brightness: -0.32
-                saturation: 0.1
+                blurMax: 40
+                blur: header.hasChar ? 0.55 : 0.18
+                brightness: header.hasChar ? -0.22 : -0.08
+                saturation: header.hasChar ? 0.1 : 0.0
+            }
+            // A soft shade under the text, so it reads on bright wallpapers too
+            Rectangle {
+                visible: header.hasBand
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                }
+                height: 120
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.55) }
+                }
             }
         }
 
-        // The character, standing on the band and rising above it
-        Image {
-            id: charImage
-            source: HeaderBanner.character ? "file://" + HeaderBanner.character : ""
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                bottom: parent.bottom
-            }
-            height: parent.height
-            width: Math.min(parent.width * 0.58, implicitWidth > 0 ? height * implicitWidth / implicitHeight : 0)
-            fillMode: Image.PreserveAspectFit
-            horizontalAlignment: Image.AlignRight
-            verticalAlignment: Image.AlignBottom
+        // The character: on the banner's bottom edge, rising above its top,
+        // clipped to the banner's rounded bottom corners.
+        Item {
+            id: charLayer
+            anchors.fill: parent
             visible: header.hasChar
-            asynchronous: true
-            smooth: true
-            mipmap: true
+            layer.enabled: true
+            layer.effect: OpacityMask {
+                maskSource: Item {
+                    width: charLayer.width
+                    height: charLayer.height
+                    Rectangle {
+                        y: band.y
+                        width: parent.width
+                        height: band.height
+                        radius: band.radius
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: band.y + band.radius
+                    }
+                }
+            }
+            Image {
+                id: charImage
+                source: HeaderBanner.character ? "file://" + HeaderBanner.character : ""
+                height: band.height + header.rise
+                width: implicitHeight > 0 ? Math.min(band.width * 0.72, height * implicitWidth / implicitHeight) : 0
+                fillMode: Image.PreserveAspectFit
+                verticalAlignment: Image.AlignBottom
+                y: header.height - height
+                // Narrow enough: centred between the text's right end and the right
+                // edge; wider: as far right as it goes (the text may sit over it).
+                readonly property real textEnd: textBlock.x + textBlock.width + 12
+                readonly property real room: band.width - 8 - textEnd
+                x: width <= room ? textEnd + (room - width) / 2 : band.width - 8 - width
+                asynchronous: true
+                smooth: true
+                mipmap: true
+            }
         }
 
-        Row {
+        ColumnLayout {
+            id: textBlock
             anchors {
                 left: band.left
-                leftMargin: 14
+                leftMargin: 16
                 bottom: band.bottom
-                bottomMargin: 14
+                bottomMargin: 16
             }
-            spacing: 12
-            // The Ashura mark (the kanji the bar uses), when there is no character
-            Rectangle {
-                visible: !header.hasChar
-                anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: 46
-                implicitHeight: 46
-                radius: 23
-                color: Appearance.colors.colPrimaryContainer
-                Text {
-                    anchors.centerIn: parent
-                    text: "阿"
-                    font.family: "Noto Serif CJK JP"
-                    font.pixelSize: 26
-                    font.weight: Font.Bold
-                    color: Appearance.colors.colOnPrimaryContainer
-                }
+            spacing: 0
+            // White with a soft shadow over the picture, whatever the theme
+            layer.enabled: header.hasBand
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "#000000"
+                shadowOpacity: 0.8
+                shadowBlur: 0.7
+                shadowVerticalOffset: 1
             }
-            ColumnLayout {
-                id: dayColumn
-                spacing: 0
-                // White with a soft shadow over the picture, whatever the theme
-                layer.enabled: header.hasBand
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowColor: "#000000"
-                    shadowOpacity: 0.75
-                    shadowBlur: 0.6
-                    shadowVerticalOffset: 1
-                }
-                StyledText {
-                    text: Qt.locale().toString(DateTime.clock.date, "dddd")
-                    font.pixelSize: Appearance.font.pixelSize.huge
-                    font.weight: Font.DemiBold
-                    color: header.hasBand ? "#ffffff" : Appearance.colors.colOnLayer1
-                }
-                StyledText {
-                    text: Qt.locale().toString(DateTime.clock.date, "d MMMM") + "  ·  " + Translation.tr("up %1").arg(DateTime.uptime)
-                    font.pixelSize: Appearance.font.pixelSize.small
-                    color: header.hasBand ? "#ececec" : Appearance.colors.colSubtext
-                }
+            StyledText {
+                text: Qt.locale().toString(DateTime.clock.date, "dddd")
+                font.pixelSize: 30
+                font.weight: Font.DemiBold
+                color: header.hasBand ? "#ffffff" : Appearance.colors.colOnLayer1
             }
-        }
-
-        ButtonGroup {
-            id: systemButtonsRow
-            anchors {
-                top: parent.top
-                left: parent.left
-            }
-            color: "transparent"
-            padding: 0
-            spacing: 2
-
-            QuickToggleButton {
-                toggled: root.editMode
-                buttonIcon: "edit"
-                onClicked: root.editMode = !root.editMode
-                StyledToolTip {
-                    text: Translation.tr("Edit quick toggles") + (root.editMode && Config.options.sidebar.quickToggles.style === "android" ? Translation.tr("\nLMB to enable/disable\nRMB to toggle size\nScroll to swap position") : "")
-                }
-            }
-            QuickToggleButton {
-                toggled: false
-                buttonIcon: "restart_alt"
-                onClicked: {
-                    Quickshell.execDetached(["hyprctl", "reload"])
-                    Quickshell.reload(true);
-                }
-                StyledToolTip {
-                    text: Translation.tr("Reload Hyprland & Quickshell")
-                }
-            }
-            QuickToggleButton {
-                toggled: false
-                buttonIcon: "settings"
-                onClicked: {
-                    GlobalStates.sidebarRightOpen = false;
-                    Quickshell.execDetached(["qs", "-p", root.settingsQmlPath]);
-                }
-                StyledToolTip {
-                    text: Translation.tr("Settings")
-                }
-            }
-            QuickToggleButton {
-                toggled: false
-                buttonIcon: "power_settings_new"
-                onClicked: {
-                    GlobalStates.sessionOpen = true;
-                }
-                StyledToolTip {
-                    text: Translation.tr("Session")
-                }
+            StyledText {
+                text: Qt.locale().toString(DateTime.clock.date, "d MMMM") + "  ·  " + Translation.tr("up %1").arg(DateTime.uptime)
+                font.pixelSize: Appearance.font.pixelSize.normal
+                color: header.hasBand ? "#f0f0f0" : Appearance.colors.colSubtext
             }
         }
     }
