@@ -458,7 +458,7 @@ ContentPage {
             title: Translation.tr("Or a link")
             ConfigTextField {
                 icon: "link"
-                text: Translation.tr("YouTube, SoundCloud or any page yt-dlp can read")
+                text: Translation.tr("YouTube, SoundCloud, a Spotify song, or any page yt-dlp can read")
                 stacked: true
                 placeholder: "https://…"
                 monospace: true
