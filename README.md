@@ -124,6 +124,28 @@ Gelbooru needs an API key: copy `~/.config/ashura/booru-keys.json.example` to
 `/mode gelbooru`. Tags you never want to see go in
 `~/.config/ashura/booru-blacklist.txt`, one per line.
 
+## Wallpaper outlines
+
+A wallpaper change outlines the new wallpaper's character first. The character
+is cut out by a model once per wallpaper (a few seconds on a GPU) and kept in
+`~/.cache/wallfx`; the picker prepares new wallpapers in the background. The
+script is `~/.config/quickshell/ashura/scripts/ashura/wallfx`.
+
+When it outlines the wrong thing (in a wide scene with a small figure it can
+pick a big object in the foreground), give it a box around the character, as
+fractions of the picture from the left and top edges:
+
+```sh
+wallfx focus "<wallpaper>" 0.36 0.22 0.64 0.70   # left top right bottom
+wallfx focus "<wallpaper>" clear                   # back to the whole picture
+```
+
+The box is kept in `~/.config/wallfx/focus.json` and follows the picture's
+content, so moving or renaming it keeps the box. A wallpaper that should never
+get an outline (the model finds a building or a field) goes in
+`~/.config/wallfx/sin-perfil`, one file name per line; it then spreads in
+instead.
+
 ## Known issues
 
 See [ashura/ISSUES.md](ashura/ISSUES.md).
