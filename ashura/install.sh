@@ -77,7 +77,7 @@ PKGS=(
 [ "$(id -u)" -ne 0 ] || { echo "run as your user, not root" >&2; exit 1; }
 [ -d "$DOTS/.config/hypr" ] || { echo "no dots/ next to this script ($DOTS)" >&2; exit 1; }
 [ -f "$DOTS/.config/quickshell/ashura/modules/common/widgets/shapes/material-shapes.js" ] || {
-    echo "the shapes submodule is missing: run 'git submodule update --init' in $REPO" >&2; exit 1; }
+    echo "the shape library is missing from $DOTS/.config/quickshell/ashura/modules/common/widgets/shapes (incomplete checkout?)" >&2; exit 1; }
 command -v qs >/dev/null || { echo "quickshell (qs) is not installed" >&2; exit 1; }
 say "Ashura from $REPO"
 note "into $TARGET   (backup: $BACKUP)"
@@ -293,7 +293,11 @@ if [ "$FONTS" = 1 ]; then
     else
         [ "$DRY" = 1 ] || printf 'rm -rf "$T/.local/share/fonts/ashura"\n' >> "$ROLLBACK"
         run mkdir -p "$F"
-        run git clone -q --depth 1 https://github.com/end-4/google-sans-flex "$F/google-sans-flex"
+        # Google Sans Flex straight from Google's font repository (with its licence)
+        run mkdir -p "$F/google-sans-flex"
+        run curl -fsSL -o "$F/google-sans-flex/GoogleSansFlex[ROND,opsz,slnt,wdth,wght].ttf" \
+            "https://github.com/google/fonts/raw/main/ofl/googlesansflex/GoogleSansFlex%5BROND,opsz,slnt,wdth,wght%5D.ttf"
+        run curl -fsSL -o "$F/google-sans-flex/OFL.txt" "https://github.com/google/fonts/raw/main/ofl/googlesansflex/OFL.txt"
         for u in \
             "https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf" \
             "https://github.com/google/fonts/raw/main/ofl/readexpro/ReadexPro%5BHEXP,wght%5D.ttf" \
