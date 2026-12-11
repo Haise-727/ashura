@@ -166,6 +166,14 @@ ContentPage {
             checked: Config.options.background.parallax.enableSidebar
             onCheckedChanged: Config.options.background.parallax.enableSidebar = checked
         }
+        ConfigSwitch {
+            enabled: Config.options.background.parallax.enableSidebar
+            buttonIcon: "select_window_off"
+            text: Translation.tr("Only on an empty workspace")
+            subtext: Translation.tr("With a window open the wallpaper stays still")
+            checked: Config.options.background.parallax.panelsOnlyWhenEmpty
+            onCheckedChanged: Config.options.background.parallax.panelsOnlyWhenEmpty = checked
+        }
         ConfigRow {
             uniform: true
             enabled: Config.options.background.parallax.enableWorkspace
