@@ -73,8 +73,14 @@ ContentPage {
     Process {
         id: changeProc
         property bool touchesCurrent: false
-        stdout: StdioCollector { onStreamFinished: page.lastMessage = text.trim().split("\n").pop() ?? "" }
-        stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") page.lastMessage = text.trim().split("\n").pop() }
+        property bool complained: false     // an error or warning wins over progress lines
+        stdout: StdioCollector { onStreamFinished: if (!changeProc.complained) page.lastMessage = text.trim().split("\n").pop() ?? "" }
+        stderr: StdioCollector {
+            onStreamFinished: if (text.trim() !== "") {
+                changeProc.complained = true;
+                page.lastMessage = text.trim().split("\n").pop().replace(/^wallsong: /, "").replace(/ \(--no-check links it anyway\)$/, "");
+            }
+        }
         onExited: code => {
             page.busy = "";
             if (code === 127) page.toolMissing = true;
@@ -88,6 +94,7 @@ ContentPage {
         changeProc.touchesCurrent = targets.some(t => current === t || current.startsWith(t + "/"));
         page.busy = what;
         page.lastMessage = "";
+        changeProc.complained = false;
         changeProc.command = page.wallsong(args);
         changeProc.running = true;
     }
