@@ -304,7 +304,8 @@ ContentPage {
                         colBackground: picked ? Appearance.colors.colPrimary : containsMouse ? Appearance.colors.colSecondaryContainer : "transparent"
                         colText: picked ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer2
                         onActivated: {
-                            if (model.fileIsDir) { page.folder = model.filePath; page.selected = []; }
+                            // clear first: changing the folder destroys this tile mid-handler
+                            if (model.fileIsDir) { page.selected = []; page.folder = model.filePath; }
                             else page.toggle(model.filePath);
                         }
                         // the note: this wallpaper has a song
