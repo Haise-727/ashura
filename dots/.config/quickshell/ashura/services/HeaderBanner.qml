@@ -18,17 +18,26 @@ import Quickshell.Io
  * cut-out is the one the wallpaper transition made, so no model runs here.
  *
  *   band       a small copy of the wallpaper ("": none, the header is plain)
- *   character  its character, cut out ("": none, the Ashura mark is shown)
- *   focusY     where the character sits in the picture, 0 top .. 1 bottom
+ *   character  its character, cut out ("": none, the wallpaper shows alone)
+ *   charWidth, charHeight   the cut-out's size, so it is drawn from a copy
+ *              decoded at the size it is shown (sharper than mipmaps)
+ *   focusX, focusY          where the character sits in the picture, 0 .. 1
+ *
+ * Off in Settings (sidebar.banner.enable): nothing runs and the header is plain.
  */
 Singleton {
     id: root
 
     property string band: ""
     property string character: ""
+    property int charWidth: 0          // the cut-out's size in pixels
+    property int charHeight: 0
+    property real focusX: 0.5
     property real focusY: 0.35
 
-    readonly property string wallpaper: Config.options.background.wallpaperPath
+    readonly property bool enabled: Config.options.sidebar.banner.enable
+    readonly property string wallpaper: enabled ? Config.options.background.wallpaperPath : ""
+    onEnabledChanged: settle.restart()
     readonly property string wallfx: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/wallfx`
 
     function load() {}
@@ -55,6 +64,8 @@ Singleton {
     function clear() {
         root.band = "";
         root.character = "";
+        root.charWidth = 0;
+        root.charHeight = 0;
     }
 
     function make() {
@@ -65,8 +76,8 @@ Singleton {
         }
         if (/\.ashura$/i.test(w)) {             // a shader wallpaper: its shipped preview
             const name = w.split("/").pop().replace(/\.ashura$/i, "");
+            root.clear();
             root.band = Quickshell.shellPath(`assets/ashura/shaders/${name}.png`);
-            root.character = "";
             return;
         }
         proc.running = false;
@@ -80,7 +91,10 @@ Singleton {
             onStreamFinished: {
                 try {
                     const r = JSON.parse(text.trim().split("\n").pop());
+                    root.focusX = r.focusX ?? 0.5;
                     root.focusY = r.focusY ?? 0.35;
+                    root.charWidth = r.charW ?? 0;
+                    root.charHeight = r.charH ?? 0;
                     root.band = r.band ?? "";
                     root.character = r.char ?? "";
                 } catch (e) {

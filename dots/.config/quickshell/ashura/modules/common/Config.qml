@@ -431,6 +431,16 @@ Singleton {
                     property bool showVolume: true
                     property bool showBrightness: true
                 }
+
+                // Ashura: the header banner (services/HeaderBanner.qml): the
+                // wallpaper, with its character cut out and standing over it
+                property JsonObject banner: JsonObject {
+                    property bool enable: true
+                    property bool character: true
+                    property int height: 330            // whole header, buttons included
+                    property int blurWithCharacter: 55  // percent, the wallpaper behind a character
+                    property int blurAlone: 18          // percent, the wallpaper when it has none
+                }
             }
 
             property JsonObject screenRecord: JsonObject {
