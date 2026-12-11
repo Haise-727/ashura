@@ -536,15 +536,17 @@ def sin_perfil():
         return set()
 
 
-BANNER_V = 2        # bump when the banner's pictures change, so old ones are remade
+BANNER_V = 3        # bump when the banner's pictures change, so old ones are remade
 CHAR_MAX = 1400     # long side of the cut-out character (shown ~450 px wide, kept sharp)
 
 
 def banner(wallpaper):
     """Ashura: the right sidebar's header picture for WALLPAPER, as
     {"band": small copy of it, "char": its character cut out or None,
-    "charW"/"charH": the cut-out's size, "focusX"/"focusY": where the
-    character sits in the picture, 0 .. 1}.
+    "charW"/"charH": the cut-out's size, "headX": where the top of the
+    character (its head, mostly) is across the cut-out, 0 .. 1, so a wide one
+    can be cut on the other side, "focusX"/"focusY": where the character sits
+    in the picture, 0 .. 1}.
     Never runs the cut-out model: it reuses the mask the transitions made.
     The character is cut from the full-size picture (the mask, made at
     1280 px, is scaled up and its soft edge tightened), so it stays sharp.
@@ -565,7 +567,7 @@ def banner(wallpaper):
             pass
     full = Image.open(img).convert("RGB")
     out = {"band": os.path.join(d, key + "-band.jpg"), "char": None,
-           "charW": 0, "charH": 0, "focusX": 0.5, "focusY": 0.35}
+           "charW": 0, "charH": 0, "headX": 0.5, "focusX": 0.5, "focusY": 0.35}
     band = full.copy()
     band.thumbnail((960, 960), Image.LANCZOS)
     band.save(out["band"] + ".part.jpg", quality=88)
@@ -593,6 +595,12 @@ def banner(wallpaper):
             cut.save(out["char"] + ".part.png", compress_level=3)
             os.replace(out["char"] + ".part.png", out["char"])
             out["charW"], out["charH"] = cut.size
+            # The head: the weighted middle of what is drawn in the top eighth
+            import numpy as np
+            top = np.asarray(mask.crop((bb[0], bb[1], bb[2], bb[1] + max(1, (bb[3] - bb[1]) // 8))), np.float32)
+            cols = top.sum(axis=0)
+            if cols.sum() > 0:
+                out["headX"] = round(float((cols * np.arange(len(cols))).sum() / cols.sum() / len(cols)), 3)
             out["focusX"] = round((bb[0] + bb[2]) / 2 / full.width, 3)
             out["focusY"] = round((bb[1] + bb[3]) / 2 / full.height, 3)
     if decided is not None:

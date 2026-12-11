@@ -21,6 +21,7 @@ import Quickshell.Io
  *   character  its character, cut out ("": none, the wallpaper shows alone)
  *   charWidth, charHeight   the cut-out's size, so it is drawn from a copy
  *              decoded at the size it is shown (sharper than mipmaps)
+ *   headX      where the top of the character is across the cut-out, 0 .. 1
  *   focusX, focusY          where the character sits in the picture, 0 .. 1
  *
  * Off in Settings (sidebar.banner.enable): nothing runs and the header is plain.
@@ -32,6 +33,7 @@ Singleton {
     property string character: ""
     property int charWidth: 0          // the cut-out's size in pixels
     property int charHeight: 0
+    property real headX: 0.5           // the top of the character across the cut-out, 0 .. 1
     property real focusX: 0.5
     property real focusY: 0.35
 
@@ -91,6 +93,7 @@ Singleton {
             onStreamFinished: {
                 try {
                     const r = JSON.parse(text.trim().split("\n").pop());
+                    root.headX = r.headX ?? 0.5;
                     root.focusX = r.focusX ?? 0.5;
                     root.focusY = r.focusY ?? 0.35;
                     root.charWidth = r.charW ?? 0;
