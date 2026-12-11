@@ -138,7 +138,8 @@ its contributors.
 - [caelestia-dots/shell](https://github.com/caelestia-dots/shell): the kurukuru gif, the edge sliders, the dashboard layout and the bar attached panels.
 - [diegoMalagrida/pocket-dots](https://github.com/diegoMalagrida/pocket-dots): the wallpaper transitions and the coverflow picker (after ilyamiro's).
 - [Darkkal44/qylock](https://github.com/Darkkal44/qylock): the SDDM themes and their previews.
-- [end-4/rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs) and [end-4/google-sans-flex](https://github.com/end-4/google-sans-flex): the shape library and the font mirror.
+- [end-4/rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs): the shape library, copied into `modules/common/widgets/shapes` (Apache-2.0, licence alongside).
+- [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (OFL), downloaded by the installer from Google's font repository.
 - Models: [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) for the character outlines; [LaMa](https://github.com/advimman/lama) and [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) for the depth parallax (switched off).
 - [Quickshell](https://quickshell.org), [Hyprland](https://hyprland.org), [Bibata](https://github.com/ful1e5/Bibata_Cursor) cursors.
 - Lofi streams: [laut.fm lofi](https://laut.fm/lofi), [Nightwave Plaza](https://plaza.one).
