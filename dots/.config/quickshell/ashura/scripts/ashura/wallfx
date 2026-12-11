@@ -25,6 +25,7 @@ reads them. Two kinds:
     wallfx frame VIDEO                     path to VIDEO's first frame (a still, cached)
     wallfx elige NEW                       "perfil <map> <line>" or "contagio <map> <smooth>"
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
+    wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
     wallfx focus WALLPAPER L T R B         cut the character out of that box only
                                            (fractions 0..1), then redo its outline;
                                            `wallfx focus WALLPAPER clear` undoes it
@@ -535,6 +536,56 @@ def sin_perfil():
         return set()
 
 
+def banner(wallpaper):
+    """Ashura: the right sidebar's header picture for WALLPAPER, as
+    {"band": small copy of it, "char": its character cut out or None,
+    "focusY": where the character sits, 0 top .. 1 bottom}.
+    Never runs the cut-out model: it reuses the mask the transitions made.
+    The answer is cached only once the outline is decided (made or refused),
+    so a wallpaper whose outline is still being prepared is tried again."""
+    from PIL import Image, ImageFilter
+    img = frame(wallpaper) if is_video(wallpaper) else wallpaper
+    d = os.path.join(CACHE, "banner")
+    os.makedirs(d, exist_ok=True)
+    key = _key(img)
+    meta_path = os.path.join(d, key + ".json")
+    if os.path.exists(meta_path):
+        try:
+            out = json.load(open(meta_path))
+            if os.path.exists(out["band"]) and (not out["char"] or os.path.exists(out["char"])):
+                return out
+        except (ValueError, KeyError):
+            pass
+    full = Image.open(img).convert("RGB")
+    full.thumbnail((1600, 1600))
+    out = {"band": os.path.join(d, key + "-band.jpg"), "char": None, "focusY": 0.35}
+    band = full.copy()
+    band.thumbnail((960, 960))
+    band.save(out["band"] + ".part.jpg", quality=88)
+    os.replace(out["band"] + ".part.jpg", out["band"])
+    base = _base(img)
+    try:
+        decided = json.load(open(base + ".json"))
+    except (OSError, ValueError):
+        decided = None
+    if (decided and decided.get("ok") and os.path.exists(base + "-mascara.png")
+            and os.path.basename(wallpaper) not in sin_perfil()):
+        mask = Image.open(base + "-mascara.png").convert("L").resize(full.size)
+        bb = mask.point(lambda v: 255 if v > 128 else 0).getbbox()
+        if bb:
+            cut = full.copy()
+            cut.putalpha(mask.filter(ImageFilter.GaussianBlur(0.6)))
+            cut = cut.crop(bb)
+            cut.thumbnail((720, 720))
+            out["char"] = os.path.join(d, key + "-char.png")
+            cut.save(out["char"] + ".part.png")
+            os.replace(out["char"] + ".part.png", out["char"])
+            out["focusY"] = round((bb[1] + bb[3]) / 2 / full.height, 3)
+    if decided is not None:
+        json.dump(out, open(meta_path, "w"))
+    return out
+
+
 FOCUS_FILE = os.path.join(HOME, ".config", "wallfx", "focus.json")
 
 
@@ -661,8 +712,11 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm", "focus"):
+    if cmd in ("perfil", "warm", "focus", "banner"):
         _reexec_in_venv()
+    if cmd == "banner":
+        print(json.dumps(banner(rest[0])))
+        return 0
     if cmd == "focus":
         box = None if rest[1:2] == ["clear"] else rest[1:5]
         if box is not None and len(box) != 4:

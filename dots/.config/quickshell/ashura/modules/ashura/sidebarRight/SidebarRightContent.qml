@@ -5,6 +5,8 @@ import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Hyprland
@@ -268,50 +270,126 @@ Item {
         }
     }
 
-    // Ashura: the sidebar's header. The day in large type with the uptime
-    // under it, and the shell buttons as plain round icons on the right.
+    // Ashura: the sidebar's header. A band of the current wallpaper with its
+    // character, cut out, standing over it (services/HeaderBanner.qml); the day
+    // and the uptime on the band; the shell buttons above it. No character: the
+    // Ashura mark stands in. No picture at all: a plain band in the layer colour.
     component SystemButtonRow: Item {
-        implicitHeight: Math.max(dayColumn.implicitHeight, systemButtonsRow.implicitHeight)
+        id: header
+        implicitHeight: 182
+        readonly property bool hasBand: HeaderBanner.band !== "" && bandImage.status === Image.Ready
+        readonly property bool hasChar: HeaderBanner.character !== "" && charImage.status === Image.Ready
 
-        // The Ashura mark (the kanji the bar uses), then the day
         Rectangle {
-            id: sidebarLogo
+            id: band
             anchors {
                 left: parent.left
-                leftMargin: 4
-                verticalCenter: parent.verticalCenter
+                right: parent.right
+                bottom: parent.bottom
             }
-            implicitWidth: 46
-            implicitHeight: 46
-            radius: 23
-            color: Appearance.colors.colPrimaryContainer
-            Text {
-                anchors.centerIn: parent
-                text: "阿"
-                font.family: "Noto Serif CJK JP"
-                font.pixelSize: 26
-                font.weight: Font.Bold
-                color: Appearance.colors.colOnPrimaryContainer
+            height: 132
+            radius: Appearance.rounding.normal
+            color: Appearance.colors.colLayer1
+            layer.enabled: true
+            layer.effect: OpacityMask {
+                maskSource: Rectangle {
+                    width: band.width
+                    height: band.height
+                    radius: band.radius
+                }
+            }
+            Image {
+                id: bandImage
+                visible: false
+                source: HeaderBanner.band ? "file://" + HeaderBanner.band : ""
+                width: parent.width
+                height: implicitWidth > 0 ? parent.width * implicitHeight / implicitWidth : parent.height
+                // The slice of the wallpaper around its character
+                y: Math.max(parent.height - height, Math.min(0, parent.height / 2 - HeaderBanner.focusY * height))
+                asynchronous: true
+                smooth: true
+                mipmap: true
+            }
+            MultiEffect {
+                source: bandImage
+                anchors.fill: bandImage
+                visible: header.hasBand
+                blurEnabled: true
+                blurMax: 32
+                blur: 0.5
+                brightness: -0.32
+                saturation: 0.1
             }
         }
-        ColumnLayout {
-            id: dayColumn
+
+        // The character, standing on the band and rising above it
+        Image {
+            id: charImage
+            source: HeaderBanner.character ? "file://" + HeaderBanner.character : ""
             anchors {
-                left: sidebarLogo.right
-                leftMargin: 12
-                verticalCenter: parent.verticalCenter
+                right: parent.right
+                rightMargin: 6
+                bottom: parent.bottom
             }
-            spacing: 0
-            StyledText {
-                text: Qt.locale().toString(DateTime.clock.date, "dddd")
-                font.pixelSize: Appearance.font.pixelSize.huge
-                font.weight: Font.DemiBold
-                color: Appearance.colors.colOnLayer0
+            height: parent.height
+            width: Math.min(parent.width * 0.58, implicitWidth > 0 ? height * implicitWidth / implicitHeight : 0)
+            fillMode: Image.PreserveAspectFit
+            horizontalAlignment: Image.AlignRight
+            verticalAlignment: Image.AlignBottom
+            visible: header.hasChar
+            asynchronous: true
+            smooth: true
+            mipmap: true
+        }
+
+        Row {
+            anchors {
+                left: band.left
+                leftMargin: 14
+                bottom: band.bottom
+                bottomMargin: 14
             }
-            StyledText {
-                text: Qt.locale().toString(DateTime.clock.date, "d MMMM") + "  ·  " + Translation.tr("up %1").arg(DateTime.uptime)
-                font.pixelSize: Appearance.font.pixelSize.small
-                color: Appearance.colors.colSubtext
+            spacing: 12
+            // The Ashura mark (the kanji the bar uses), when there is no character
+            Rectangle {
+                visible: !header.hasChar
+                anchors.verticalCenter: parent.verticalCenter
+                implicitWidth: 46
+                implicitHeight: 46
+                radius: 23
+                color: Appearance.colors.colPrimaryContainer
+                Text {
+                    anchors.centerIn: parent
+                    text: "阿"
+                    font.family: "Noto Serif CJK JP"
+                    font.pixelSize: 26
+                    font.weight: Font.Bold
+                    color: Appearance.colors.colOnPrimaryContainer
+                }
+            }
+            ColumnLayout {
+                id: dayColumn
+                spacing: 0
+                // White with a soft shadow over the picture, whatever the theme
+                layer.enabled: header.hasBand
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: "#000000"
+                    shadowOpacity: 0.75
+                    shadowBlur: 0.6
+                    shadowVerticalOffset: 1
+                }
+                StyledText {
+                    text: Qt.locale().toString(DateTime.clock.date, "dddd")
+                    font.pixelSize: Appearance.font.pixelSize.huge
+                    font.weight: Font.DemiBold
+                    color: header.hasBand ? "#ffffff" : Appearance.colors.colOnLayer1
+                }
+                StyledText {
+                    text: Qt.locale().toString(DateTime.clock.date, "d MMMM") + "  ·  " + Translation.tr("up %1").arg(DateTime.uptime)
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: header.hasBand ? "#ececec" : Appearance.colors.colSubtext
+                }
             }
         }
 
@@ -319,8 +397,7 @@ Item {
             id: systemButtonsRow
             anchors {
                 top: parent.top
-                bottom: parent.bottom
-                right: parent.right
+                left: parent.left
             }
             color: "transparent"
             padding: 0
