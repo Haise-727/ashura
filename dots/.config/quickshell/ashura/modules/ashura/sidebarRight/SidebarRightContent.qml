@@ -115,17 +115,19 @@ Item {
                 }
             }
 
-            // Ashura: notifications are a compact card that expands on demand;
-            // Docker has the rest of the sidebar to itself. (Calendar is in the
-            // dashboard, to-do and timer are gone, per-app usage is in the
-            // dashboard's Performance tab.)
+            // Ashura: notifications fill the sidebar; Docker is a bar at the
+            // bottom that opens into its full view. With Docker open the
+            // notifications shrink to a card, which can still be expanded.
+            // (Calendar is in the dashboard, to-do and timer are gone, per-app
+            // usage is in the dashboard's Performance tab.)
             Rectangle {
                 id: notifCard
                 property bool expanded: false
+                readonly property bool fills: expanded || !dockerCard.open
                 Layout.alignment: Qt.AlignHCenter
                 Layout.fillWidth: true
-                Layout.fillHeight: expanded
-                Layout.preferredHeight: expanded ? -1 : 250
+                Layout.fillHeight: fills
+                Layout.preferredHeight: fills ? -1 : 250
                 radius: Appearance.rounding.normal
                 color: Appearance.colors.colLayer1
                 clip: true
@@ -141,6 +143,7 @@ Item {
                         color: Appearance.colors.colOnLayer1
                     }
                     RippleButton {
+                        visible: dockerCard.open    // only shrinks while Docker is open
                         implicitWidth: 32; implicitHeight: 32; buttonRadius: 16
                         onClicked: notifCard.expanded = !notifCard.expanded
                         contentItem: MaterialSymbol {
@@ -158,18 +161,14 @@ Item {
                 }
             }
 
-            Rectangle {
+            DockerBar {
+                id: dockerCard
+                visible: Config.options.sidebar.docker.enable && Docker.cliAvailable
                 Layout.alignment: Qt.AlignHCenter
                 Layout.fillWidth: true
-                Layout.fillHeight: !notifCard.expanded
-                Layout.preferredHeight: notifCard.expanded ? 220 : -1
-                Layout.minimumHeight: 220
-                radius: Appearance.rounding.normal
-                color: Appearance.colors.colLayer1
-                clip: true
-                DockerWidget {
-                    anchors.fill: parent
-                }
+                Layout.fillHeight: open && !notifCard.expanded
+                Layout.preferredHeight: !open ? barHeight : (notifCard.expanded ? 260 : -1)
+                Layout.minimumHeight: open ? 220 : barHeight
             }
         }
     }
