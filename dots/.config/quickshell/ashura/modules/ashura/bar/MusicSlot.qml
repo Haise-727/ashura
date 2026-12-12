@@ -51,32 +51,42 @@ Item {
         color: Appearance.colors.colBarInk
     }
 
-    // The text window: fades at its right edge, and the text slides inside it
-    // on hover when it is longer than the window.
+    // The text window. At rest the title (and the artist, if there is room)
+    // end in an ellipsis, never cut mid letter; under the pointer a long line
+    // slides to show its end and back.
     Item {
         id: window
-        anchors { left: icon.right; leftMargin: 8; right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
-        height: line.implicitHeight
+        anchors { left: icon.right; leftMargin: 8; right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -2 }
+        height: titleText.implicitHeight
         clip: true
-        readonly property real overflow: Math.max(0, line.implicitWidth - width)
+        readonly property real full: titleText.implicitWidth + (root.artist.length > 0 ? line.spacing + artistText.implicitWidth : 0)
+        readonly property real overflow: Math.max(0, full - width)
+        readonly property bool sliding: area.containsMouse && overflow > 0
         Row {
             id: line
             spacing: 6
             x: 0
             StyledText {
+                id: titleText
+                width: window.sliding ? implicitWidth : Math.min(implicitWidth, window.width)
+                elide: window.sliding ? Text.ElideNone : Text.ElideRight
                 text: root.title
                 font.pixelSize: Appearance.font.pixelSize.small
                 color: Appearance.colors.colBarInk
             }
             StyledText {
-                visible: root.artist.length > 0
+                id: artistText
+                readonly property real room: window.width - titleText.width - line.spacing
+                visible: root.artist.length > 0 && (window.sliding || room > 40)
+                width: window.sliding ? implicitWidth : Math.max(0, Math.min(implicitWidth, room))
+                elide: window.sliding ? Text.ElideNone : Text.ElideRight
                 text: root.artist
                 font.pixelSize: Appearance.font.pixelSize.small
                 color: Appearance.colors.colBarQuiet
             }
             // slide to the end and back while hovered
             SequentialAnimation on x {
-                running: area.containsMouse && window.overflow > 0
+                running: window.sliding
                 loops: Animation.Infinite
                 onRunningChanged: if (!running) line.x = 0
                 PauseAnimation { duration: 500 }
@@ -89,14 +99,14 @@ Item {
 
     // progress
     Rectangle {
-        anchors { left: window.left; right: parent.right; bottom: parent.bottom; bottomMargin: 7 }
+        anchors { left: window.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 }
         height: 2
         radius: 1
         color: Appearance.colors.colBarQuiet
         opacity: 0.4
     }
     Rectangle {
-        anchors { left: window.left; bottom: parent.bottom; bottomMargin: 7 }
+        anchors { left: window.left; bottom: parent.bottom; bottomMargin: 6 }
         width: (parent.width - window.x) * Math.max(0, Math.min(1, (root.player?.length ?? 0) > 0 ? root.player.position / root.player.length : 0))
         height: 2
         radius: 1

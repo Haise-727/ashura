@@ -180,7 +180,7 @@ Scope {
                                 }
 
                                 implicitSize: Appearance.rounding.screenRounding
-                                color: showBarBackground ? Appearance.colors.colBarSurface : "transparent"
+                                color: showBarBackground ? barContent.fillColour : "transparent"   // follows the bar (frosted or solid)
 
                                 corner: RoundCorner.CornerEnum.TopLeft
                                 states: State {
@@ -199,7 +199,7 @@ Scope {
                                     bottom: Config.options.bar.bottom ? parent.bottom : undefined
                                 }
                                 implicitSize: Appearance.rounding.screenRounding
-                                color: showBarBackground ? Appearance.colors.colBarSurface : "transparent"
+                                color: showBarBackground ? barContent.fillColour : "transparent"   // follows the bar (frosted or solid)
 
                                 corner: RoundCorner.CornerEnum.TopRight
                                 states: State {

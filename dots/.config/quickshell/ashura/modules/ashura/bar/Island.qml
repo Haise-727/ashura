@@ -29,10 +29,9 @@ Item {
     // True while the bar must not be see-through (BarFill).
     property bool solid: false
 
-    readonly property real capsuleTop: 6
-    readonly property real capsuleHeight: Appearance.sizes.baseBarHeight - 12
-    readonly property real padX: 18
-    readonly property bool expanded: hover.hovered && news.current === null
+    readonly property real capsuleTop: 5
+    readonly property real capsuleHeight: Appearance.sizes.baseBarHeight - 10
+    readonly property real padX: 20
     property alias dashboard: dashboardPanel
 
     // ---- news ---------------------------------------------------------
@@ -141,6 +140,10 @@ Item {
     }
 
     // ---- the capsule ----------------------------------------------------
+    // Three layers in one capsule: rest, hover and news. Only one shows; they
+    // crossfade while the capsule's width eases to the new layer's width. The
+    // layers never re-lay themselves out while it moves (that stuttered).
+    readonly property string timeShort: DateTime.time.replace(/\s*[AaPp]\.?[Mm]\.?$/, "")
     BarFill {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
@@ -152,10 +155,12 @@ Item {
         border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.86)
         clip: true
 
+        readonly property string showing: news.current !== null ? "news" : hover.hovered ? "hover" : "rest"
         readonly property real restWidth: restRow.implicitWidth + root.padX * 2
-        readonly property real newsWidth: newsRow.implicitWidth + root.padX * 2
-        width: news.current !== null ? Math.max(restWidth, newsWidth) : restWidth
-        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        width: showing === "news" ? Math.max(restWidth, newsRow.implicitWidth + root.padX * 2)
+            : showing === "hover" ? hoverRow.implicitWidth + root.padX * 2
+            : restWidth
+        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         HoverHandler { id: hover; onHoveredChanged: root.arm() }
         MouseArea {
@@ -165,75 +170,79 @@ Item {
             z: -1
         }
 
-        // Rest and hover: one row. The title and song boxes open and close;
-        // the rest does not move except to make room.
-        Row {
+        // Rest: the ticks, the time (no am/pm), the battery.
+        IslandLayer {
             id: restRow
-            anchors.centerIn: parent
-            spacing: 14
-            opacity: news.current === null ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
-
-            Item {
-                id: titleBox
-                anchors.verticalCenter: parent.verticalCenter
-                width: root.expanded ? 180 : 0
-                height: capsule.height
-                clip: true
-                visible: width > 1
-                opacity: root.expanded ? 1 : 0
-                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                ActiveWindow {
-                    id: openTitle
-                    width: 180
-                    height: capsule.height
-                    slotWidth: 180
-                    showSearchIcon: false
-                }
-            }
+            name: "rest"
+            showing: capsule.showing
             WorkspaceTicks {
                 anchors.verticalCenter: parent.verticalCenter
                 height: capsule.height
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: DateTime.time
+                text: root.timeShort
                 font.pixelSize: Appearance.font.pixelSize.large
                 font.weight: Font.DemiBold
                 color: Appearance.colors.colBarInk
             }
-            Item {
-                id: songBox
+            BatteryIndicator {
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property bool has: MprisController.activePlayer !== null
-                width: root.expanded && has ? 170 : 0
+                visible: Battery.available
+            }
+        }
+
+        // Hover: the window title, the workspaces as boxes with icons, the
+        // full time and the date, the song, the battery.
+        IslandLayer {
+            id: hoverRow
+            name: "hover"
+            showing: capsule.showing
+            ActiveWindow {
+                anchors.verticalCenter: parent.verticalCenter
                 height: capsule.height
-                clip: true
-                visible: width > 1
-                opacity: root.expanded ? 1 : 0
-                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                MusicSlot {
-                    width: 170
-                    height: capsule.height
-                    slotWidth: 170
+                slotWidth: 190
+                showSearchIcon: false
+            }
+            WorkspaceTicks {
+                anchors.verticalCenter: parent.verticalCenter
+                height: capsule.height
+                boxes: true
+            }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: DateTime.time
+                    font.pixelSize: Appearance.font.pixelSize.large
+                    font.weight: Font.DemiBold
+                    color: Appearance.colors.colBarInk
                 }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: DateTime.longDate
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colBarQuiet
+                }
+            }
+            MusicSlot {
+                anchors.verticalCenter: parent.verticalCenter
+                height: capsule.height
+                slotWidth: 180
             }
             BatteryIndicator {
                 anchors.verticalCenter: parent.verticalCenter
-                height: capsule.height
                 visible: Battery.available
             }
         }
 
         // News: an icon (or the app's picture), the line, a quiet second line.
-        Row {
+        IslandLayer {
             id: newsRow
-            anchors.centerIn: parent
+            name: "news"
+            showing: capsule.showing
             spacing: 10
-            opacity: news.current !== null ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 180 } }
 
             Item {
                 anchors.verticalCenter: parent.verticalCenter
@@ -262,7 +271,7 @@ Item {
                 font.weight: Font.DemiBold
                 color: news.current?.tone === "error" ? Appearance.colors.colError : Appearance.colors.colBarInk
                 elide: Text.ElideRight
-                width: Math.min(implicitWidth, 300)
+                width: Math.min(implicitWidth, 320)
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
@@ -271,23 +280,28 @@ Item {
                 font.pixelSize: Appearance.font.pixelSize.small
                 color: Appearance.colors.colBarQuiet
                 elide: Text.ElideRight
-                width: Math.min(implicitWidth, 160)
+                width: Math.min(implicitWidth, 180)
             }
         }
     }
 
-    // ---- the dashboard, grown out of the capsule ---------------------------
+    // ---- the dashboard, dropping out from under the island -----------------
+    // It grows from just below the island, so the island stays on top and
+    // usable (its workspaces, its battery) while the dashboard is out.
     DashboardPanel {
         id: dashboardPanel
         anchorItem: capsule
         growItem: capsule
+        growBelow: true
         growRadius: capsule.radius
         growBorderColor: capsule.border.color
-        growFromAlpha: capsule.strength
         attached: false
         holdHovered: hover.hovered
-        // The top edge above the island (a little wider than it).
-        triggerFromX: { capsule.x; capsule.width; return capsule.mapToItem(null, 0, 0).x - 20; }
-        triggerToX: { capsule.x; capsule.width; return capsule.mapToItem(null, capsule.width, 0).x + 20; }
+        // The top edge above the island. Worked out from its resting width,
+        // not its live one: a strip that resized with every frame of the
+        // island's animation made the whole thing stutter.
+        readonly property real reach: capsule.restWidth / 2 + 40
+        triggerFromX: { root.width; return root.mapToItem(null, root.width / 2, 0).x - reach; }
+        triggerToX: { root.width; return root.mapToItem(null, root.width / 2, 0).x + reach; }
     }
 }

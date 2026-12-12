@@ -129,7 +129,8 @@ Singleton {
         //   ink      all primary text and icons
         //   quiet    ink at 70 percent: the app name, empty workspaces, hairlines
         //   accent   the active workspace, the song's progress, deadline dots
-        property color colBarSurface: colLayer0Base
+        // the same as the panels that join the bar (sidebars, dashboard)
+        property color colBarSurface: colLayer0
         property color colBarInk: m3colors.m3onBackground
         property color colBarQuiet: ColorUtils.mix(colBarInk, colBarSurface, 0.7)
         property color colBarAccent: m3colors.m3primary

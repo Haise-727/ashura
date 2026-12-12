@@ -27,7 +27,6 @@ Item { // Bar content region
     readonly property bool classic: barStyle === "classic"
     readonly property bool island: barStyle === "island"
     readonly property bool pills: barStyle === "outline"
-    readonly property bool ticks: !classic && !pills        // the workspaces as ticks (line, island)
     readonly property int centerSideModuleWidth: (useShortenedForm == 2) ? Appearance.sizes.barCenterSideModuleWidthHellaShortened : (useShortenedForm == 1) ? Appearance.sizes.barCenterSideModuleWidthShortened : Appearance.sizes.barCenterSideModuleWidth
 
     // The fills must be solid (not frosted) while the dashboard hangs from the
@@ -38,11 +37,18 @@ Item { // Bar content region
         const mon = HyprlandData.monitors.find(m => m.id === root.monitor?.id);
         if (!mon) return false;
         const band = Appearance.sizes.barHeight;
+        // Monitor sizes are in physical pixels, window positions in logical ones.
+        const height = mon.height / (mon.scale || 1);
         return HyprlandData.windowList.some(w => w.mapped && !w.hidden
             && w.workspace.id === mon.activeWorkspace?.id && w.monitor === mon.id
-            && (Config.options.bar.bottom ? w.at[1] + w.size[1] > mon.y + mon.height - band : w.at[1] < mon.y + band));
+            && (Config.options.bar.bottom ? w.at[1] + w.size[1] > mon.y + height - band : w.at[1] < mon.y + band));
     }
-    readonly property bool solidNow: GlobalStates.dashboardOpen || root.windowUnder
+    // Everything that joins the bar in the panel colour counts: the dashboard
+    // and both sidebars (they meet the bar with inverted corners).
+    readonly property bool solidNow: GlobalStates.dashboardOpen || GlobalStates.sidebarLeftOpen
+        || GlobalStates.sidebarRightOpen || root.windowUnder
+    // The bar's fill as drawn right now, for the corners under the bar (Bar.qml).
+    readonly property color fillColour: barBackground.color
 
     // Quiet icons: the tray and status icons rest at a lower strength and come
     // up with the pointer on the bar, or when something needs you.
@@ -96,12 +102,8 @@ Item { // Bar content region
     component WorkspacesGroup: BarGroup {
         padding: 4
         solid: root.solidNow
-        WorkspaceTicks {
-            visible: root.ticks
-            Layout.fillHeight: true
-        }
+        // Numbers and app icons in every full bar (the island has ticks)
         Workspaces {
-            visible: !root.ticks
             Layout.fillHeight: true
             indicatorStyle: root.pills ? "square" : "pill"
             MouseArea {
@@ -229,7 +231,7 @@ Item { // Bar content region
                 disabled: root.island
                 attached: !root.pills
                 growItem: root.pills ? rightCenterGroupContent.pill : null
-                growRadius: 8
+                growRadius: rightCenterGroupContent.pill.radius
                 growBorderColor: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.65)
                 growFromAlpha: (BarGlass.enabled && !root.solidNow) ? BarGlass.tint : 1
                 holdHovered: middleHover.hovered
@@ -295,162 +297,99 @@ Item { // Bar content region
             layoutDirection: Qt.RightToLeft
             visible: !root.island
 
-            // The battery at the far right (a pill of its own in the outlined bar).
+            // The tray, the status icons and the battery: one group (a pill in
+            // the outlined bar). Each icon stands alone; a click on any of them
+            // opens the right sidebar, where they are controlled.
             BarGroup {
-                visible: Battery.available
                 plain: !root.pills
-                padding: root.pills ? 8 : 0
+                padding: root.pills ? 6 : 0
                 solid: root.solidNow
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.rightMargin: Appearance.rounding.screenRounding
-                BatteryIndicator {
-                    id: barBattery
-                    Layout.alignment: Qt.AlignVCenter
-                }
-            }
 
-            // The song, the tray and the indicators: in the outlined bar one pill.
-            BarGroup {
-                plain: !root.pills
-                padding: root.pills ? 8 : 0
-                solid: root.solidNow
-                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-
-                MusicSlot {
-                    visible: root.useShortenedForm === 0 && !root.classic
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.rightMargin: 6
-                }
                 SysTray {
                     visible: root.useShortenedForm === 0
                     opacity: root.iconAlpha
                     Layout.fillWidth: false
                     Layout.fillHeight: true
+                    Layout.rightMargin: 4
                     invertSide: Config?.options.bar.bottom
                 }
-                RippleButton { // Right sidebar button
-                    id: rightSidebarButton
-
-                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                    Layout.rightMargin: 2
-                    Layout.fillWidth: false
-
-                    implicitWidth: indicatorsRowLayout.implicitWidth + 10 * 2
-                    implicitHeight: indicatorsRowLayout.implicitHeight + 5 * 2
-
-                    buttonRadius: Appearance.rounding.full
-                    colBackground: barRightSideMouseArea.hovered ? Appearance.colors.colLayer1Hover : ColorUtils.transparentize(Appearance.colors.colLayer1Hover, 1)
-                    colBackgroundHover: Appearance.colors.colLayer1Hover
-                    colRipple: Appearance.colors.colLayer1Active
-                    colBackgroundToggled: Appearance.colors.colSecondaryContainer
-                    colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
-                    colRippleToggled: Appearance.colors.colSecondaryContainerActive
-                    toggled: GlobalStates.sidebarRightOpen
-                    property color colText: toggled ? Appearance.m3colors.m3onSecondaryContainer : Appearance.colors.colBarInk
-
-                    Behavior on colText {
-                        animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-                    }
-
-                    onPressed: {
-                        GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
-                    }
-
-                    RowLayout {
-                        id: indicatorsRowLayout
-                        anchors.centerIn: parent
-                        property real realSpacing: 15
-                        spacing: 0
-
-                        Revealer {
-                            reveal: Audio.sink?.audio?.muted ?? false
-                            Layout.fillHeight: true
-                            Layout.rightMargin: reveal ? indicatorsRowLayout.realSpacing : 0
-                            Behavior on Layout.rightMargin {
-                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                            }
-                            MaterialSymbol {
-                                text: "volume_off"
-                                iconSize: Appearance.font.pixelSize.larger
-                                color: rightSidebarButton.colText
-                            }
-                        }
-                        Revealer {
-                            reveal: Audio.source?.audio?.muted ?? false
-                            Layout.fillHeight: true
-                            Layout.rightMargin: reveal ? indicatorsRowLayout.realSpacing : 0
-                            Behavior on Layout.rightMargin {
-                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                            }
-                            MaterialSymbol {
-                                text: "mic_off"
-                                iconSize: Appearance.font.pixelSize.larger
-                                color: rightSidebarButton.colText
-                            }
-                        }
-                        HyprlandXkbIndicator {
-                            opacity: root.iconAlpha
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.rightMargin: indicatorsRowLayout.realSpacing
-                            color: rightSidebarButton.colText
-                        }
-                        Revealer {
-                            reveal: Notifications.silent || Notifications.unread > 0
-                            Layout.fillHeight: true
-                            Layout.rightMargin: reveal ? indicatorsRowLayout.realSpacing : 0
-                            implicitHeight: reveal ? notificationUnreadCount.implicitHeight : 0
-                            implicitWidth: reveal ? notificationUnreadCount.implicitWidth : 0
-                            Behavior on Layout.rightMargin {
-                                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                            }
-                            NotificationUnreadCount {
-                                id: notificationUnreadCount
-                            }
-                        }
-                        // Ashura: on-screen keyboard toggle. Its own click area, so a
-                        // click here does not also open the sidebar.
-                        MaterialSymbol {
-                            id: oskIcon
-                            opacity: root.iconAlpha
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.rightMargin: indicatorsRowLayout.realSpacing
-                            text: "keyboard"
-                            fill: GlobalStates.oskOpen ? 1 : 0
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: GlobalStates.oskOpen ? Appearance.colors.colBarAccent : rightSidebarButton.colText
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                cursorShape: Qt.PointingHandCursor
-                                onPressed: mouse => { mouse.accepted = true; GlobalStates.oskOpen = !GlobalStates.oskOpen; }
-                            }
-                        }
-                        // The network icon with its traffic as sliding chevrons.
-                        NetworkIndicator {
-                            opacity: root.iconAlpha
-                            Layout.alignment: Qt.AlignVCenter
-                            color: rightSidebarButton.colText
-                        }
-                        // Ashura: volume in place of the Bluetooth icon (Bluetooth is in
-                        // the sidebar's toggles). Hover it for the per-app mixer.
-                        MaterialSymbol {
-                            id: volumeIcon
-                            opacity: root.iconAlpha
-                            Layout.leftMargin: indicatorsRowLayout.realSpacing
-                            readonly property real vol: Audio.sink?.audio.volume ?? 0
-                            text: (Audio.sink?.audio.muted ?? false) ? "volume_off" : vol > 0.66 ? "volume_up" : vol > 0 ? "volume_down" : "volume_mute"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: rightSidebarButton.colText
-                            HoverHandler { id: volumeHover }
-                            MixerPanel {
-                                anchorItem: volumeIcon
-                                targetHovered: volumeHover.hovered
-                            }
-                        }
+                // States the system adds: muted output, muted mic. Always at full
+                // strength: they are news.
+                Revealer {
+                    reveal: Audio.sink?.audio?.muted ?? false
+                    Layout.alignment: Qt.AlignVCenter
+                    BarIcon {
+                        MaterialSymbol { text: "volume_off"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colBarInk }
                     }
                 }
+                Revealer {
+                    reveal: Audio.source?.audio?.muted ?? false
+                    Layout.alignment: Qt.AlignVCenter
+                    BarIcon {
+                        MaterialSymbol { text: "mic_off"; iconSize: Appearance.font.pixelSize.larger; color: Appearance.colors.colBarInk }
+                    }
+                }
+                Revealer {
+                    reveal: Notifications.silent || Notifications.unread > 0
+                    Layout.alignment: Qt.AlignVCenter
+                    BarIcon {
+                        NotificationUnreadCount {}
+                    }
+                }
+                BarIcon {
+                    visible: HyprlandXkb.layoutCodes.length > 1
+                    Layout.alignment: Qt.AlignVCenter
+                    opacity: root.iconAlpha
+                    HyprlandXkbIndicator { color: Appearance.colors.colBarInk }
+                }
+                // On-screen keyboard: its own toggle, not the sidebar.
+                BarIcon {
+                    Layout.alignment: Qt.AlignVCenter
+                    opacity: GlobalStates.oskOpen ? 1 : root.iconAlpha
+                    action: () => { GlobalStates.oskOpen = !GlobalStates.oskOpen; }
+                    MaterialSymbol {
+                        text: "keyboard"
+                        fill: GlobalStates.oskOpen ? 1 : 0
+                        iconSize: Appearance.font.pixelSize.larger
+                        color: GlobalStates.oskOpen ? Appearance.colors.colBarAccent : Appearance.colors.colBarInk
+                    }
+                }
+                // The network icon with its traffic as sliding chevrons.
+                BarIcon {
+                    Layout.alignment: Qt.AlignVCenter
+                    opacity: root.iconAlpha
+                    NetworkIndicator { color: Appearance.colors.colBarInk }
+                }
+                BarIcon {
+                    Layout.alignment: Qt.AlignVCenter
+                    opacity: root.iconAlpha
+                    MaterialSymbol {
+                        readonly property real vol: Audio.sink?.audio.volume ?? 0
+                        text: (Audio.sink?.audio.muted ?? false) ? "volume_off" : vol > 0.66 ? "volume_up" : vol > 0 ? "volume_down" : "volume_mute"
+                        iconSize: Appearance.font.pixelSize.larger
+                        color: Appearance.colors.colBarInk
+                    }
+                }
+                BatteryIndicator {
+                    visible: Battery.available
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.leftMargin: 4
+                }
+            }
 
-
+            // The song: a pill of its own in the outlined bar.
+            BarGroup {
+                visible: !root.classic && root.useShortenedForm === 0 && MprisController.activePlayer !== null && musicSlot.title.length > 0
+                plain: !root.pills
+                padding: root.pills ? 10 : 0
+                solid: root.solidNow
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                MusicSlot {
+                    id: musicSlot
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
 
             Item {

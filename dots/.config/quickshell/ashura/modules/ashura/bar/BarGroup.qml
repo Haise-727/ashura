@@ -34,7 +34,8 @@ Item {
         color: root.plain || Config.options?.bar.borderless ? "transparent"
             : barStyle === "classic" ? Appearance.colors.colLayer1
             : "transparent"
-        radius: outlined ? 8 : Appearance.rounding.small
+        // Pills are fully round; Settings, Bar, Shape: Rect keeps the squarer ones.
+        radius: outlined ? (Config.options.bar.cornerStyle === 2 ? 8 : height / 2) : Appearance.rounding.small
 
         BarFill {
             anchors.fill: parent

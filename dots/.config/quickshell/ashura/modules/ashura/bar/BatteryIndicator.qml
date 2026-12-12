@@ -1,12 +1,16 @@
+import qs
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import qs.services
 import QtQuick
-import QtQuick.Layouts
 
-// Ashura: the bar's battery. A small battery outline that fills to the
-// charge (red when low, the accent while charging, with a bolt), and the
-// percentage beside it. Hover it for the battery panel.
+// Ashura: the bar's battery, the same in every bar look. A rounded battery
+// body with the percentage written inside it; the charge fills the body from
+// the left behind the number (the accent while charging, red when low, a soft
+// ink otherwise) and a small bolt sits before the number while charging.
+// Hover it (for half a second) for the battery panel; a click opens the right
+// sidebar.
 MouseArea {
     id: root
     readonly property bool isCharging: Battery.isCharging
@@ -14,65 +18,69 @@ MouseArea {
     readonly property bool isLow: percentage <= Config.options.battery.low / 100
     readonly property color ink: Appearance.colors.colBarInk
     readonly property color fillColour: (isLow && !isCharging) ? Appearance.colors.colError
-        : isCharging ? Appearance.colors.colPrimary : ink
+        : isCharging ? Appearance.colors.colBarAccent
+        : ink
 
-    implicitWidth: row.implicitWidth + 4
-    implicitHeight: Appearance.sizes.barHeight
+    implicitWidth: body.width + nub.width + 3
+    implicitHeight: Appearance.sizes.baseBarHeight
     hoverEnabled: true
+    cursorShape: Qt.PointingHandCursor
+    onClicked: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
 
-    RowLayout {
-        id: row
-        anchors.centerIn: parent
-        spacing: 5
+    Rectangle {
+        id: body
+        anchors.verticalCenter: parent.verticalCenter
+        x: 1
+        width: label.implicitWidth + (root.isCharging ? bolt.width : 0) + 12
+        height: 17
+        radius: 5.5
+        color: ColorUtils.transparentize(root.ink, 0.92)
+        border.width: 1.2
+        border.color: ColorUtils.transparentize(root.ink, 0.45)
+        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
-        // The battery shape
-        Item {
-            implicitWidth: 25
-            implicitHeight: 13
-            Rectangle {
-                id: shell
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: 22
-                radius: 3.5
-                color: "transparent"
-                border.width: 1.5
-                border.color: root.ink
-                opacity: 0.85
-            }
-            Rectangle { // the nub
-                anchors { left: shell.right; leftMargin: 1; verticalCenter: parent.verticalCenter }
-                width: 2; height: 5; radius: 1
-                color: root.ink
-                opacity: 0.85
-            }
-            Rectangle { // the charge
-                anchors { left: shell.left; top: shell.top; bottom: shell.bottom; margins: 3 }
-                width: Math.max(2, (shell.width - 6) * root.percentage)
-                radius: 1.5
-                color: root.fillColour
-                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
-            }
+        // the charge, behind the number
+        Rectangle {
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 2 }
+            width: Math.max(radius * 2, (parent.width - 4) * Math.max(0, Math.min(1, root.percentage)))
+            radius: 3.5
+            color: ColorUtils.transparentize(root.fillColour, root.isCharging || root.isLow ? 0.45 : 0.72)
+            Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 300 } }
+        }
+
+        Row {
+            anchors.centerIn: parent
+            spacing: 0
             MaterialSymbol {
+                id: bolt
                 visible: root.isCharging
-                anchors.centerIn: shell
+                anchors.verticalCenter: parent.verticalCenter
                 text: "bolt"
                 fill: 1
-                iconSize: 15
-                color: Appearance.colors.colLayer0
-                style: Text.Outline
-                styleColor: root.fillColour
+                iconSize: 12
+                color: root.ink
+            }
+            StyledText {
+                id: label
+                anchors.verticalCenter: parent.verticalCenter
+                text: Math.round(root.percentage * 100)
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                font.weight: Font.DemiBold
+                color: root.ink
             }
         }
-        StyledText {
-            text: Math.round(root.percentage * 100)
-            font.pixelSize: Appearance.font.pixelSize.small
-            font.weight: Font.DemiBold
-            color: (root.isLow && !root.isCharging) ? Appearance.colors.colError : root.ink
-        }
+    }
+    Rectangle { // the nub
+        id: nub
+        anchors { left: body.right; leftMargin: 1; verticalCenter: body.verticalCenter }
+        width: 2; height: 6; radius: 1
+        color: ColorUtils.transparentize(root.ink, 0.45)
     }
 
     BatteryPanel {
         anchorItem: root
         targetHovered: root.containsMouse
+        openDelay: 500
     }
 }

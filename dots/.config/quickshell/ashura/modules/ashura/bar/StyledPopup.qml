@@ -13,7 +13,15 @@ LazyLoader {
     default property Item contentItem
     property real popupBackgroundMargin: 0
 
-    active: hoverTarget && hoverTarget.containsMouse
+    // The bar's small icons: the pointer has to rest on one for half a second
+    // before its popup opens, so running the mouse along the bar opens nothing.
+    property int hoverDelay: 500
+    readonly property bool hovering: !!(hoverTarget && hoverTarget.containsMouse)
+    property bool armed: false
+    onHoveringChanged: { armed = false; if (hovering) arm.restart(); else arm.stop(); }
+    // (a property, not a child: children of this loader are its content)
+    property Timer arm: Timer { interval: root.hoverDelay; onTriggered: root.armed = root.hovering }
+    active: hovering && armed
 
     component: PanelWindow {
         id: popupWindow

@@ -47,6 +47,10 @@ Scope {
     property color growBorderColor: "transparent"
     property real growFromAlpha: 1          // the item's fill strength; the card firms up to solid as it grows
     readonly property bool grow: growItem !== null && !attached
+    // Grow from just below the item instead of over it, so the item stays
+    // visible and usable above the panel (the island: its workspaces).
+    property bool growBelow: false
+    readonly property real growGap: 6
     property bool disabled: false           // another panel does this one's job (the bar's island has its own dashboard)
     property real triggerFraction: 0
     property real triggerFromX: -1
@@ -184,7 +188,10 @@ Scope {
             win.placeX = Math.max(0, Math.min(w - win.implicitWidth, x));
             if (root.grow && root.growItem.QsWindow?.window) {
                 const p = root.growItem.QsWindow.mapFromItem(root.growItem, 0, 0);
-                win.growEdge = root.flip ? root.growItem.QsWindow.window.height - (p.y + root.growItem.height) : p.y;
+                const winH = root.growItem.QsWindow.window.height;
+                win.growEdge = root.growBelow
+                    ? (root.flip ? winH - p.y : p.y + root.growItem.height) + root.growGap
+                    : (root.flip ? winH - (p.y + root.growItem.height) : p.y);
             }
         }
         Connections {
@@ -237,14 +244,14 @@ Scope {
                     // Growing out of an item: calm and a little shorter.
                     Behavior on reveal {
                         NumberAnimation {
-                            duration: root.grow ? (root.shown ? 360 : 300) : root.attached ? 260 : 220
+                            duration: root.grow ? (root.shown ? 240 : 200) : root.attached ? 260 : 220
                             easing.type: root.shown ? (root.grow ? Easing.OutCubic : Easing.OutQuint) : Easing.InOutCubic
                         }
                     }
                     // Grown: from the item's size to the full card, one shape.
                     function between(from, to) { return from + (to - from) * reveal; }
                     width: root.grow ? between(root.growItem.width, root.contentWidth) : root.contentWidth
-                    height: root.grow ? between(root.growItem.height, root.contentHeight) : root.contentHeight
+                    height: root.grow ? between(root.growBelow ? 0 : root.growItem.height, root.contentHeight) : root.contentHeight
                     x: root.grow ? (root.contentWidth - width) / 2 : 0
                     y: root.grow ? (root.flip ? root.contentHeight - height : 0)
                         : (root.flip ? 1 : -1) * (1 - reveal) * (root.attached ? height : 16)

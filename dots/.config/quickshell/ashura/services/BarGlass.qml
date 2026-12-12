@@ -64,6 +64,9 @@ Singleton {
         return /\.(mp4|webm|mkv|mov|avi)$/i.test(p) ? (Config.options.background.thumbnailPath ?? "") : p;
     }
     onPictureChanged: root.measure()
+    // The strip under the bar moves when the bar does.
+    readonly property bool atBottom: Config.options.bar.bottom
+    onAtBottomChanged: root.measure()
     Component.onCompleted: root.measure()
 
     function measure() {
