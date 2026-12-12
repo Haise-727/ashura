@@ -1,6 +1,7 @@
 import qs
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -26,6 +27,11 @@ import Quickshell.Hyprland
 //   pinned         keep open regardless of hover; cleared when the pointer
 //                  leaves the panel after visiting it
 //   centerOnScreen centre it on the screen instead of under the item
+//   growItem       the card grows out of this item (the island, the clock pill)
+//                  instead of dropping: it starts as the item's own shape and
+//                  eases to full size, so handle and panel are one object.
+//                  growRadius, growBorderColor and growFromAlpha describe the
+//                  item's look so the first frame matches it exactly.
 //
 // With the bar at the bottom (Settings, Bar) everything is mirrored: the
 // panel rises out of the bar and the trigger strip is on the bottom edge.
@@ -36,6 +42,12 @@ Scope {
     property bool pinned: false
     property bool centerOnScreen: false
     property bool attached: false
+    property Item growItem: null
+    property real growRadius: 14
+    property color growBorderColor: "transparent"
+    property real growFromAlpha: 1          // the item's fill strength; the card firms up to solid as it grows
+    readonly property bool grow: growItem !== null && !attached
+    property bool disabled: false           // another panel does this one's job (the bar's island has its own dashboard)
     property real triggerFraction: 0
     property real triggerFromX: -1
     property real triggerToX: -1
@@ -98,6 +110,9 @@ Scope {
         root.update();
     }
     onOpenChanged: if (!open) root.panelHovered = false
+    // Switched off while open (the bar's look changed): close it for good,
+    // its trigger strip is gone and could never clear the hover.
+    onDisabledChanged: if (disabled) { root.triggerHovered = false; root.pinned = false; root.open = false; }
 
     Timer { id: delay; interval: root.openDelay; onTriggered: root.armed = root.wanted }
     Timer { id: grace; interval: root.graceMs; onTriggered: root.update() }
@@ -108,7 +123,7 @@ Scope {
 
     // The trigger strip on the bar's edge (not while something is fullscreen).
     Loader {
-        active: root.triggerFraction > 0 && !root.fullscreenHere
+        active: root.triggerFraction > 0 && !root.fullscreenHere && !root.disabled
         sourceComponent: PanelWindow {
             screen: root.screen
             anchors { top: !root.flip; bottom: root.flip; left: true }
@@ -145,9 +160,13 @@ Scope {
         WlrLayershell.keyboardFocus: root.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         implicitWidth: root.contentWidth + Appearance.sizes.elevationMargin * 2 + root.fillet * 2
         implicitHeight: root.band + root.contentHeight + Appearance.sizes.elevationMargin * 2
+        // How far the grow item sits from the bar's screen edge; the card
+        // starts there so it lines up with the item.
+        property real growEdge: 0
+        readonly property real farEdge: root.grow ? win.growEdge : Appearance.sizes.barHeight
         margins {
-            top: root.attached || root.flip ? 0 : Appearance.sizes.barHeight - Appearance.sizes.elevationMargin
-            bottom: root.attached || !root.flip ? 0 : Appearance.sizes.barHeight - Appearance.sizes.elevationMargin
+            top: root.attached || root.flip ? 0 : win.farEdge - Appearance.sizes.elevationMargin
+            bottom: root.attached || !root.flip ? 0 : win.farEdge - Appearance.sizes.elevationMargin
             left: win.placeX
         }
         // Where the panel sits. Worked out when it opens and then KEPT while it
@@ -163,6 +182,10 @@ Scope {
                 catch (e) {}
             }
             win.placeX = Math.max(0, Math.min(w - win.implicitWidth, x));
+            if (root.grow && root.growItem.QsWindow?.window) {
+                const p = root.growItem.QsWindow.mapFromItem(root.growItem, 0, 0);
+                win.growEdge = root.flip ? root.growItem.QsWindow.window.height - (p.y + root.growItem.height) : p.y;
+            }
         }
         Connections {
             target: root
@@ -204,33 +227,54 @@ Scope {
                 height: root.contentHeight
                 clip: root.attached
 
-                StyledRectangularShadow { target: card; opacity: card.reveal; visible: !root.attached }
+                StyledRectangularShadow { target: card; opacity: card.reveal; visible: !root.attached && !root.grow }
 
                 Rectangle {
                     id: card
                     property real reveal: root.shown ? 1 : 0
                     // Opening eases out; closing ends crisply (an OutQuint
                     // tail left the card and its corners hanging for a while).
-                    Behavior on reveal { NumberAnimation { duration: root.attached ? 260 : 220; easing.type: root.shown ? Easing.OutQuint : Easing.InOutCubic } }
-                    width: root.contentWidth
-                    height: root.contentHeight
-                    y: (root.flip ? 1 : -1) * (1 - reveal) * (root.attached ? height : 16)
+                    // Growing out of an item: calm and a little shorter.
+                    Behavior on reveal {
+                        NumberAnimation {
+                            duration: root.grow ? (root.shown ? 360 : 300) : root.attached ? 260 : 220
+                            easing.type: root.shown ? (root.grow ? Easing.OutCubic : Easing.OutQuint) : Easing.InOutCubic
+                        }
+                    }
+                    // Grown: from the item's size to the full card, one shape.
+                    function between(from, to) { return from + (to - from) * reveal; }
+                    width: root.grow ? between(root.growItem.width, root.contentWidth) : root.contentWidth
+                    height: root.grow ? between(root.growItem.height, root.contentHeight) : root.contentHeight
+                    x: root.grow ? (root.contentWidth - width) / 2 : 0
+                    y: root.grow ? (root.flip ? root.contentHeight - height : 0)
+                        : (root.flip ? 1 : -1) * (1 - reveal) * (root.attached ? height : 16)
+                    visible: !root.grow || reveal > 0.001
                     // Attached panels slide without fading: a fade crosses
                     // Hyprland's blur cut-off and flashes.
-                    opacity: root.attached ? 1 : reveal
+                    opacity: root.attached || root.grow ? 1 : reveal
+                    readonly property real growRound: between(root.growRadius, Appearance.rounding.large)
                     // square where it joins the bar
-                    topLeftRadius: root.attached && !root.flip ? 0 : Appearance.rounding.large
-                    topRightRadius: root.attached && !root.flip ? 0 : Appearance.rounding.large
-                    bottomLeftRadius: root.attached && root.flip ? 0 : Appearance.rounding.large
-                    bottomRightRadius: root.attached && root.flip ? 0 : Appearance.rounding.large
-                    color: root.attached ? Appearance.colors.colLayer0 : Appearance.m3colors.m3surfaceContainer
-                    border.width: root.attached ? 0 : 1
-                    border.color: Appearance.colors.colLayer0Border
+                    topLeftRadius: root.grow ? growRound : root.attached && !root.flip ? 0 : Appearance.rounding.large
+                    topRightRadius: root.grow ? growRound : root.attached && !root.flip ? 0 : Appearance.rounding.large
+                    bottomLeftRadius: root.grow ? growRound : root.attached && root.flip ? 0 : Appearance.rounding.large
+                    bottomRightRadius: root.grow ? growRound : root.attached && root.flip ? 0 : Appearance.rounding.large
+                    color: root.grow ? ColorUtils.transparentize(Appearance.colors.colBarSurface,
+                            1 - (root.growFromAlpha + (1 - root.growFromAlpha) * Math.min(1, reveal * 3)))
+                        : root.attached ? Appearance.colors.colBarSurface : Appearance.m3colors.m3surfaceContainer
+                    border.width: root.grow ? 1 : root.attached ? 0 : 1
+                    border.color: root.grow ? root.growBorderColor : Appearance.colors.colLayer0Border
                     clip: true
 
+                    // Full size always, so the contents never reflow while the
+                    // card grows; they fade in once the shape is mostly there.
                     Item {
                         id: body
-                        anchors.fill: parent
+                        width: root.grow ? root.contentWidth : parent.width
+                        height: root.grow ? root.contentHeight : parent.height
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: root.grow && root.flip ? parent.height - height : 0
+                        opacity: root.grow ? Math.max(0, Math.min(1, (card.reveal - 0.5) / 0.4)) : 1
+                        visible: !root.grow || card.reveal > 0.5    // nothing to draw (or lay out) while the shape is small
                     }
                 }
             }
@@ -246,7 +290,7 @@ Scope {
                 x: root.fillet - hoverArea.filletNow
                 y: root.flip ? root.contentHeight - hoverArea.filletNow : root.band
                 implicitSize: hoverArea.filletNow
-                color: Appearance.colors.colLayer0
+                color: Appearance.colors.colBarSurface
                 corner: root.flip ? RoundCorner.CornerEnum.BottomRight : RoundCorner.CornerEnum.TopRight
             }
             RoundCorner {
@@ -254,7 +298,7 @@ Scope {
                 x: root.fillet + root.contentWidth
                 y: root.flip ? root.contentHeight - hoverArea.filletNow : root.band
                 implicitSize: hoverArea.filletNow
-                color: Appearance.colors.colLayer0
+                color: Appearance.colors.colBarSurface
                 corner: root.flip ? RoundCorner.CornerEnum.BottomLeft : RoundCorner.CornerEnum.TopLeft
             }
         }
