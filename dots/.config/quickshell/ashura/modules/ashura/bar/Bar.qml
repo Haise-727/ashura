@@ -12,9 +12,9 @@ import qs.modules.common.widgets
 
 Scope {
     id: bar
-    // Ashura: only a solid bar ("classic", "line") hangs its rounded corners
-    // under it; the see-through and island styles have none
-    property bool showBarBackground: Config.options.bar.showBackground && ["classic", "line"].includes(Config.options.bar.style)
+    // Ashura: only a full bar ("classic", "line") hangs its rounded corners
+    // under it; the pill and island styles have none
+    property bool showBarBackground: ["classic", "line"].includes(Config.options.bar.style)
 
     Variants {
         // For each monitor
@@ -180,7 +180,7 @@ Scope {
                                 }
 
                                 implicitSize: Appearance.rounding.screenRounding
-                                color: showBarBackground ? Appearance.colors.colLayer0 : "transparent"
+                                color: showBarBackground ? Appearance.colors.colBarSurface : "transparent"
 
                                 corner: RoundCorner.CornerEnum.TopLeft
                                 states: State {
@@ -199,7 +199,7 @@ Scope {
                                     bottom: Config.options.bar.bottom ? parent.bottom : undefined
                                 }
                                 implicitSize: Appearance.rounding.screenRounding
-                                color: showBarBackground ? Appearance.colors.colLayer0 : "transparent"
+                                color: showBarBackground ? Appearance.colors.colBarSurface : "transparent"
 
                                 corner: RoundCorner.CornerEnum.TopRight
                                 states: State {

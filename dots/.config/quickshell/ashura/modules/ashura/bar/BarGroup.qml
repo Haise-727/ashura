@@ -7,6 +7,12 @@ Item {
     id: root
     property bool vertical: false
     property real padding: 5
+    // True while the bar must not be see-through (BarFill).
+    property bool solid: false
+    // No layer of its own, even in the classic bar (a group used only for layout).
+    property bool plain: false
+    // The visible body (for the dashboard, which grows out of the clock pill).
+    readonly property Item pill: background
     implicitWidth: vertical ? Appearance.sizes.baseVerticalBarWidth : (gridLayout.implicitWidth + padding * 2)
     implicitHeight: vertical ? (gridLayout.implicitHeight + padding * 2) : Appearance.sizes.baseBarHeight
     default property alias items: gridLayout.children
@@ -20,17 +26,24 @@ Item {
             leftMargin: root.vertical ? 4 : 0
             rightMargin: root.vertical ? 4 : 0
         }
-        // Ashura: by bar style (Config bar.style). Only "classic" and outlined
-        // pills give a group its own background.
+        // Ashura: by bar style (Config bar.style). "classic" gives a group its
+        // own layer; "outline" a pill (a BarFill with a thin line); the
+        // others none.
         readonly property string barStyle: Config.options.bar.style
-        readonly property bool outlined: barStyle === "outline" && Config.options.bar.outlinePills
-        color: Config.options?.bar.borderless ? "transparent"
+        readonly property bool outlined: barStyle === "outline"
+        color: root.plain || Config.options?.bar.borderless ? "transparent"
             : barStyle === "classic" ? Appearance.colors.colLayer1
-            : outlined ? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.5)
             : "transparent"
-        border.width: outlined ? 1 : 0
-        border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.65)
         radius: outlined ? 8 : Appearance.rounding.small
+
+        BarFill {
+            anchors.fill: parent
+            visible: background.outlined && !root.plain
+            solid: root.solid
+            radius: background.radius
+            border.width: 1
+            border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.65)
+        }
     }
 
     GridLayout {
