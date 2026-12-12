@@ -14,7 +14,7 @@ import Quickshell.Hyprland
 // the music bar, middle plays or pauses, right and forward skip.
 Item {
     id: root
-    property real slotWidth: 210
+    property real slotWidth: 240
     readonly property MprisPlayer player: MprisController.activePlayer
     readonly property string title: StringUtils.cleanMusicTitle(player?.trackTitle) ?? ""
     readonly property string artist: player?.trackArtist ?? ""
@@ -27,6 +27,13 @@ Item {
         interval: Config.options.resources.updateInterval
         repeat: true
         onTriggered: root.player.positionChanged()
+    }
+
+    // Resting on the song for a moment brings the music bar up (EdgeHovers).
+    Timer {
+        running: area.containsMouse
+        interval: 300
+        onTriggered: GlobalStates.musicPeekRequests++
     }
 
     MouseArea {
@@ -56,7 +63,7 @@ Item {
     // slides to show its end and back.
     Item {
         id: window
-        anchors { left: icon.right; leftMargin: 8; right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -2 }
+        anchors { left: icon.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -2 }
         height: titleText.implicitHeight
         clip: true
         readonly property real full: titleText.implicitWidth + (root.artist.length > 0 ? line.spacing + artistText.implicitWidth : 0)

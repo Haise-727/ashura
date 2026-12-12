@@ -20,6 +20,9 @@ Scope {
         }
 
         exclusiveZone: 0
+        // Ashura: under a full bar (line, classic) it starts below the bar and joins
+        // it; with only pills or the island it runs to the very top of the screen.
+        exclusionMode: ["outline", "island"].includes(Config.options.bar.style) ? ExclusionMode.Ignore : ExclusionMode.Normal
         implicitWidth: sidebarWidth + Appearance.rounding.screenRounding // Ashura: room for the joining corners
         WlrLayershell.namespace: "quickshell:sidebarRight"
         WlrLayershell.keyboardFocus: GlobalStates.sidebarRightOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None

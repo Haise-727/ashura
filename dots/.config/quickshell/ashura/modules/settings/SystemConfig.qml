@@ -137,6 +137,26 @@ ContentPage {
             checked: Config.options.time.secondPrecision
             onCheckedChanged: Config.options.time.secondPrecision = checked
         }
+        ContentSubsection {
+            title: Translation.tr("Date order")
+            // Day first (13/12) or month first (12/13, as in the US): flips the
+            // day and month in all three date formats below.
+            ConfigSelectionArray {
+                currentValue: /M+[\/.-]d+/.test(Config.options.time.shortDateFormat) ? "month" : "day"
+                onSelected: newValue => {
+                    const flip = f => newValue === "month"
+                        ? f.replace(/(d+)([\/.-])(M+)/, "$3$2$1")
+                        : f.replace(/(M+)([\/.-])(d+)/, "$3$2$1");
+                    Config.options.time.shortDateFormat = flip(Config.options.time.shortDateFormat);
+                    Config.options.time.dateFormat = flip(Config.options.time.dateFormat);
+                    Config.options.time.dateWithYearFormat = flip(Config.options.time.dateWithYearFormat);
+                }
+                options: [
+                    { displayName: Translation.tr("Day first (13/12)"), value: "day" },
+                    { displayName: Translation.tr("Month first (12/13)"), value: "month" }
+                ]
+            }
+        }
         ConfigTextField {
             icon: "calendar_today"
             text: Translation.tr("Date")

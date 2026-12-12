@@ -123,6 +123,13 @@ ContentPage {
         title: Translation.tr("Hiding")
 
         ConfigSwitch {
+            buttonIcon: "bedtime"
+            text: Translation.tr("Hide the bar when idle")
+            subtext: Translation.tr("After %1 s with no key or pointer input it slides away and windows take its space; any input brings it back").arg(Config.options.bar.idleHide.seconds)
+            checked: Config.options.bar.idleHide.enable
+            onCheckedChanged: Config.options.bar.idleHide.enable = checked
+        }
+        ConfigSwitch {
             buttonIcon: "vertical_align_top"
             text: Translation.tr("Hide the bar until the pointer reaches the edge")
             checked: Config.options.bar.autoHide.enable

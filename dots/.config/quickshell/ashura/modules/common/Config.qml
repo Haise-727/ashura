@@ -187,6 +187,12 @@ Singleton {
                     }
                 }
                 property bool bottom: false // Instead of top
+                // Ashura: slide the bar away after this long with no input; any
+                // key or pointer movement brings it back. Windows take its space.
+                property JsonObject idleHide: JsonObject {
+                    property bool enable: true
+                    property int seconds: 10
+                }
                 // Ashura: the bar's look. "line": one plain full bar with ticks for
                 // the workspaces; "outline": each group in its own outlined pill;
                 // "island": one small island in the middle that grows for news
@@ -478,7 +484,7 @@ Singleton {
                 property string format: "hh:mm"
                 property string shortDateFormat: "dd/MM"
                 property string dateWithYearFormat: "dd/MM/yyyy"
-                property string dateFormat: "ddd, dd/MM"
+                property string dateFormat: "ddd dd/MM"
                 property bool secondPrecision: false
             }
 

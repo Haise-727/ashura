@@ -89,13 +89,6 @@ Item { // Bar content region
         border.width: Config.options.bar.cornerStyle === 1 ? 1 : 0
         border.color: Appearance.colors.colLayer0Border
 
-        // Frosted, the bar needs a line to end on
-        Rectangle {
-            visible: BarGlass.enabled
-            anchors { left: parent.left; right: parent.right; bottom: Config.options.bar.bottom ? undefined : parent.bottom; top: Config.options.bar.bottom ? parent.top : undefined }
-            height: 1
-            color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.86)
-        }
     }
 
     // The workspaces in their group; right-click for the overview
@@ -231,15 +224,26 @@ Item { // Bar content region
                 disabled: root.island
                 attached: !root.pills
                 growItem: root.pills ? rightCenterGroupContent.pill : null
+                growBelow: true         // under the clock pill, which stays visible
                 growRadius: rightCenterGroupContent.pill.radius
                 growBorderColor: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.65)
                 growFromAlpha: (BarGlass.enabled && !root.solidNow) ? BarGlass.tint : 1
-                holdHovered: middleHover.hovered
+                holdHovered: middleHover.hovered || pillBridge.hovered
                 // The top-edge strip runs over the clock (and, in the classic
                 // bar, from the workspaces beside it); the edge above the media
                 // pill opens nothing.
                 triggerFromX: { middleSection.x; middleCenterGroup.x; middleSection.width; return (root.classic ? middleCenterGroup : rightCenterGroup).mapToItem(null, 0, 0).x - (root.classic ? 0 : 30); }
                 triggerToX: { middleSection.x; rightCenterGroup.x; rightCenterGroup.width; return rightCenterGroup.mapToItem(null, rightCenterGroup.width, 0).x + (root.classic ? 0 : 30); }
+            }
+
+            // Pills: the gap between the clock pill and the dashboard under it
+            // counts as the bar, so crossing it never closes the dashboard.
+            Item {
+                visible: root.pills && dashboardPanel.shown
+                y: parent.height - 6
+                width: parent.width
+                height: 14
+                HoverHandler { id: pillBridge }
             }
 
             BarGroup {
@@ -260,9 +264,12 @@ Item { // Bar content region
         }
     }
 
-    // The island (its own dashboard, news and hover)
+    // The island (its own dashboard, news and hover). Above the two side
+    // areas: the right one is declared later and covered the island's right
+    // half, so hover ended there and the island closed under the pointer.
     Loader {
         anchors.fill: parent
+        z: 10
         active: root.island
         sourceComponent: Island {
             solid: root.solidNow
@@ -383,9 +390,10 @@ Item { // Bar content region
             BarGroup {
                 visible: !root.classic && root.useShortenedForm === 0 && MprisController.activePlayer !== null && musicSlot.title.length > 0
                 plain: !root.pills
-                padding: root.pills ? 10 : 0
+                padding: root.pills ? 14 : 0
                 solid: root.solidNow
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                Layout.rightMargin: root.pills ? 0 : 10
                 MusicSlot {
                     id: musicSlot
                     Layout.alignment: Qt.AlignVCenter

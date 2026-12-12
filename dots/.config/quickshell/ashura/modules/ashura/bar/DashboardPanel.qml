@@ -517,11 +517,11 @@ HoverPanel {
             SubLabel { text: Battery.isCharging ? Translation.tr("Charging") : batt.onAc ? Translation.tr("Plugged in") : Translation.tr("On battery") }
         }
         Item { Layout.fillHeight: true }
-        Label {
-            text: `${Math.round(Battery.percentage * 100)}%`
-            font.pixelSize: 30
-            font.family: Appearance.font.family.numbers
-            color: Battery.isLowAndNotCharging ? Appearance.colors.colError : Appearance.colors.colOnLayer2
+        // The charge written into a large battery, as on the bar.
+        BatteryGlyph {
+            bodyHeight: 44
+            ink: Appearance.colors.colOnLayer2
+            hole: Appearance.colors.colLayer2
         }
         SubLabel {
             readonly property real secs: Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty

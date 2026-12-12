@@ -196,7 +196,9 @@ Scope {
         }
         Connections {
             target: root
-            function onShownChanged() { if (root.shown) win.place(); }
+            // Again on the next tick: right after the bar changes look, the item
+            // it grows from may not have its final place yet.
+            function onShownChanged() { if (root.shown) { win.place(); Qt.callLater(win.place); } }
         }
         Component.onCompleted: win.place()
         mask: Region { item: root.shown ? inputArea : noInput }

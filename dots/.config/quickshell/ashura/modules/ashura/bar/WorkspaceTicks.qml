@@ -3,6 +3,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.models
 import qs.modules.common.functions
+import qs.modules.common.widgets
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -20,7 +21,7 @@ MouseArea {
         monitor: root.monitor
     }
     property bool boxes: false
-    readonly property real pitch: boxes ? 26 : 11
+    readonly property real pitch: boxes ? 28 : 11
     readonly property int activeIndex: (wsModel.activeWorkspace - 1) % wsModel.shownCount
 
     implicitWidth: wsModel.shownCount * pitch
@@ -52,30 +53,55 @@ MouseArea {
                 readonly property bool hovered: root.containsMouse && Math.floor(root.mouseX / root.pitch) === index
                 width: root.pitch
                 height: root.height
-                // the box (boxes mode)
+                // boxes mode: a circle per workspace, with the app icon of its
+                // biggest window tinted the way the classic workspaces tint
+                // theirs, or the workspace's number when it has none
                 Rectangle {
+                    id: circle
                     visible: root.boxes
                     anchors.centerIn: parent
-                    width: 22
-                    height: 22
-                    radius: 7
+                    width: 24
+                    height: 24
+                    radius: 12
                     color: cell.active ? Appearance.colors.colBarAccent
-                        : ColorUtils.transparentize(Appearance.colors.colBarInk, cell.hovered ? 0.8 : cell.occupied ? 0.88 : 0.95)
+                        : ColorUtils.transparentize(Appearance.colors.colBarInk, cell.hovered ? 0.8 : cell.occupied ? 0.88 : 0.94)
                     Behavior on color { ColorAnimation { duration: 150 } }
                     readonly property var win: wsModel.biggestWindow[cell.index] ?? null
-                    Image {
-                        visible: parent.win !== null
+
+                    AppIcon {
+                        id: appIcon
                         anchors.centerIn: parent
-                        width: 15
-                        height: 15
-                        sourceSize: Qt.size(30, 30)
-                        source: parent.win ? Quickshell.iconPath(AppSearch.guessIcon(parent.win.class), "image-missing") : ""
+                        visible: false          // drawn by the colorizer below
+                        implicitSize: 16
+                        source: circle.win ? Quickshell.iconPath(AppSearch.guessIcon(circle.win.class), "image-missing") : ""
                     }
-                    Rectangle { // an empty workspace: a dot
-                        visible: parent.win === null
+                    Circle {
+                        id: iconMask
+                        visible: false
+                        layer.enabled: true
+                        diameter: appIcon.implicitSize
+                    }
+                    Loader {
+                        active: circle.visible && circle.win !== null
+                        anchors.fill: appIcon
+                        sourceComponent: Colorizer {
+                            implicitWidth: appIcon.implicitWidth
+                            implicitHeight: appIcon.implicitHeight
+                            source: appIcon
+                            colorizationColor: cell.active ? Appearance.m3colors.m3onPrimary : Appearance.colors.colBarInk
+                            colorization: Config.options.bar.workspaces.monochromeIcons ? 0.8 : 0.5
+                            brightness: 0
+                            maskEnabled: true
+                            maskSource: iconMask
+                        }
+                    }
+                    StyledText {
+                        visible: circle.win === null
                         anchors.centerIn: parent
-                        width: 4; height: 4; radius: 2
-                        color: cell.active ? Appearance.colors.colOnPrimary : Appearance.colors.colBarQuiet
+                        text: wsModel.getWorkspaceIdAt(cell.index)
+                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        font.weight: cell.active ? Font.Bold : Font.Medium
+                        color: cell.active ? Appearance.m3colors.m3onPrimary : Appearance.colors.colBarQuiet
                     }
                 }
                 Rectangle {

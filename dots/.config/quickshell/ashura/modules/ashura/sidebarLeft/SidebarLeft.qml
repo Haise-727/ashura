@@ -99,7 +99,10 @@ Scope { // Scope
                 GlobalStates.sidebarLeftOpen = false
             }
 
-            exclusionMode: ExclusionMode.Normal
+            // Ashura: under a full bar (line, classic) it starts below the bar and joins
+            // it; with only pills or the island it runs to the very top of the screen.
+            // (pinned it keeps Normal: Ignore would stop it pushing windows aside)
+            exclusionMode: !root.pin && ["outline", "island"].includes(Config.options.bar.style) ? ExclusionMode.Ignore : ExclusionMode.Normal
             exclusiveZone: root.pin ? sidebarWidth : 0
             implicitWidth: Appearance.sizes.sidebarWidthExtended + Appearance.sizes.elevationMargin
             WlrLayershell.namespace: "quickshell:sidebarLeft"

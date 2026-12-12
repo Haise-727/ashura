@@ -54,8 +54,22 @@ Scope {
                 }
                 property bool superShow: false
                 property bool mustShow: hoverRegion.containsMouse || superShow
+
+                // Ashura: after a while with no input at all (Config bar.idleHide)
+                // the bar slides away and windows take its space; any key or
+                // pointer movement brings it back. Never while a panel, a sidebar
+                // or the overview is open.
+                IdleMonitor {
+                    id: idleMonitor
+                    enabled: Config.options.bar.idleHide.enable
+                    timeout: Math.max(3, Config.options.bar.idleHide.seconds)
+                    respectInhibitors: true
+                }
+                readonly property bool idleHidden: Config.options.bar.idleHide.enable && idleMonitor.isIdle
+                    && GlobalStates.barPanelsOpen === 0 && !GlobalStates.sidebarLeftOpen && !GlobalStates.sidebarRightOpen
+                    && !GlobalStates.overviewOpen
                 exclusionMode: ExclusionMode.Ignore
-                exclusiveZone: (Config?.options.bar.autoHide.enable && (!mustShow || !Config?.options.bar.autoHide.pushWindows)) ? 0 :
+                exclusiveZone: (barRoot.idleHidden || (Config?.options.bar.autoHide.enable && (!mustShow || !Config?.options.bar.autoHide.pushWindows))) ? 0 :
                     Appearance.sizes.baseBarHeight + (Config.options.bar.cornerStyle === 1 ? Appearance.sizes.hyprlandGapsOut : 0)
                 WlrLayershell.namespace: "quickshell:bar"
                 implicitHeight: Appearance.sizes.barHeight + Appearance.rounding.screenRounding
@@ -112,7 +126,7 @@ Scope {
                             left: parent.left
                             top: parent.top
                             bottom: undefined
-                            topMargin: (Config?.options.bar.autoHide.enable && !mustShow) ? -Appearance.sizes.barHeight : 0
+                            topMargin: (barRoot.idleHidden || (Config?.options.bar.autoHide.enable && !mustShow)) ? -Appearance.sizes.barHeight : 0
                             bottomMargin: (Config.options.interactions.deadPixelWorkaround.enable && barRoot.anchors.bottom) * -1
                             rightMargin: (Config.options.interactions.deadPixelWorkaround.enable && barRoot.anchors.right) * -1
                         }
@@ -138,7 +152,7 @@ Scope {
                             PropertyChanges {
                                 target: barContent
                                 anchors.topMargin: 0
-                                anchors.bottomMargin: (Config?.options.bar.autoHide.enable && !mustShow) ? -Appearance.sizes.barHeight : 0
+                                anchors.bottomMargin: (barRoot.idleHidden || (Config?.options.bar.autoHide.enable && !mustShow)) ? -Appearance.sizes.barHeight : 0
                             }
                         }
                     }
@@ -154,6 +168,8 @@ Scope {
                         }
                         height: Appearance.rounding.screenRounding
                         active: showBarBackground && Config.options.bar.cornerStyle === 0 // Hug
+                        opacity: barRoot.idleHidden ? 0 : 1
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
 
                         states: State {
                             name: "bottom"

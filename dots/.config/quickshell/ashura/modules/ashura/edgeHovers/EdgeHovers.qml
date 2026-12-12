@@ -81,6 +81,18 @@ Scope {
         root.updateMusic();
     }
     Timer { id: musicPinTimeout; interval: 6000; onTriggered: if (!root.musicHovered) { root.musicPinned = false; root.updateMusic(); } }
+    // The bar's song asks for a peek (the pointer rested on it): open it the
+    // way Super+M does, for 4 s, unless it is already up.
+    Connections {
+        target: GlobalStates
+        function onMusicPeekRequestsChanged() {
+            if (root.musicOpen) return;
+            root.musicPinned = true;
+            musicPinTimeout.interval = 4000;
+            musicPinTimeout.restart();
+            root.updateMusic();
+        }
+    }
 
     // A new song: the bar comes up for 2 s to say what is playing, then goes (it stays while pointed at, as always). Only for a
     // new title that is really playing (a browser tab that changes page

@@ -9,6 +9,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.Mpris
+import Quickshell.Hyprland
 
 // The bar's island: one small floating capsule in the middle of the bar.
 //
@@ -29,8 +30,8 @@ Item {
     // True while the bar must not be see-through (BarFill).
     property bool solid: false
 
-    readonly property real capsuleTop: 5
-    readonly property real capsuleHeight: Appearance.sizes.baseBarHeight - 10
+    readonly property real capsuleTop: 4
+    readonly property real capsuleHeight: Appearance.sizes.baseBarHeight - 8
     readonly property real padX: 20
     property alias dashboard: dashboardPanel
 
@@ -155,7 +156,9 @@ Item {
         border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.86)
         clip: true
 
-        readonly property string showing: news.current !== null ? "news" : hover.hovered ? "hover" : "rest"
+        // The dashboard being out counts as hover: the island stays wide with it.
+        readonly property string showing: news.current !== null ? "news"
+            : (hover.hovered || bridge.hovered || dashboardPanel.shown) ? "hover" : "rest"
         readonly property real restWidth: restRow.implicitWidth + root.padX * 2
         width: showing === "news" ? Math.max(restWidth, newsRow.implicitWidth + root.padX * 2)
             : showing === "hover" ? hoverRow.implicitWidth + root.padX * 2
@@ -192,22 +195,35 @@ Item {
             }
         }
 
-        // Hover: the window title, the workspaces as boxes with icons, the
-        // full time and the date, the song, the battery.
+        // Hover (and while the dashboard is out): the clock in the very middle
+        // with the full time and the date; on its left the window title and
+        // the workspaces as circles; on its right a small music icon and the
+        // battery. Both sides get the same width, so the clock stays centred.
         IslandLayer {
             id: hoverRow
             name: "hover"
             showing: capsule.showing
-            ActiveWindow {
+            readonly property real side: Math.max(hoverLeft.implicitWidth, hoverRight.implicitWidth)
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                height: capsule.height
-                slotWidth: 190
-                showSearchIcon: false
-            }
-            WorkspaceTicks {
-                anchors.verticalCenter: parent.verticalCenter
-                height: capsule.height
-                boxes: true
+                implicitWidth: hoverRow.side
+                implicitHeight: capsule.height
+                Row {
+                    id: hoverLeft
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 14
+                    ActiveWindow {
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: capsule.height
+                        slotWidth: 170
+                        showSearchIcon: false
+                    }
+                    WorkspaceTicks {
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: capsule.height
+                        boxes: true
+                    }
+                }
             }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
@@ -226,14 +242,38 @@ Item {
                     color: Appearance.colors.colBarQuiet
                 }
             }
-            MusicSlot {
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                height: capsule.height
-                slotWidth: 180
-            }
-            BatteryIndicator {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: Battery.available
+                implicitWidth: hoverRow.side
+                implicitHeight: capsule.height
+                Row {
+                    id: hoverRight
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    spacing: 10
+                    // The song as one small icon: click for the music bar,
+                    // rest on it for a moment and the music bar peeks up.
+                    BarIcon {
+                        id: musicIcon
+                        visible: MprisController.activePlayer !== null
+                        anchors.verticalCenter: parent.verticalCenter
+                        action: () => { Hyprland.dispatch(`hl.dsp.global("quickshell:musicBarToggle")`); }
+                        MaterialSymbol {
+                            fill: 1
+                            text: MprisController.activePlayer?.isPlaying ? "music_note" : "pause"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colBarInk
+                        }
+                        Timer {
+                            running: musicIcon.containsMouse
+                            interval: 300
+                            onTriggered: GlobalStates.musicPeekRequests++
+                        }
+                    }
+                    BatteryIndicator {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: Battery.available
+                    }
+                }
             }
         }
 
@@ -285,6 +325,19 @@ Item {
         }
     }
 
+    // The gap between the island and the dashboard under it: hovering it
+    // counts as hovering the island, so crossing it never closes the
+    // dashboard. Only there while the dashboard is out.
+    Item {
+        id: bridgeArea
+        visible: dashboardPanel.shown
+        x: capsule.x
+        y: capsule.y + capsule.height
+        width: capsule.width
+        height: dashboardPanel.growGap + 2
+        HoverHandler { id: bridge }
+    }
+
     // ---- the dashboard, dropping out from under the island -----------------
     // It grows from just below the island, so the island stays on top and
     // usable (its workspaces, its battery) while the dashboard is out.
@@ -296,7 +349,7 @@ Item {
         growRadius: capsule.radius
         growBorderColor: capsule.border.color
         attached: false
-        holdHovered: hover.hovered
+        holdHovered: hover.hovered || bridge.hovered
         // The top edge above the island. Worked out from its resting width,
         // not its live one: a strip that resized with every frame of the
         // island's animation made the whole thing stutter.

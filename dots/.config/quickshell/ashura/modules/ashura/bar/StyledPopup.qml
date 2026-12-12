@@ -13,9 +13,9 @@ LazyLoader {
     default property Item contentItem
     property real popupBackgroundMargin: 0
 
-    // The bar's small icons: the pointer has to rest on one for half a second
-    // before its popup opens, so running the mouse along the bar opens nothing.
-    property int hoverDelay: 500
+    // The bar's small icons: the pointer has to rest on one for a moment
+    // (0.3 s) before its popup opens, so running the mouse along the bar opens nothing.
+    property int hoverDelay: 300
     readonly property bool hovering: !!(hoverTarget && hoverTarget.containsMouse)
     property bool armed: false
     onHoveringChanged: { armed = false; if (hovering) arm.restart(); else arm.stop(); }
