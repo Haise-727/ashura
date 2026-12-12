@@ -60,8 +60,8 @@ MouseArea {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 6; height: 6; radius: 3
                 color: mins < 0 ? Appearance.colors.colError
-                    : mins <= 1440 ? Appearance.colors.colPrimary
-                    : Appearance.colors.colOutline
+                    : mins <= 1440 ? Appearance.colors.colBarAccent
+                    : Appearance.colors.colBarQuiet
             }
         }
         StyledText {
@@ -69,7 +69,7 @@ MouseArea {
             anchors.verticalCenter: parent.verticalCenter
             text: `+${root.soon.length - 5}`
             font.pixelSize: Appearance.font.pixelSize.smallest
-            color: Appearance.colors.colSubtext
+            color: Appearance.colors.colBarQuiet
         }
     }
 
@@ -114,7 +114,7 @@ MouseArea {
                 visible: root.soon.length > 4
                 text: Translation.tr("and %1 more in the calendar").arg(root.soon.length - 4)
                 font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colSubtext
+                color: Appearance.colors.colBarQuiet
             }
         }
     }

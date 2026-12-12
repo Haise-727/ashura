@@ -8,3 +8,9 @@ for _, ns in ipairs({ "quickshell:dashboard.*", "quickshell:mixerPanel.*", "quic
     hl.layer_rule({ match = { namespace = ns }, blur = false })
     hl.layer_rule({ match = { namespace = ns }, no_anim = true })   -- they animate themselves
 end
+
+-- Frosted glass (Settings, Bar): the bar's fills are only partly opaque, so the
+-- blur has to draw wherever the bar paints anything (the base rule starts it at
+-- 79 percent). With glass off every fill is solid and the blur is never seen.
+-- xray stays on, so the blur is the wallpaper's only, never a window's.
+hl.layer_rule({ match = { namespace = "quickshell:bar" }, ignore_alpha = 0.1 })

@@ -52,7 +52,7 @@ RippleButton {
         readonly property bool kanji: Config.options.bar.topLeftIcon == 'ashura'
         source: kanji ? "" : Config.options.bar.topLeftIcon == 'distro' ? SystemInfo.distroIcon : `${Config.options.bar.topLeftIcon}-symbolic`
         colorize: true
-        color: Appearance.colors.colOnLayer0
+        color: Appearance.colors.colBarInk
 
         Text {
             anchors.centerIn: parent
@@ -61,7 +61,7 @@ RippleButton {
             font.family: "Noto Serif CJK JP"
             font.pixelSize: 19
             font.weight: Font.Bold
-            color: Appearance.colors.colOnLayer0
+            color: Appearance.colors.colBarInk
         }
 
         Rectangle {

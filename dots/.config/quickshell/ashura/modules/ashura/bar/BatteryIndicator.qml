@@ -12,7 +12,7 @@ MouseArea {
     readonly property bool isCharging: Battery.isCharging
     readonly property real percentage: Battery.percentage
     readonly property bool isLow: percentage <= Config.options.battery.low / 100
-    readonly property color ink: Appearance.colors.colOnLayer0
+    readonly property color ink: Appearance.colors.colBarInk
     readonly property color fillColour: (isLow && !isCharging) ? Appearance.colors.colError
         : isCharging ? Appearance.colors.colPrimary : ink
 

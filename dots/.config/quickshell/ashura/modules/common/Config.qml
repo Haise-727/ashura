@@ -187,18 +187,22 @@ Singleton {
                     }
                 }
                 property bool bottom: false // Instead of top
-                // Ashura: the bar's look. "line": one plain full bar, a small line
-                // under the active workspace; "outline": see-through with thin
-                // borders (outlinePills: each group its own pill, else one bar);
-                // "island": no bar, one small island with workspaces, time and
-                // battery; "classic": rounded pills in a full bar.
+                // Ashura: the bar's look. "line": one plain full bar with ticks for
+                // the workspaces; "outline": each group in its own outlined pill;
+                // "island": one small island in the middle that grows for news
+                // (notifications, a new song, the battery) and for the pointer;
+                // "classic": rounded pills in a full bar.
                 property string style: "line"
-                property bool outlinePills: true
+                // Frosted glass: the fills let a blurred wallpaper through, as
+                // much as the text allows (services/BarGlass.qml).
+                property bool glass: false
+                // The tray and status icons rest at a lower strength and come
+                // up when the pointer is on the bar or something needs you.
+                property bool quietIcons: true
                 property int cornerStyle: 0 // 0: Hug | 1: Float | 2: Plain rectangle
                 property bool floatStyleShadow: true // Show shadow behind bar when cornerStyle == 1 (Float)
                 property bool borderless: false // true for no grouping of items
                 property string topLeftIcon: "ashura" // "ashura" (the kanji), "distro", or any icon name in assets/icons
-                property bool showBackground: true
                 property bool verbose: true
                 property bool vertical: false
                 property list<string> screenList: [] // List of names, like "eDP-1", find out with 'hyprctl monitors' command

@@ -123,6 +123,16 @@ Singleton {
         property color colLayer0Base: tinted(m3colors.m3background)
         property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
         property color colOnLayer0: m3colors.m3onBackground
+        // The bar's four colours (modules/ashura/bar): every piece of the bar,
+        // and the dashboard that hangs from it, uses only these.
+        //   surface  what the bar, its pills and the island are filled with
+        //   ink      all primary text and icons
+        //   quiet    ink at 70 percent: the app name, empty workspaces, hairlines
+        //   accent   the active workspace, the song's progress, deadline dots
+        property color colBarSurface: colLayer0Base
+        property color colBarInk: m3colors.m3onBackground
+        property color colBarQuiet: ColorUtils.mix(colBarInk, colBarSurface, 0.7)
+        property color colBarAccent: m3colors.m3primary
         property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.9, root.contentTransparency))
         property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.8, root.contentTransparency))
         property color colLayer0Border: ColorUtils.mix(root.m3colors.m3outlineVariant, colLayer0, 0.4)

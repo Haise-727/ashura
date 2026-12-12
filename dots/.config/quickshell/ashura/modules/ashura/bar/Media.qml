@@ -87,7 +87,7 @@ Item {
             Layout.rightMargin: rowLayout.spacing
             horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight // Truncates the text on the right
-            color: Appearance.colors.colOnLayer1
+            color: Appearance.colors.colBarInk
             text: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`
         }
 

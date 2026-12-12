@@ -14,7 +14,7 @@ import Quickshell.Io
 // (every interface but loopback), read once a second.
 MouseArea {
     id: root
-    property color color: Appearance.colors.colOnLayer1
+    property color color: Appearance.colors.colBarInk
     hoverEnabled: true
     acceptedButtons: Qt.NoButton
     implicitWidth: row.implicitWidth

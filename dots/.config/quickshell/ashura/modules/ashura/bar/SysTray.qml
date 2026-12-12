@@ -149,7 +149,7 @@ Item {
         StyledText {
             Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
             font.pixelSize: Appearance.font.pixelSize.larger
-            color: Appearance.colors.colSubtext
+            color: Appearance.colors.colBarQuiet
             text: "•"
             visible: root.showSeparator && SystemTray.items.values.length > 0
         }

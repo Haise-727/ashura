@@ -20,19 +20,25 @@ ContentPage {
                 onSelected: newValue => Config.options.bar.style = newValue
                 options: [
                     { displayName: Translation.tr("Line"), icon: "horizontal_rule", value: "line" },
-                    { displayName: Translation.tr("Outline"), icon: "check_box_outline_blank", value: "outline" },
+                    { displayName: Translation.tr("Pills"), icon: "check_box_outline_blank", value: "outline" },
                     { displayName: Translation.tr("Island"), icon: "radio_button_unchecked", value: "island" },
                     { displayName: Translation.tr("Classic"), icon: "location_chip", value: "classic" }
                 ]
             }
         }
         ConfigSwitch {
-            visible: Config.options.bar.style === "outline"
-            buttonIcon: "view_column"
-            text: Translation.tr("Each group its own outlined pill")
-            subtext: Translation.tr("Off: one see-through bar with a thin line under it")
-            checked: Config.options.bar.outlinePills
-            onCheckedChanged: Config.options.bar.outlinePills = checked
+            buttonIcon: "blur_on"
+            text: Translation.tr("Frosted glass")
+            subtext: Translation.tr("The bar, pills and island let the blurred wallpaper through, as much as the text allows. Solid while the dashboard is out.")
+            checked: Config.options.bar.glass
+            onCheckedChanged: Config.options.bar.glass = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "contrast"
+            text: Translation.tr("Quiet icons")
+            subtext: Translation.tr("The tray and status icons rest dimmer and come up when the pointer is on the bar or something needs you")
+            checked: Config.options.bar.quietIcons
+            onCheckedChanged: Config.options.bar.quietIcons = checked
         }
         ConfigRow {
             ContentSubsection {
@@ -89,14 +95,7 @@ ContentPage {
             }
         }
         ConfigSwitch {
-            buttonIcon: "rectangle"
-            text: Translation.tr("Bar background")
-            subtext: Translation.tr("Off leaves only the groups floating over the wallpaper")
-            checked: Config.options.bar.showBackground
-            onCheckedChanged: Config.options.bar.showBackground = checked
-        }
-        ConfigSwitch {
-            enabled: Config.options.bar.cornerStyle === 1 && Config.options.bar.showBackground
+            enabled: Config.options.bar.cornerStyle === 1
             buttonIcon: "shadow"
             text: Translation.tr("Shadow under the floating bar")
             checked: Config.options.bar.floatStyleShadow

@@ -25,6 +25,7 @@ Singleton {
     property bool sessionOpen: false
     property bool musicPlayerOpen: false // Ashura: the full music player
     property int barPanelsOpen: 0        // Ashura: bar hover panels (dashboard, mixer, battery) that are open
+    property bool dashboardOpen: false   // Ashura: the dashboard is out (the bar turns solid under frosted glass)
     property bool superDown: false
     property bool superReleaseMightTrigger: true
     property bool wallpaperSelectorOpen: false
