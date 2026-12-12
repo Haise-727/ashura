@@ -14,6 +14,17 @@ Item { // Bar content region
     property var screen: root.QsWindow.window?.screen
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
     property real useShortenedForm: (Appearance.sizes.barHellaShortenScreenWidthThreshold >= screen?.width) ? 2 : (Appearance.sizes.barShortenScreenWidthThreshold >= screen?.width) ? 1 : 0
+    // Ashura: the bar's look (Config bar.style). "classic" keeps the pills with
+    // media and workspaces around the clock; "line" and "outline" put the
+    // window title, a compact media line and the workspaces on the left and
+    // the clock alone in the middle; "island" shows only one small island in
+    // the middle (workspaces, time, battery).
+    readonly property string barStyle: Config.options.bar.style
+    readonly property bool classic: barStyle === "classic"
+    readonly property bool island: barStyle === "island"
+    readonly property bool outlineBar: barStyle === "outline" && !Config.options.bar.outlinePills
+    readonly property bool outlinePills: barStyle === "outline" && Config.options.bar.outlinePills
+    readonly property string wsIndicator: classic ? "pill" : barStyle === "outline" ? "square" : "line"
     readonly property int centerSideModuleWidth: (useShortenedForm == 2) ? Appearance.sizes.barCenterSideModuleWidthHellaShortened : (useShortenedForm == 1) ? Appearance.sizes.barCenterSideModuleWidthShortened : Appearance.sizes.barCenterSideModuleWidth
 
     component VerticalBarSeparator: Rectangle {
@@ -40,10 +51,37 @@ Item { // Bar content region
             fill: parent
             margins: Config.options.bar.cornerStyle === 1 ? (Appearance.sizes.hyprlandGapsOut) : 0 // idk why but +1 is needed
         }
-        color: Config.options.bar.showBackground ? Appearance.colors.colLayer0 : "transparent"
+        color: !Config.options.bar.showBackground || root.island || root.outlinePills ? "transparent"
+            : root.outlineBar ? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.55)
+            : Appearance.colors.colLayer0
         radius: Config.options.bar.cornerStyle === 1 ? Appearance.rounding.windowRounding : 0
         border.width: Config.options.bar.cornerStyle === 1 ? 1 : 0
         border.color: Appearance.colors.colLayer0Border
+
+        // The see-through bar's thin line along its lower edge
+        Rectangle {
+            visible: root.outlineBar
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 1
+            color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.65)
+        }
+    }
+
+    // The workspaces in their group; right-click for the overview
+    component WorkspacesGroup: BarGroup {
+        padding: 4
+        Workspaces {
+            Layout.fillHeight: true
+            indicatorStyle: root.wsIndicator
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onPressed: event => {
+                    if (event.button === Qt.RightButton)
+                        GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
+                }
+            }
+        }
     }
 
     FocusedScrollMouseArea { // Left side | scroll to change brightness
@@ -70,6 +108,7 @@ Item { // Bar content region
             id: leftSectionRowLayout
             anchors.fill: parent
             spacing: 0
+            visible: !root.island
 
             LeftSidebarButton { // Left sidebar button
                 id: leftSidebarButton
@@ -81,10 +120,24 @@ Item { // Bar content region
             ActiveWindow {
                 Layout.leftMargin: 10 + (leftSidebarButton.visible ? 0 : Appearance.rounding.screenRounding)
                 Layout.rightMargin: Appearance.rounding.screenRounding
-                // Ashura: at most 60% of the space up to the middle section.
-                Layout.maximumWidth: Math.round(leftSectionRowLayout.width * 0.6)
+                // Ashura: at most 60% of the space up to the middle section
+                // (classic); with media and workspaces beside it, 260 px.
+                Layout.maximumWidth: root.classic ? Math.round(leftSectionRowLayout.width * 0.6) : 260
                 Layout.fillHeight: true
                 visible: root.useShortenedForm === 0
+                showSearchIcon: root.classic
+            }
+            // The newer styles: a compact media line, then the workspaces
+            BarGroup {
+                visible: !root.classic && compactMedia.activePlayer !== null
+                Layout.rightMargin: 6
+                Media {
+                    id: compactMedia
+                    compact: true
+                }
+            }
+            WorkspacesGroup {
+                visible: !root.classic
             }
             Item { Layout.fillWidth: true }
         }
@@ -100,8 +153,25 @@ Item { // Bar content region
         }
         spacing: 4
 
+        // The island's one background, behind the whole middle
+        Rectangle {
+            parent: middleSection.parent
+            visible: root.island
+            anchors {
+                verticalCenter: middleSection.verticalCenter
+                left: middleSection.left
+                right: middleSection.right
+                leftMargin: -6
+                rightMargin: -6
+            }
+            height: Appearance.sizes.baseBarHeight - 8
+            radius: 10
+            color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.15)
+        }
+
         BarGroup {
             id: leftCenterGroup
+            visible: root.classic
             anchors.verticalCenter: parent.verticalCenter
             implicitWidth: root.centerSideModuleWidth
 
@@ -115,26 +185,10 @@ Item { // Bar content region
             visible: Config.options?.bar.borderless
         }
 
-        BarGroup {
+        WorkspacesGroup {
             id: middleCenterGroup
+            visible: root.classic || root.island
             anchors.verticalCenter: parent.verticalCenter
-            padding: workspacesWidget.widgetPadding
-
-            Workspaces {
-                id: workspacesWidget
-                Layout.fillHeight: true
-                MouseArea {
-                    // Right-click to toggle overview
-                    anchors.fill: parent
-                    acceptedButtons: Qt.RightButton
-
-                    onPressed: event => {
-                        if (event.button === Qt.RightButton) {
-                            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
-                        }
-                    }
-                }
-            }
         }
 
         VerticalBarSeparator {
@@ -144,7 +198,7 @@ Item { // Bar content region
         MouseArea {
             id: rightCenterGroup
             anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: root.centerSideModuleWidth
+            implicitWidth: root.classic ? root.centerSideModuleWidth : rightCenterGroupContent.implicitWidth
             implicitHeight: rightCenterGroupContent.implicitHeight
 
             // Ashura: the dashboard opens from the top edge of the screen (its
@@ -157,18 +211,25 @@ Item { // Bar content region
                 holdHovered: middleHover.hovered
                 // The top-edge strip runs from the workspaces to the end of
                 // the clock; the edge above the media pill opens nothing.
-                triggerFromX: { middleSection.x; middleCenterGroup.x; middleSection.width; return middleCenterGroup.mapToItem(null, 0, 0).x; }
+                triggerFromX: { middleSection.x; middleCenterGroup.x; middleSection.width; return (middleCenterGroup.visible ? middleCenterGroup : rightCenterGroup).mapToItem(null, 0, 0).x; }
                 triggerToX: { middleSection.x; rightCenterGroup.x; rightCenterGroup.width; return rightCenterGroup.mapToItem(null, rightCenterGroup.width, 0).x; }
             }
 
             BarGroup {
                 id: rightCenterGroupContent
                 anchors.fill: parent
+                padding: root.classic ? 5 : 10
 
                 ClockWidget {
-                    showDate: (Config.options.bar.verbose && root.useShortenedForm < 2)
+                    showDate: (Config.options.bar.verbose && root.useShortenedForm < 2 && !root.island)
                     Layout.alignment: Qt.AlignVCenter
                     Layout.fillWidth: true
+                }
+                // The island keeps the battery with the time
+                BatteryIndicator {
+                    visible: root.island && Battery.available
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.leftMargin: 8
                 }
 
                 // Ashura: screenshot, keyboard and theme live in the right
@@ -198,14 +259,29 @@ Item { // Bar content region
 
         // Visual content
 
+        // Outlined pills: one outlined pill behind the indicators and the battery
+        Rectangle {
+            visible: root.outlinePills && rightSectionRowLayout.visible
+            x: rightSidebarButton.x - 4
+            width: barBattery.x + barBattery.width - rightSidebarButton.x + 12
+            anchors.verticalCenter: parent.verticalCenter
+            height: Appearance.sizes.baseBarHeight - 8
+            radius: 8
+            color: ColorUtils.transparentize(Appearance.colors.colLayer0, 0.5)
+            border.width: 1
+            border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.65)
+        }
+
         RowLayout {
             id: rightSectionRowLayout
             anchors.fill: parent
             spacing: 5
             layoutDirection: Qt.RightToLeft
+            visible: !root.island
 
             // Ashura: the battery at the far right of the bar.
             BatteryIndicator {
+                id: barBattery
                 visible: Battery.available
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.rightMargin: Appearance.rounding.screenRounding

@@ -22,6 +22,7 @@ MouseArea {
     property bool focusingThisMonitor: HyprlandData.activeWorkspace?.monitor == monitor?.name
     property var biggestWindow: HyprlandData.biggestWindowForWorkspace(HyprlandData.monitors[root.monitor?.id]?.activeWorkspace.id)
     readonly property bool hasWindow: (root.focusingThisMonitor && root.activeWindow?.activated && root.biggestWindow) || !!root.biggestWindow
+    property bool showSearchIcon: true      // off in the newer bar styles: the title alone is the button
     readonly property bool inCockpit: (monitor?.activeWorkspace?.id ?? 0) > 100 && (monitor?.activeWorkspace?.id ?? 0) <= 110
 
     implicitWidth: rowLayout.implicitWidth
@@ -45,6 +46,7 @@ MouseArea {
         spacing: 8
 
         MaterialSymbol {
+            visible: root.showSearchIcon
             Layout.alignment: Qt.AlignVCenter
             text: "search"
             iconSize: Appearance.font.pixelSize.larger

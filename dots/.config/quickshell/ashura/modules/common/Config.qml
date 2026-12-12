@@ -187,6 +187,13 @@ Singleton {
                     }
                 }
                 property bool bottom: false // Instead of top
+                // Ashura: the bar's look. "line": one plain full bar, a small line
+                // under the active workspace; "outline": see-through with thin
+                // borders (outlinePills: each group its own pill, else one bar);
+                // "island": no bar, one small island with workspaces, time and
+                // battery; "classic": rounded pills in a full bar.
+                property string style: "line"
+                property bool outlinePills: true
                 property int cornerStyle: 0 // 0: Hug | 1: Float | 2: Plain rectangle
                 property bool floatStyleShadow: true // Show shadow behind bar when cornerStyle == 1 (Float)
                 property bool borderless: false // true for no grouping of items

@@ -12,7 +12,9 @@ import qs.modules.common.widgets
 
 Scope {
     id: bar
-    property bool showBarBackground: Config.options.bar.showBackground
+    // Ashura: only a solid bar ("classic", "line") hangs its rounded corners
+    // under it; the see-through and island styles have none
+    property bool showBarBackground: Config.options.bar.showBackground && ["classic", "line"].includes(Config.options.bar.style)
 
     Variants {
         // For each monitor

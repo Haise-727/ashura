@@ -1,4 +1,5 @@
 import qs.modules.common
+import qs.modules.common.functions
 import QtQuick
 import QtQuick.Layouts
 
@@ -19,8 +20,17 @@ Item {
             leftMargin: root.vertical ? 4 : 0
             rightMargin: root.vertical ? 4 : 0
         }
-        color: Config.options?.bar.borderless ? "transparent" : Appearance.colors.colLayer1
-        radius: Appearance.rounding.small
+        // Ashura: by bar style (Config bar.style). Only "classic" and outlined
+        // pills give a group its own background.
+        readonly property string barStyle: Config.options.bar.style
+        readonly property bool outlined: barStyle === "outline" && Config.options.bar.outlinePills
+        color: Config.options?.bar.borderless ? "transparent"
+            : barStyle === "classic" ? Appearance.colors.colLayer1
+            : outlined ? ColorUtils.transparentize(Appearance.colors.colLayer0, 0.5)
+            : "transparent"
+        border.width: outlined ? 1 : 0
+        border.color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.65)
+        radius: outlined ? 8 : Appearance.rounding.small
     }
 
     GridLayout {

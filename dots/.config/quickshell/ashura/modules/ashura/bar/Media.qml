@@ -12,6 +12,11 @@ import Quickshell.Hyprland
 Item {
     id: root
     property bool borderless: Config.options.bar.borderless
+    // Ashura: compact in the newer bar styles: as wide as the title needs, at
+    // most maxTitleWidth, and nothing at all while no player is around
+    property bool compact: false
+    property real maxTitleWidth: 200
+    visible: !compact || activePlayer !== null
     readonly property MprisPlayer activePlayer: MprisController.activePlayer
     readonly property string cleanedTitle: StringUtils.cleanMusicTitle(activePlayer?.trackTitle) || Translation.tr("No media")
 
@@ -78,8 +83,9 @@ Item {
             width: rowLayout.width - (CircularProgress.size + rowLayout.spacing * 2)
             Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: true // Ensures the text takes up available space
+            Layout.maximumWidth: root.compact ? root.maxTitleWidth : -1
             Layout.rightMargin: rowLayout.spacing
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight // Truncates the text on the right
             color: Appearance.colors.colOnLayer1
             text: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`

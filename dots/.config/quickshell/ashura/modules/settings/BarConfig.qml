@@ -13,6 +13,27 @@ ContentPage {
         title: Translation.tr("Place and style")
         description: Translation.tr("At the bottom, the dashboard, volume and battery panels rise out of the bar, and the music bar and full player move to the top edge.")
 
+        ContentSubsection {
+            title: Translation.tr("Look")
+            ConfigSelectionArray {
+                currentValue: Config.options.bar.style
+                onSelected: newValue => Config.options.bar.style = newValue
+                options: [
+                    { displayName: Translation.tr("Line"), icon: "horizontal_rule", value: "line" },
+                    { displayName: Translation.tr("Outline"), icon: "check_box_outline_blank", value: "outline" },
+                    { displayName: Translation.tr("Island"), icon: "radio_button_unchecked", value: "island" },
+                    { displayName: Translation.tr("Classic"), icon: "location_chip", value: "classic" }
+                ]
+            }
+        }
+        ConfigSwitch {
+            visible: Config.options.bar.style === "outline"
+            buttonIcon: "view_column"
+            text: Translation.tr("Each group its own outlined pill")
+            subtext: Translation.tr("Off: one see-through bar with a thin line under it")
+            checked: Config.options.bar.outlinePills
+            onCheckedChanged: Config.options.bar.outlinePills = checked
+        }
         ConfigRow {
             ContentSubsection {
                 title: Translation.tr("Position")
@@ -45,6 +66,7 @@ ContentPage {
         ConfigRow {
             ContentSubsection {
                 title: Translation.tr("Groups")
+                enabled: Config.options.bar.style === "classic"
                 ConfigSelectionArray {
                     currentValue: Config.options.bar.borderless
                     onSelected: newValue => Config.options.bar.borderless = newValue

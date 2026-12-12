@@ -23,6 +23,10 @@ ButtonMouseArea {
     property bool vertical: Config.options.bar.vertical
     property bool superPressAndHeld: false // Relevant modifications at bottom of file
 
+    // Ashura: how the active workspace is marked: "pill" (filled, with the
+    // occupied ones tinted), "line" (a short line under it) or "square" (a
+    // filled rounded square)
+    property string indicatorStyle: "pill"
     property real workspaceButtonWidth: 26
     property real activeWorkspaceMargin: 2
     property real activeWorkspaceSize: workspaceButtonWidth - activeWorkspaceMargin * 2
@@ -149,6 +153,7 @@ ButtonMouseArea {
         MaskMultiEffect {
             id: occupiedIndicatorsMultiEffect
             z: 1
+            visible: root.indicatorStyle === "pill"
             anchors.centerIn: parent
             implicitWidth: occupiedIndicators.implicitWidth
             implicitHeight: occupiedIndicators.implicitHeight
@@ -163,6 +168,7 @@ ButtonMouseArea {
             z: 2
 
             index: root.workspaceIndexInGroup
+            shape: root.indicatorStyle
         }
 
         /////////////////// Hover ///////////////////
@@ -173,6 +179,9 @@ ButtonMouseArea {
             color: "transparent"
             StateOverlay {
                 id: hoverOverlay
+                // Kept on in the pill style (it tints the filled pill); the other
+                // styles show it only under the pointer
+                visible: root.indicatorStyle === "pill" || root.containsMouse
                 anchors.fill: interactionIndicator.indicatorRectangle
                 radius: root.activeWorkspaceSize / 2
                 hover: root.containsMouse
@@ -411,6 +420,8 @@ ButtonMouseArea {
         id: trailingIndicator
         anchors.fill: parent
         required property int index
+        property string shape: "pill"           // pill | line | square
+        readonly property bool line: shape === "line"
         property alias indicatorRectangle: indicatorRect
         property alias color: indicatorRect.color
 
@@ -424,15 +435,19 @@ ButtonMouseArea {
 
             anchors {
                 verticalCenter: root.vertical ? undefined : parent.verticalCenter
+                // A line sits under the icon
+                verticalCenterOffset: trailingIndicator.line ? root.workspaceButtonWidth / 2 + 1 : 0
                 horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
             }
 
-            property real indicatorPosition: Math.min(idxPair.idx1, idxPair.idx2) * root.workspaceButtonWidth + root.activeWorkspaceMargin
-            property real indicatorLength: Math.abs(idxPair.idx1 - idxPair.idx2) * root.workspaceButtonWidth + root.activeWorkspaceSize
-            property real indicatorThickness: root.activeWorkspaceSize
+            // A line is shorter than the cell, centred under it
+            readonly property real lineInset: trailingIndicator.line ? root.activeWorkspaceSize * 0.3 : 0
+            property real indicatorPosition: Math.min(idxPair.idx1, idxPair.idx2) * root.workspaceButtonWidth + root.activeWorkspaceMargin + lineInset
+            property real indicatorLength: Math.abs(idxPair.idx1 - idxPair.idx2) * root.workspaceButtonWidth + root.activeWorkspaceSize - 2 * lineInset
+            property real indicatorThickness: trailingIndicator.line ? 3 : root.activeWorkspaceSize
 
             contentLayer: StyledRectangle.ContentLayer.Group
-            radius: indicatorThickness / 2
+            radius: trailingIndicator.shape === "square" ? 5 : indicatorThickness / 2
             color: Appearance.colors.colPrimary
 
             x: root.vertical ? null : indicatorPosition
