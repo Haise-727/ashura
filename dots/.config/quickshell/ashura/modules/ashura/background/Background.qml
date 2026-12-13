@@ -137,19 +137,6 @@ Variants {
 
                 property int workspaceIndex: (bgRoot.monitor.activeWorkspace?.id ?? 1) - 1
                 property real middleFraction: 0.5
-                // Ashura: where the picture rests. A picture much wider (or
-                // taller) than the screen is centred on its character (wallfx's
-                // cut-out, through HeaderBanner), so an ultrawide shows the
-                // person, not the middle of the scenery; with no character it
-                // stays centred, and a screen wide enough shows it all anyway.
-                readonly property bool focusKnown: HeaderBanner.hasCharacter
-                    && HeaderBanner.focusFor === Config.options.background.wallpaperPath
-                function restOn(focus, scaled, screenSize, room) {
-                    if (!focusKnown || room <= 0 || scaled < screenSize * 1.15) return middleFraction;
-                    return Math.max(0, Math.min(1, (focus * scaled - screenSize / 2) / room));
-                }
-                readonly property real middleX: restOn(HeaderBanner.focusX, bgRoot.scaledWallpaperWidth, bgRoot.screen.width, bgRoot.parallaxTotalPixelsX)
-                readonly property real middleY: restOn(HeaderBanner.focusY, bgRoot.scaledWallpaperHeight, bgRoot.screen.height, bgRoot.parallaxTotalPixelsY)
                 property real fraction: {
                     // 0 - start of the picture
                     // 1 - end of the picture
@@ -167,18 +154,17 @@ Variants {
                 readonly property var px: Config.options.background.parallax
                 readonly property bool panelsMove: px.enableSidebar && !(px.panelsOnlyWhenEmpty && bgRoot.hasWindows)
                 readonly property real panelShift: px.panelShift ?? 0.22
-                // the workspace offset, added to the resting point of its axis
-                property real workspaceShift: (fraction - middleFraction) * 2 * (px.workspaceRange ?? 0.3)
+                property real workspaceFraction: middleFraction + (fraction - middleFraction) * 2 * (px.workspaceRange ?? 0.3)
                 property real usedFractionX: {
-                    let usedFraction = middleX;
-                    if (px.enableWorkspace && !bgRoot.verticalParallax) usedFraction = middleX + workspaceShift;
+                    let usedFraction = middleFraction;
+                    if (px.enableWorkspace && !bgRoot.verticalParallax) usedFraction = workspaceFraction;
                     if (panelsMove)
                         usedFraction += panelShift * (GlobalStates.sidebarRightOpen - GlobalStates.sidebarLeftOpen);
                     return Math.max(0, Math.min(1, usedFraction));
                 }
                 property real usedFractionY: {
-                    let usedFraction = middleY;
-                    if (px.enableWorkspace && bgRoot.verticalParallax) usedFraction = middleY + workspaceShift;
+                    let usedFraction = middleFraction;
+                    if (px.enableWorkspace && bgRoot.verticalParallax) usedFraction = workspaceFraction;
                     if (panelsMove) {
                         // +1: something open on the top edge, -1: on the bottom edge
                         const barSide = GlobalStates.barPanelsOpen > 0 ? 1 : 0, farSide = GlobalStates.musicPlayerOpen ? 1 : 0;

@@ -23,12 +23,8 @@ import Quickshell.Io
  *              decoded at the size it is shown (sharper than mipmaps)
  *   headX      where the top of the character is across the cut-out, 0 .. 1
  *   focusX, focusY          where the character sits in the picture, 0 .. 1
- *   focusFor   the wallpaper those belong to; hasCharacter: it has one. The
- *              background centres a picture much wider than the screen on its
- *              character, so these are found even with the banner off.
  *
- * Off in Settings (sidebar.banner.enable): the header is plain (no band and
- * no character), but the focus is still worked out for the background.
+ * Off in Settings (sidebar.banner.enable): nothing runs and the header is plain.
  */
 Singleton {
     id: root
@@ -40,25 +36,15 @@ Singleton {
     property real headX: 0.5           // the top of the character across the cut-out, 0 .. 1
     property real focusX: 0.5
     property real focusY: 0.35
-    property string focusFor: ""
-    property bool hasCharacter: false
 
     readonly property bool enabled: Config.options.sidebar.banner.enable
-    readonly property string wallpaper: Config.options.background.wallpaperPath
+    readonly property string wallpaper: enabled ? Config.options.background.wallpaperPath : ""
     onEnabledChanged: settle.restart()
     readonly property string wallfx: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/wallfx`
 
     function load() {}
 
-    onWallpaperChanged: { retried = false; settle.restart(); }
-    // A wallpaper whose outline was still being made gets no character; ask
-    // once more a little later (the outline takes a few seconds).
-    property bool retried: false
-    Timer {
-        id: retry
-        interval: 20000
-        onTriggered: { root.retried = true; root.make(); }
-    }
+    onWallpaperChanged: settle.restart()
     Component.onCompleted: settle.restart()
 
     // A wallpaper whose outline was still being prepared got no character; it
@@ -93,20 +79,16 @@ Singleton {
         if (/\.ashura$/i.test(w)) {             // a shader wallpaper: its shipped preview
             const name = w.split("/").pop().replace(/\.ashura$/i, "");
             root.clear();
-            root.hasCharacter = false;
-            root.focusFor = w;
-            if (root.enabled) root.band = Quickshell.shellPath(`assets/ashura/shaders/${name}.png`);
+            root.band = Quickshell.shellPath(`assets/ashura/shaders/${name}.png`);
             return;
         }
         proc.running = false;
-        proc.forWallpaper = w;
         proc.command = [root.wallfx, "banner", w];
         proc.running = true;
     }
 
     Process {
         id: proc
-        property string forWallpaper: ""
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -114,10 +96,6 @@ Singleton {
                     root.headX = r.headX ?? 0.5;
                     root.focusX = r.focusX ?? 0.5;
                     root.focusY = r.focusY ?? 0.35;
-                    root.hasCharacter = !!r.char;
-                    root.focusFor = proc.forWallpaper;
-                    if (!r.char && !root.retried) retry.restart();
-                    if (!root.enabled) { root.clear(); return; }   // focus only
                     root.charWidth = r.charW ?? 0;
                     root.charHeight = r.charH ?? 0;
                     root.band = r.band ?? "";

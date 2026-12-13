@@ -78,9 +78,10 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: sidebarPadding
-            // With pills or the island the sidebar runs behind the bar (top or
-            // bottom): its contents keep clear of it, that band stays blank.
-            readonly property real barBand: ["outline", "island"].includes(Config.options.bar.style) ? Appearance.sizes.barHeight : 0
+            // With pills the sidebar runs behind the bar (top or bottom): its
+            // contents keep clear of it, that band stays blank. The island
+            // covers nothing at the sides, so there they go right to the edge.
+            readonly property real barBand: Config.options.bar.style === "outline" ? Appearance.sizes.barHeight : 0
             anchors.topMargin: sidebarPadding + (Config.options.bar.bottom ? 0 : barBand)
             anchors.bottomMargin: sidebarPadding + (Config.options.bar.bottom ? barBand : 0)
             spacing: sidebarPadding

@@ -16,10 +16,11 @@ Item {
     required property var scopeRoot
     property int sidebarPadding: 10
     anchors.fill: parent
-    // With pills or the island the sidebar runs behind the bar, top or bottom
-    // (not when pinned or detached): the contents keep clear of it, that band
-    // stays blank.
-    readonly property real barBand: ["outline", "island"].includes(Config.options.bar.style) && !root.scopeRoot.pin && !root.scopeRoot.detach
+    // With pills the sidebar runs behind the bar, top or bottom (not when
+    // pinned or detached): the contents keep clear of it, that band stays
+    // blank. The island covers nothing at the sides, so there the contents go
+    // right up to the edge.
+    readonly property real barBand: Config.options.bar.style === "outline" && !root.scopeRoot.pin && !root.scopeRoot.detach
         ? Appearance.sizes.barHeight : 0
     anchors.topMargin: Config.options.bar.bottom ? 0 : barBand
     anchors.bottomMargin: Config.options.bar.bottom ? barBand : 0

@@ -4,10 +4,22 @@ import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
 
-// The island's right-hand icons: network, volume, the battery. Each opens the
-// right sidebar on a click (BarIcon); the battery shows its panel on hover.
+// The expanded island's right-hand icons: the on-screen keyboard, network,
+// volume, the battery. Each opens the right sidebar on a click (BarIcon),
+// except the keyboard, which toggles itself; the battery shows its panel on
+// hover.
 Row {
     spacing: 2
+    BarIcon {
+        anchors.verticalCenter: parent.verticalCenter
+        action: () => { GlobalStates.oskOpen = !GlobalStates.oskOpen; }
+        MaterialSymbol {
+            text: "keyboard"
+            fill: GlobalStates.oskOpen ? 1 : 0
+            iconSize: Appearance.font.pixelSize.larger
+            color: GlobalStates.oskOpen ? Appearance.colors.colBarAccent : Appearance.colors.colBarInk
+        }
+    }
     BarIcon {
         anchors.verticalCenter: parent.verticalCenter
         NetworkIndicator { color: Appearance.colors.colBarInk }

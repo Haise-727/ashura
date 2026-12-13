@@ -102,8 +102,18 @@ Scope { // Scope
             // Ashura: under a full bar (line, classic) it starts below the bar and joins
             // it; with only pills or the island it runs to the very top of the screen.
             // (pinned it keeps Normal: Ignore would stop it pushing windows aside)
-            exclusionMode: !root.pin && ["outline", "island"].includes(Config.options.bar.style) ? ExclusionMode.Ignore : ExclusionMode.Normal
-            exclusiveZone: root.pin ? sidebarWidth : 0
+            // Set by hand, zone first and mode second: setting exclusiveZone
+            // switches the mode back to Normal, so as plain bindings the zone
+            // (re-set when pinning) silently undid Ignore.
+            readonly property int wantZone: root.pin ? sidebarWidth : 0
+            readonly property int wantMode: !root.pin && ["outline", "island"].includes(Config.options.bar.style) ? ExclusionMode.Ignore : ExclusionMode.Normal
+            function applyExclusion() {
+                panelWindow.exclusiveZone = panelWindow.wantZone;
+                panelWindow.exclusionMode = panelWindow.wantMode;
+            }
+            onWantZoneChanged: applyExclusion()
+            onWantModeChanged: applyExclusion()
+            Component.onCompleted: applyExclusion()
             implicitWidth: Appearance.sizes.sidebarWidthExtended + Appearance.sizes.elevationMargin
             WlrLayershell.namespace: "quickshell:sidebarLeft"
             // Hyprland 0.49: OnDemand is Exclusive, Exclusive just breaks click-outside-to-close
@@ -121,6 +131,7 @@ Scope { // Scope
             }
 
             onVisibleChanged: {
+                if (visible) applyExclusion();
                 if (visible && !root.pin) {
                     GlobalFocusGrab.addDismissable(panelWindow);
                 } else {
