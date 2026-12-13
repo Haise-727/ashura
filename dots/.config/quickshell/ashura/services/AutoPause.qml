@@ -1,16 +1,45 @@
 pragma Singleton
 
+import qs.modules.common
 import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 
 /*
- * Ashura: one player at a time (so a YouTube video pauses Spotify).
- * When any MPRIS player starts playing, every other playing player is paused.
- * The lofi radio (mpv) is a player too, so starting a video pauses it.
+ * Ashura: who plays when several things make sound.
  *
- * A player that appears already playing (a freshly started app) never reports a
- * state change, so it is handled when it appears as well as on every change.
+ * Every source has a tier, and a higher tier wins:
+ *
+ *   3  everything else: a browser tab, a video player, a game, a call
+ *   2  music: Spotify and the music bar's own player (ashura-play)
+ *   1  wallpaper music (PaperMusic). It fades itself under any other sound
+ *      and is never paused or resumed here.
+ *
+ * The rules:
+ *
+ *   - Same tier: one at a time (Settings, Music, "Only one player plays").
+ *     Starting a player pauses the others of its tier, for good: you switched.
+ *   - Higher over lower (media.priorityPause): when a tier 3 source makes
+ *     sound, playing music is paused and remembered. When tier 3 has been
+ *     quiet for `grace`, the remembered music resumes, the way wallpaper
+ *     music comes back.
+ *   - A lower tier never pauses a higher one. Press play on Spotify during a
+ *     video and both play: that was your choice.
+ *   - Only music paused here is resumed, only if nothing of its tier started
+ *     meanwhile, and only within `resumeWindowMs` (after a two hour film it
+ *     stays paused).
+ *
+ * "Makes sound" means: a tier 3 MPRIS player that keeps playing (not muted)
+ * for a moment, or any other audio stream (games, calls, a tab without media
+ * controls) whose PipeWire peak meter stays up for 300 ms, so a notification
+ * blip does not count.
+ *
+ * Auto-resume (media.autoResume, the music bar's resume button): off, held
+ * music stays paused when the other sound ends. Nothing else changes: the
+ * music still pauses for a video, and what plays now is never touched.
+ * `resumePending` tells wallpaper music that a song is about to come back, so
+ * it does not fade in for the few seconds before it does.
  */
 Singleton {
     id: root
@@ -19,32 +48,166 @@ Singleton {
         console.log("[AutoPause] watching players");
     }
 
-    // Wallpaper music (PaperMusic) is left out both ways: it fades under other
-    // sound instead of being paused, and starting it pauses nothing.
-    function onlyThis(player) {
-        if (!player.isPlaying || PaperMusic.isOurs(player)) return;
-        for (const other of Mpris.players.values) {
-            if (other !== player && other.isPlaying && other.canPause && !PaperMusic.isOurs(other)) other.pause();
+    readonly property bool onlyOne: Config.options.media.onlyOnePlays
+    readonly property bool priority: Config.options.media.priorityPause ?? true
+    readonly property bool autoResume: Config.options.media.autoResume ?? true
+    function toggleAutoResume() { Config.options.media.autoResume = !root.autoResume; }
+    // Music is held and will come back once the other sound ends.
+    readonly property bool resumePending: root.priority && root.autoResume && root.held.length > 0
+    readonly property int grace: 4000                 // quiet this long before music resumes
+    readonly property int resumeWindowMs: 30 * 60 * 1000
+
+    // ---------------------------------------------------------------- tiers
+    function who(p) {
+        return `${p?.identity ?? ""} ${p?.desktopEntry ?? ""} ${p?.dbusName ?? ""}`.toLowerCase();
+    }
+    function tierOf(player) {
+        if (!player) return 3;
+        if (PaperMusic.isOurs(player)) return 1;
+        const w = root.who(player);
+        if (w.includes("spotify") || w.includes("ashura-play")) return 2;
+        return 3;
+    }
+    // An audio stream that belongs to tier 1 or 2 (its own player is watched
+    // through MPRIS instead).
+    function isMusicStream(node) {
+        const app = (node.properties?.["application.name"] ?? "").toLowerCase();
+        const name = (node.name ?? "").toLowerCase();
+        return app.includes("spotify") || name.includes("spotify")
+            || app.includes("ashura-play") || name.includes("ashura-play")
+            || app === PaperMusic.clientName || name === PaperMusic.clientName;
+    }
+
+    // ---------------------------------------------------------------- state
+    // Music paused here, waiting to come back: [{ player, at }]
+    property var held: []
+    // Players this service is resuming right now (so their "playing" is not
+    // taken for you pressing play).
+    property var resuming: []
+
+    readonly property bool musicPlaying: Mpris.players.values.some(p => p.isPlaying && root.tierOf(p) === 2)
+
+    function pauseTier(tier, except) {
+        for (const p of Mpris.players.values) {
+            if (p !== except && p.isPlaying && p.canPause && root.tierOf(p) === tier) p.pause();
+        }
+    }
+    // Tier 3 started making sound: hold the music.
+    function holdMusic() {
+        if (!root.priority) return;
+        const now = Date.now();
+        let list = root.held.filter(h => Mpris.players.values.includes(h.player));
+        for (const p of Mpris.players.values) {
+            if (!p.isPlaying || !p.canPause || root.tierOf(p) !== 2) continue;
+            p.pause();
+            if (!list.some(h => h.player === p)) list.push({ player: p, at: now });
+        }
+        root.held = list;
+    }
+    // Tier 3 has been quiet for the grace: bring back the newest held music,
+    // unless you started other music meanwhile.
+    function releaseMusic() {
+        const now = Date.now();
+        const list = root.held.filter(h => Mpris.players.values.includes(h.player));
+        root.held = [];
+        if (list.length === 0 || root.musicPlaying || !root.autoResume) return;
+        const last = list[list.length - 1];
+        if (now - last.at > root.resumeWindowMs) return;
+        if (last.player.playbackState !== MprisPlaybackState.Paused || !last.player.canPlay) return;
+        root.resuming = [last.player];
+        last.player.play();
+        clearResuming.restart();
+    }
+    Timer { id: clearResuming; interval: 3000; onTriggered: root.resuming = [] }
+
+
+    // ---------------------------------------------------------------- players
+    // A player must keep playing for a moment before it counts, so a blip
+    // during a seek or a muted autoplay preview changes nothing.
+    function settled(player) {
+        if (!player.isPlaying || player.volume === 0) return;
+        const tier = root.tierOf(player);
+        if (tier === 1) return;
+        if (tier === 2 && root.resuming.includes(player)) return;     // our own resume
+        // You started this music yourself: it is no longer waiting to resume.
+        if (tier === 2) root.held = root.held.filter(h => h.player !== player);
+        if (root.onlyOne) root.pauseTier(tier, player);
+        if (tier === 3) root.holdMusic();
+    }
+    // One poll for all players: how long each has been playing. (Per-player
+    // watchers made by an Instantiator inside this singleton were dropped
+    // and never fired, so nothing used to happen here at all.)
+    property var playingSince: ({})          // dbus name -> ms when it started playing
+    property var counted: ({})               // dbus name -> already handled this play
+    Timer {
+        interval: 300
+        repeat: true
+        running: true
+        onTriggered: {
+            const now = Date.now();
+            const since = root.playingSince, done = root.counted;
+            const alive = {};
+            for (const p of Mpris.players.values) {
+                const key = p.dbusName;
+                alive[key] = true;
+                if (!p.isPlaying) { delete since[key]; delete done[key]; continue; }
+                if (!(key in since)) since[key] = now;
+                else if (!done[key] && now - since[key] >= 1200) { done[key] = true; root.settled(p); }
+            }
+            for (const key of Object.keys(since)) if (!alive[key]) { delete since[key]; delete done[key]; }
         }
     }
 
-    // A player must keep playing for a moment before it pauses the others, so a
-    // blip during a seek or a muted autoplay preview does not stop your music.
+    // ---------------------------------------------------------------- other sound
+    // Peak meters on every other output stream, only while there is music to
+    // protect (playing or held), the way wallpaper music watches.
+    readonly property bool watching: root.priority && (root.musicPlaying || root.held.length > 0)
+    readonly property bool tier3Playing: Mpris.players.values.some(p => p.isPlaying && p.volume !== 0 && root.tierOf(p) === 3)
+    // The tracker follows every output stream (tracking one fills in its
+    // properties; tracking a list filtered by them was a binding loop).
+    readonly property var streams: Pipewire.nodes.values.filter(n => n.type === PwNodeType.AudioOutStream)
+    readonly property var others: root.streams.filter(n => !root.isMusicStream(n))
+    // Quickshell's meter only reads streams with front left and right channels.
+    readonly property var meterable: root.others.filter(n => {
+        const ch = n.audio?.channels ?? [];
+        return ch.includes(PwAudioChannel.FrontLeft) && ch.includes(PwAudioChannel.FrontRight);
+    })
+    PwObjectTracker { objects: root.watching ? root.streams : [] }
     Instantiator {
-        model: Mpris.players
-        delegate: Item {
-            id: watcher
-            required property MprisPlayer modelData
-            Timer {
-                id: settle
-                interval: 1200
-                onTriggered: if (watcher.modelData.isPlaying && watcher.modelData.volume !== 0) root.onlyThis(watcher.modelData)
-            }
-            Connections {
-                target: watcher.modelData
-                function onPlaybackStateChanged() { if (watcher.modelData.isPlaying) settle.restart(); else settle.stop(); }
-            }
-            Component.onCompleted: if (modelData.isPlaying) settle.restart()
+        id: meters
+        model: root.watching ? root.meterable : []
+        delegate: PwNodePeakMonitor {
+            required property PwNode modelData
+            node: modelData
+            enabled: root.watching
         }
     }
+
+    property bool loud: false                // tier 3 is making sound
+    property int loudFor: 0
+    property int quietFor: 0
+    Timer {
+        interval: 100
+        repeat: true
+        running: root.watching
+        onTriggered: {
+            let now = root.tier3Playing;
+            for (let i = 0; i < meters.count && !now; i++)
+                if ((meters.objectAt(i)?.peak ?? 0) > 0.02) now = true;
+            if (now) { root.loudFor += 100; root.quietFor = 0; }
+            else { root.quietFor += 100; if (root.quietFor > 1000) root.loudFor = 0; }
+
+            if (!root.loud && root.loudFor >= 300) {
+                root.loud = true;
+                if (root.musicPlaying) root.holdMusic();
+            } else if (root.loud && root.quietFor >= root.grace) {
+                root.loud = false;
+                root.releaseMusic();
+            } else if (!root.loud && root.held.length > 0 && root.quietFor >= root.grace) {
+                // held by a tier 3 player that has stopped (counted through MPRIS)
+                root.releaseMusic();
+            }
+        }
+    }
+    onWatchingChanged: if (!watching) { root.loud = false; root.loudFor = 0; root.quietFor = 0; }
 }

@@ -64,9 +64,16 @@ ContentPage {
         ConfigSwitch {
             buttonIcon: "pause_circle"
             text: Translation.tr("Only one player plays at a time")
-            subtext: Translation.tr("Starting one pauses the others: Spotify, YouTube in Ashura, the browser")
+            subtext: Translation.tr("Starting one pauses the others of its kind: one browser tab or video at a time, one song at a time")
             checked: Config.options.media.onlyOnePlays
             onCheckedChanged: Config.options.media.onlyOnePlays = checked
+        }
+        ConfigSwitch {
+            buttonIcon: "low_priority"
+            text: Translation.tr("Videos and games come first")
+            subtext: Translation.tr("Sound from a browser, a video, a game or a call pauses Spotify and the music bar's player; they resume a few seconds after it goes quiet. Wallpaper music fades under both.")
+            checked: Config.options.media.priorityPause
+            onCheckedChanged: Config.options.media.priorityPause = checked
         }
         ConfigSwitch {
             buttonIcon: "filter_none"

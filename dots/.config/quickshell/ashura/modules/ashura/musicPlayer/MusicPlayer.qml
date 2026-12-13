@@ -441,8 +441,8 @@ Scope {
                     else if (event.key === Qt.Key_Space && !search.activeFocus) { root.player?.togglePlaying(); event.accepted = true; }
                 }
 
-                // ---------------- Visualizer: a wide spectrum glowing up from the
-                // panel's bottom edge, behind everything (shared cava, only while open)
+                // ---------------- The shared cava feed, only while open (the small
+                // bars by the cover and the cover's beat pulse use it)
                 Binding { target: CavaFeed; property: "wantMusic"; value: GlobalStates.musicPlayerOpen }
                 // ---------------- the middle and the right, beside the rail's resting width
                 RowLayout {
@@ -458,39 +458,6 @@ Scope {
                         radius: Appearance.rounding.large
                         color: Appearance.colors.colLayer1
                         clip: true
-
-                        // Visualizer: a spectrum glowing up from the list's bottom edge, behind the songs
-                        Row {
-                            id: sheetSpectrum
-                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12; bottomMargin: 2 }
-                            height: 120
-                            spacing: 4
-                            readonly property int count: 96
-                            readonly property real barWidth: (width - spacing * (count - 1)) / count
-                            visible: CavaFeed.running
-                            Repeater {
-                                model: sheetSpectrum.count
-                                delegate: Item {
-                                    required property int index
-                                    width: sheetSpectrum.barWidth
-                                    height: sheetSpectrum.height
-                                    // mirrored: bass in the middle, highs at both ends
-                                    readonly property int src: Math.round(Math.abs((index / (sheetSpectrum.count - 1)) * 2 - 1) * 28)
-                                    readonly property real level: Math.min(1, (CavaFeed.points[src] ?? 0) / CavaFeed.peak)
-                                    Rectangle {
-                                        anchors.bottom: parent.bottom
-                                        width: parent.width
-                                        height: Math.max(2, parent.height * Math.min(1, parent.level * (1 + CavaFeed.dropPulse * 0.6)))   // surges on a drop
-                                        radius: width / 2
-                                        gradient: Gradient {
-                                            GradientStop { position: 0; color: ColorUtils.transparentize(Appearance.colors.colPrimary, 1) }
-                                            GradientStop { position: 1; color: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.55) }
-                                        }
-                                        Behavior on height { NumberAnimation { duration: 80 } }
-                                    }
-                                }
-                            }
-                        }
 
                         ColumnLayout {
                             anchors.fill: parent

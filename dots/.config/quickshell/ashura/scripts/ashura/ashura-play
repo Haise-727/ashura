@@ -46,7 +46,7 @@ ensure_mpv() {
     alive && return
     rm -f "$sock" "$meta"
     setsid mpv --idle=yes --no-video --no-terminal --force-window=no \
-        --title="ashura-play" --gapless-audio=yes --prefetch-playlist=yes \
+        --title="ashura-play" --audio-client-name=ashura-play --gapless-audio=yes --prefetch-playlist=yes \
         --cache=yes --demuxer-max-bytes=64MiB --input-ipc-server="$sock" \
         --script="$(dirname "$(readlink -f "$0")")/ashura-play.lua" \
         >/dev/null 2>&1 < /dev/null &

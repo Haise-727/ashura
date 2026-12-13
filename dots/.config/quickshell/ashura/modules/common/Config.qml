@@ -318,6 +318,11 @@ Singleton {
             property JsonObject media: JsonObject {
                 // Ashura: starting one player pauses the others
                 property bool onlyOnePlays: true
+                // Ashura: other sound (a video, a game, a call) pauses Spotify and the
+                // music bar's player, which resume once it is quiet (AutoPause).
+                property bool priorityPause: true
+                // ... and resumes it afterwards (the music bar's resume button)
+                property bool autoResume: true
                 // Attempt to remove dupes (the aggregator playerctl one and browsers' native ones when there's plasma browser integration)
                 property bool filterDuplicatePlayers: true
             }

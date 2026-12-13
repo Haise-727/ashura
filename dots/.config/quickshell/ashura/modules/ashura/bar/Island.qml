@@ -165,7 +165,8 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: root.capsuleTop
             height: root.capsuleHeight
-            radius: height / 2
+            // round, or squarer with Settings, Bar, Shape: Rect (as the pills)
+            radius: Config.options.bar.cornerStyle === 2 ? 8 : height / 2
             solid: root.solid
             border.width: 1
             border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.86)
@@ -187,15 +188,23 @@ Item {
                 z: -1
             }
 
-            // Rest: the workspace ticks, the time (no am/pm) and the battery.
-            // Kept narrow: nothing else.
+            // Rest: the time in the very middle; the workspace ticks on its
+            // left, the date and the battery on its right.
+            // Both sides get the same width, so the time stays centred.
             IslandLayer {
                 id: restRow
                 name: "rest"
                 showing: capsule.showing
-                WorkspaceTicks {
+                readonly property real side: Math.max(restLeft.implicitWidth, restRight.implicitWidth)
+                Item {
                     anchors.verticalCenter: parent.verticalCenter
-                    height: capsule.height
+                    implicitWidth: restRow.side
+                    implicitHeight: capsule.height
+                    WorkspaceTicks {
+                        id: restLeft
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        height: capsule.height
+                    }
                 }
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
@@ -204,9 +213,25 @@ Item {
                     font.weight: Font.DemiBold
                     color: Appearance.colors.colBarInk
                 }
-                BatteryIndicator {
+                Item {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: Battery.available
+                    implicitWidth: restRow.side
+                    implicitHeight: capsule.height
+                    Row {
+                        id: restRight
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        spacing: 12
+                        StyledText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: DateTime.longDate
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            color: Appearance.colors.colBarQuiet
+                        }
+                        BatteryIndicator {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: Battery.available
+                        }
+                    }
                 }
             }
 

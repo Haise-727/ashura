@@ -16,11 +16,13 @@ Item {
     required property var scopeRoot
     property int sidebarPadding: 10
     anchors.fill: parent
-    // With pills or the island the sidebar runs up behind the bar (not when
-    // pinned or detached): the contents start below the bar, the band above
+    // With pills or the island the sidebar runs behind the bar, top or bottom
+    // (not when pinned or detached): the contents keep clear of it, that band
     // stays blank.
-    anchors.topMargin: ["outline", "island"].includes(Config.options.bar.style) && !root.scopeRoot.pin && !root.scopeRoot.detach
+    readonly property real barBand: ["outline", "island"].includes(Config.options.bar.style) && !root.scopeRoot.pin && !root.scopeRoot.detach
         ? Appearance.sizes.barHeight : 0
+    anchors.topMargin: Config.options.bar.bottom ? 0 : barBand
+    anchors.bottomMargin: Config.options.bar.bottom ? barBand : 0
     property bool translatorEnabled: Config.options.sidebar.translator.enable
     property bool animeEnabled: Config.options.policies.weeb !== 0
     property bool animeCloset: Config.options.policies.weeb === 2

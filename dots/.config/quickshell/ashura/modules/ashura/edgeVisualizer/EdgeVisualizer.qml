@@ -7,8 +7,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-// Ashura: a music visualizer along the bottom edge of the screen, in place of a
-// cava strip in the bar. Thin bars in the palette's accent, mirrored from the
+// Ashura: a music visualizer along the bottom edge of the screen (the top edge
+// when the bar is at the bottom), in place of a cava strip in the bar. Thin bars in the palette's accent, mirrored from the
 // centre, fading in only while something plays. The surface takes no input
 // (empty mask), so clicks go to whatever is underneath. Bars come from the
 // shared CavaFeed.
@@ -20,6 +20,8 @@ Scope {
     readonly property bool active: root.enabled && root.playing
     readonly property list<real> points: CavaFeed.points
     readonly property int maxHeight: 46
+    // The bar at the bottom takes the bottom edge: the bars hang from the top.
+    readonly property bool atTop: Config.options.bar.bottom
 
     Binding { target: CavaFeed; property: "wantEdge"; value: root.enabled }
 
@@ -37,10 +39,12 @@ Scope {
             readonly property bool crowded: AshuraSettings.edgeVisualizerHideWithWindows
                 && HyprlandData.windowList.filter(w => w.workspace?.id === visWin.wsId && !w.hidden).length > 1
             readonly property var winRects: HyprlandData.windowList
-                .filter(w => w.workspace?.id === visWin.wsId && !w.hidden && (w.at[1] + w.size[1]) > (modelData.height - root.maxHeight))
+                .filter(w => w.workspace?.id === visWin.wsId && !w.hidden && (root.atTop
+                    ? w.at[1] - (modelData.y ?? 0) < root.maxHeight
+                    : (w.at[1] + w.size[1]) > (modelData.height - root.maxHeight)))
                 .map(w => [w.at[0] - (modelData.x ?? 0), w.at[0] - (modelData.x ?? 0) + w.size[0]])
             function overWindow(x) { return winRects.some(r => x >= r[0] && x <= r[1]); }
-            anchors { left: true; right: true; bottom: true }
+            anchors { left: true; right: true; bottom: !root.atTop; top: root.atTop }
             implicitHeight: root.maxHeight
             exclusiveZone: 0
             color: "transparent"
@@ -51,7 +55,8 @@ Scope {
 
             Row {
                 id: barRow
-                anchors.bottom: parent.bottom
+                anchors.bottom: root.atTop ? undefined : parent.bottom
+                anchors.top: root.atTop ? parent.top : undefined
                 anchors.horizontalCenter: parent.horizontalCenter
                 height: root.maxHeight
                 spacing: 3
@@ -69,15 +74,18 @@ Scope {
                     model: barRow.mirrored.length
                     Rectangle {
                         required property int index
-                        anchors.bottom: parent.bottom
+                        anchors.bottom: root.atTop ? undefined : parent.bottom
+                        anchors.top: root.atTop ? parent.top : undefined
                         width: barRow.barWidth
                         // cava's raw config outputs 0..1000
                         readonly property real taper: Math.pow(Math.sin(Math.PI * (index + 0.5) / barRow.mirrored.length), 0.7)
                         // scaled to the music's own peak; drops (CavaFeed) make them stand taller
                         height: Math.max(2, Math.min(1, (barRow.mirrored[index] ?? 0) / CavaFeed.peak * (1 + CavaFeed.dropPulse * 0.6)) * root.maxHeight * taper)
-                        // round on top, square at the bottom: they stand flat on the edge
-                        topLeftRadius: width / 2
-                        topRightRadius: width / 2
+                        // round at the free end, square where they stand on the edge
+                        topLeftRadius: root.atTop ? 0 : width / 2
+                        topRightRadius: root.atTop ? 0 : width / 2
+                        bottomLeftRadius: root.atTop ? width / 2 : 0
+                        bottomRightRadius: root.atTop ? width / 2 : 0
                         readonly property bool overWin: visWin.overWindow(barRow.x + x + width / 2)
                         color: overWin ? Qt.lighter(Appearance.colors.colPrimary, 1.5)   // a light tint of the wallpaper's colour over windows
                                        : ColorUtils.transparentize(Appearance.colors.colPrimary, 0.15)

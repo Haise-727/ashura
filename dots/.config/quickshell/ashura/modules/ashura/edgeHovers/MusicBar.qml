@@ -42,14 +42,16 @@ Item {
                 if (a) a.volume = Math.max(0, Math.min(2, a.volume + (up ? 0.05 : -0.05)));
             } else if (root.player?.canSeek) {
                 root.player.position = Math.max(0, Math.min(root.player.length, root.player.position + (up ? 5 : -5)));
+                root.player.positionChanged();
             }
         }
     }
 
-    // The position only updates when asked; ask while the bar is up.
+    // The position only updates when asked; ask while the bar is up, paused
+    // or not (a seek while paused must show too).
     Timer {
         interval: 500; repeat: true
-        running: root.visible && (root.player?.isPlaying ?? false)
+        running: root.visible && root.player !== null
         onTriggered: root.player?.positionChanged()
     }
 
@@ -193,6 +195,30 @@ Item {
                 }
             }
 
+            // Auto-resume (AutoPause): whether music paused for a video comes
+            // back when it ends. Accent while a song is waiting to come back;
+            // crossed out when it is off. A click only flips it.
+            RippleButton {
+                visible: Config.options.media.priorityPause
+                implicitWidth: 38; implicitHeight: 38
+                buttonRadius: 19
+                colBackground: "transparent"
+                colBackgroundHover: Appearance.colors.colLayer1Hover
+                onClicked: AutoPause.toggleAutoResume()
+                contentItem: MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: AutoPause.autoResume ? "resume" : "play_disabled"
+                    fill: AutoPause.resumePending ? 1 : 0
+                    iconSize: Appearance.font.pixelSize.huge
+                    color: AutoPause.resumePending ? Appearance.colors.colPrimary : Appearance.colors.colOnLayer0
+                }
+                StyledToolTip {
+                    text: !AutoPause.autoResume ? Translation.tr("Music paused by a video stays paused (click: resume it again)")
+                        : AutoPause.resumePending ? Translation.tr("A song comes back when this sound ends (click: keep it paused)")
+                        : Translation.tr("Music paused by a video comes back when it ends (click: keep it paused)")
+                }
+            }
+
             // Like: the Spotify library for Spotify songs (when signed in),
             // Ashura's own list for everything else.
             RippleButton {
@@ -292,20 +318,33 @@ Item {
             Layout.fillWidth: true
             spacing: 10
             StyledText {
-                text: StringUtils.friendlyTimeForSeconds(root.player?.position ?? 0)
+                // while you drag: where you would land
+                text: StringUtils.friendlyTimeForSeconds(seekSlider.pressed ? seekSlider.value * (root.player?.length ?? 0) : (root.player?.position ?? 0))
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 font.family: Appearance.font.family.numbers
                 color: Appearance.colors.colSubtext
             }
             StyledSlider {
+                id: seekSlider
                 Layout.fillWidth: true
                 configuration: StyledSlider.Configuration.XS
                 enabled: root.player?.canSeek ?? false
                 from: 0
                 to: 1
-                value: (root.player?.length ?? 0) > 0 ? (root.player.position / root.player.length) : 0
+                // Follows the song unless you are holding it. (A plain `value:`
+                // binding is replaced by the first drag, and the slider then
+                // never followed the song again.)
+                Binding on value {
+                    when: !seekSlider.pressed
+                    value: (root.player?.length ?? 0) > 0 ? (root.player.position / root.player.length) : 0
+                    restoreMode: Binding.RestoreNone
+                }
                 tooltipContent: StringUtils.friendlyTimeForSeconds(value * (root.player?.length ?? 0))
-                onMoved: if (root.player?.canSeek) root.player.position = value * root.player.length
+                // One seek when you let go, not one per pixel of the drag.
+                onPressedChanged: if (!pressed && root.player?.canSeek) {
+                    root.player.position = value * root.player.length;
+                    root.player.positionChanged();
+                }
             }
             StyledText {
                 text: StringUtils.friendlyTimeForSeconds(root.player?.length ?? 0)

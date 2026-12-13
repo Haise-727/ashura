@@ -316,6 +316,7 @@ Item { // Bar content region
 
                 SysTray {
                     visible: root.useShortenedForm === 0
+                    showSeparator: false
                     opacity: root.iconAlpha
                     Layout.fillWidth: false
                     Layout.fillHeight: true

@@ -569,7 +569,9 @@ Singleton {
         repeat: true
         running: root.duckOn || root.ducked
         onTriggered: {
-            let loud = root.otherPlayerPlaying;
+            // (a song AutoPause is about to bring back counts too, so this does
+            // not fade in for the moment before it does)
+            let loud = root.otherPlayerPlaying || AutoPause.resumePending;
             for (let i = 0; i < meters.count; i++) {
                 if (loud) break;
                 if ((meters.objectAt(i)?.peak ?? 0) > 0.02) loud = true;

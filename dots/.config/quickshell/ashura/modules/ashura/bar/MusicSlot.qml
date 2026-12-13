@@ -15,7 +15,6 @@ import Quickshell.Hyprland
 //   the play/pause icon   plays or pauses
 //   the text              left: toggles the music bar; middle: play/pause;
 //                         right or forward: next; back: previous
-//   resting on it         the music bar peeks up (EdgeHovers)
 //
 // At rest the title (and the artist, if there is room) end in an ellipsis;
 // under the pointer a long line slides to show its end. Nothing at all while
@@ -29,8 +28,10 @@ Item {
     readonly property string title: StringUtils.cleanMusicTitle(player?.trackTitle) ?? ""
     readonly property string artist: player?.trackArtist ?? ""
     readonly property real progress: Math.max(0, Math.min(1, (player?.length ?? 0) > 0 ? player.position / player.length : 0))
-    visible: player !== null && title.length > 0
-    implicitWidth: visible ? slotWidth : 0
+    // (the condition, not `visible`: that is also false while a parent is hidden)
+    readonly property bool shown: player !== null && title.length > 0
+    visible: shown
+    implicitWidth: shown ? slotWidth : 0
     implicitHeight: Appearance.sizes.baseBarHeight
 
     Timer {
@@ -55,10 +56,10 @@ Item {
             border.width: 1
             border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.65)
         }
-        Rectangle {           // the line bar: a faint track instead
+        Rectangle {           // the line bar and the island: a faint track instead
             anchors.fill: parent
             visible: !root.pill
-            radius: height / 2
+            radius: Config.options.bar.cornerStyle === 2 ? 7 : height / 2
             color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.94)
         }
         // the progress, inside the capsule's outline
@@ -67,18 +68,11 @@ Item {
             y: 1
             height: parent.height - 2
             width: Math.max(height, (parent.width - 2) * root.progress)
-            radius: root.pill && Config.options.bar.cornerStyle === 2 ? 7 : height / 2
+            radius: Config.options.bar.cornerStyle === 2 ? 7 : height / 2
             color: ColorUtils.transparentize(Appearance.colors.colBarAccent, 0.72)
             opacity: root.progress > 0 ? 1 : 0
             Behavior on width { NumberAnimation { duration: 300 } }
         }
-    }
-
-    // Resting on it for a moment brings the music bar up (EdgeHovers).
-    Timer {
-        running: area.containsMouse || playButton.containsMouse
-        interval: 300
-        onTriggered: GlobalStates.musicPeekRequests++
     }
 
     MouseArea {

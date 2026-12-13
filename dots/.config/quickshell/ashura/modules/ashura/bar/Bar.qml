@@ -123,10 +123,16 @@ Scope {
                     Item { id: noBarInput; width: 0; height: 0 }
                     Item {
                         id: hoverMaskRegion
+                        // Ashura: the outermost 3 px along the screen's edge are not
+                        // the bar's: the dashboard's and the music bar's trigger
+                        // strips live there, and a bar on the same layer drawn
+                        // above them would swallow the pointer. (Auto-hide keeps
+                        // the edge: it reveals the bar from there.)
+                        readonly property real edgeGap: Config.options.bar.autoHide.enable ? -Config.options.bar.autoHide.hoverRegionWidth : 3
                         anchors {
                             fill: barContent
-                            topMargin: -Config.options.bar.autoHide.hoverRegionWidth
-                            bottomMargin: -Config.options.bar.autoHide.hoverRegionWidth
+                            topMargin: Config.options.bar.bottom ? -Config.options.bar.autoHide.hoverRegionWidth : hoverMaskRegion.edgeGap
+                            bottomMargin: Config.options.bar.bottom ? hoverMaskRegion.edgeGap : -Config.options.bar.autoHide.hoverRegionWidth
                         }
                     }
 

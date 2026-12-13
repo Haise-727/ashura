@@ -71,9 +71,7 @@ Singleton {
 			}
 
 			// Ashura: the controls follow what is actually playing. A player
-			// that starts takes over (and, with media.onlyOnePlays, the others
-			// pause, so YouTube in the player, Spotify and a browser tab never
-			// talk over each other). A pause only hands over when something
+			// that starts takes over (AutoPause decides which others pause). A pause only hands over when something
 			// else is still playing; otherwise the paused one stays, ready to resume.
 			function onPlaybackStateChanged() {
 				// Ashura: wallpaper music (PaperMusic) never pauses anything; it fades
@@ -84,12 +82,8 @@ Singleton {
 					return;
 				}
 				if (modelData.isPlaying) {
+					// (who pauses whom is AutoPause's job: tiers, resume)
 					root.trackedPlayer = modelData;
-					if (Config.options.media.onlyOnePlays) {
-						for (const p of Mpris.players.values) {
-							if (p && p !== modelData && p.isPlaying && p.canPause && !PaperMusic.isOurs(p)) p.pause();
-						}
-					}
 					return;
 				}
 				if (root.trackedPlayer === modelData) {
