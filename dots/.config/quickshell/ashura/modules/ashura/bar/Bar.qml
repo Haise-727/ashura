@@ -70,9 +70,10 @@ Scope {
                     && !GlobalStates.overviewOpen
                 exclusionMode: ExclusionMode.Ignore
                 exclusiveZone: (barRoot.idleHidden || (Config?.options.bar.autoHide.enable && (!mustShow || !Config?.options.bar.autoHide.pushWindows))) ? 0 :
-                    // Pills and the island end 4 px short of the bar's edge, so
-                    // windows come up to them with the same gap as at the sides.
-                    (["outline", "island"].includes(Config.options.bar.style) ? Appearance.sizes.baseBarHeight - 4
+                    // Pills and the island end short of the bar's edge, so windows
+                    // come up to them with the same gap as at the sides.
+                    (Config.options.bar.style === "island" ? 36
+                        : Config.options.bar.style === "outline" ? Appearance.sizes.baseBarHeight - 4
                         : Appearance.sizes.baseBarHeight + (Config.options.bar.cornerStyle === 1 ? Appearance.sizes.hyprlandGapsOut : 0))
                 WlrLayershell.namespace: "quickshell:bar"
                 // Ashura: with pills or the island the sidebars run up to the top

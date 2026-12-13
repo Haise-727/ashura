@@ -51,6 +51,9 @@ Scope {
     // visible and usable above the panel (the island: its workspaces).
     property bool growBelow: false
     readonly property real growGap: 6
+    // The grow item's height once the panel is out, if it changes then (the
+    // island expands while the dashboard is out); -1: its height as it is.
+    property real growItemHeight: -1
     property bool disabled: false           // another panel does this one's job (the bar's island has its own dashboard)
     property real triggerFraction: 0
     property real triggerFromX: -1
@@ -189,9 +192,11 @@ Scope {
             if (root.grow && root.growItem.QsWindow?.window) {
                 const p = root.growItem.QsWindow.mapFromItem(root.growItem, 0, 0);
                 const winH = root.growItem.QsWindow.window.height;
-                win.growEdge = root.growBelow
-                    ? (root.flip ? winH - p.y : p.y + root.growItem.height) + root.growGap
-                    : (root.flip ? winH - (p.y + root.growItem.height) : p.y);
+                // the item keeps its edge on the screen's side; its far edge
+                // is where it will be with the panel out
+                const h = root.growItemHeight >= 0 ? root.growItemHeight : root.growItem.height;
+                const near = root.flip ? winH - (p.y + root.growItem.height) : p.y;
+                win.growEdge = root.growBelow ? near + h + root.growGap : near;
             }
         }
         Connections {

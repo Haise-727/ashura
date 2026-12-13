@@ -30,8 +30,14 @@ Item {
     // True while the bar must not be see-through (BarFill).
     property bool solid: false
 
+    // 4 px in from the screen's edge; 32 px tall at rest, 40 expanded (hover,
+    // dashboard out) so its circles and icons have room. It grows away from
+    // the edge: down with the bar at the top, up with the bar at the bottom.
     readonly property real capsuleTop: 4
-    readonly property real capsuleHeight: Appearance.sizes.baseBarHeight - 8
+    readonly property real capsuleHeight: 32
+    readonly property real expandedHeight: 40
+    // (Bar.qml reserves capsuleTop + capsuleHeight = 36 px for it: windows
+    // come up to the resting island.)
     readonly property real padX: 20
     property alias dashboard: dashboardPanel
     // The only part of the bar that takes the pointer in this look (Bar.qml's
@@ -170,17 +176,18 @@ Item {
         // with the bar at the top, up with the bar at the bottom.
         readonly property real bridge: dashboardPanel.shown ? dashboardPanel.growGap + 2 : 0
         // (to the card's edge, never onto it)
-        y: Config.options.bar.bottom && bridge > 0 ? capsule.y - bridge : 0
+        y: Config.options.bar.bottom ? Math.min(0, capsule.y - bridge) : 0
         width: capsule.width + 24
         height: Config.options.bar.bottom ? Appearance.sizes.baseBarHeight - y
-            : bridge > 0 ? capsule.y + capsule.height + bridge : Appearance.sizes.baseBarHeight
+            : Math.max(Appearance.sizes.baseBarHeight, capsule.y + capsule.height + bridge)
         HoverHandler { id: hover; onHoveredChanged: root.arm() }
 
         BarFill {
             id: capsule
             anchors.horizontalCenter: parent.horizontalCenter
-            y: root.capsuleTop
-            height: root.capsuleHeight
+            height: showing === "hover" ? root.expandedHeight : root.capsuleHeight
+            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            y: Config.options.bar.bottom ? Appearance.sizes.baseBarHeight - root.capsuleTop - height : root.capsuleTop
             // round, or squarer with Settings, Bar, Shape: Rect (as the pills)
             radius: Config.options.bar.cornerStyle === 2 ? 8 : height / 2
             solid: root.solid
@@ -381,6 +388,7 @@ Item {
         id: dashboardPanel
         anchorItem: capsule
         growItem: capsule
+        growItemHeight: root.expandedHeight     // it is expanded while the dashboard is out
         growBelow: true
         growRadius: capsule.radius
         growBorderColor: capsule.border.color

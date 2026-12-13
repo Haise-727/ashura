@@ -19,6 +19,14 @@
   directory.
 - **Dashboard calendar** is scaled down to fit beside the agenda; it is small
   at 1080p.
+- **Frosted glass** measures only the first screen's wallpaper to pick how
+  strong the bar's tint must be. With a second screen and a very different
+  wallpaper there, its bar may be tinted more or less than it needs.
+- **Music fades.** The fade before an auto-pause and after the resume uses the
+  player's own volume over MPRIS. A player that does not offer it pauses and
+  plays without fading.
+- **Song times.** A player that reports no length (Firefox on many sites) gets
+  no times and no progress in the music bars.
 
 - **Outline transition.** It needs the BiRefNet model, downloaded on first use
   (Settings, Wallpapers, "Prepare transitions now"). Until then every change
