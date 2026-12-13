@@ -370,10 +370,12 @@ Item {
         growBorderColor: capsule.border.color
         attached: false
         holdHovered: hover.hovered
-        // The top edge above the island. Worked out from its resting width,
-        // not its live one: a strip that resized with every frame of the
-        // island's animation made the whole thing stutter.
-        readonly property real reach: capsule.restWidth / 2 + 40
+        // The top edge above the island, as wide as the island gets when
+        // expanded, so the pointer can go up into the edge anywhere over it
+        // without the island or the dashboard closing. Worked out from the
+        // layers' fixed widths, never the live one: a strip that resized with
+        // every frame of the island's animation made the whole thing stutter.
+        readonly property real reach: Math.max(capsule.restWidth, hoverRow.implicitWidth + root.padX * 2) / 2 + 24
         triggerFromX: { root.width; return root.mapToItem(null, root.width / 2, 0).x - reach; }
         triggerToX: { root.width; return root.mapToItem(null, root.width / 2, 0).x + reach; }
     }
