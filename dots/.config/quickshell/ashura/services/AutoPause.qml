@@ -99,7 +99,7 @@ Singleton {
         let list = root.held.filter(h => Mpris.players.values.includes(h.player));
         for (const p of Mpris.players.values) {
             if (!p.isPlaying || !p.canPause || root.tierOf(p) !== 2) continue;
-            p.pause();
+            root.fadeOutAndPause(p);
             if (!list.some(h => h.player === p)) list.push({ player: p, at: now });
         }
         root.held = list;
@@ -115,11 +115,61 @@ Singleton {
         if (now - last.at > root.resumeWindowMs) return;
         if (last.player.playbackState !== MprisPlaybackState.Paused || !last.player.canPlay) return;
         root.resuming = [last.player];
-        last.player.play();
+        root.playAndFadeIn(last.player);
         clearResuming.restart();
     }
     Timer { id: clearResuming; interval: 3000; onTriggered: root.resuming = [] }
 
+
+    // ---------------------------------------------------------------- fades
+    // Music paused or resumed here fades (the player's own volume, where it
+    // has one) instead of cutting. After a fade out the volume is put back at
+    // once, the player being paused, so nothing is ever left silent.
+    readonly property int fadeOutMs: 500
+    readonly property int fadeInMs: 900
+    property var fades: []                  // [{ player, from, to, start, ms, done }]
+    property var baseVolume: ({})           // dbus name -> its volume before a fade
+    function canFade(p) { return p.volumeSupported && p.canControl; }
+    function fadeTo(p, to, ms, done) {
+        const list = root.fades.filter(f => f.player !== p);
+        list.push({ player: p, from: p.volume, to: to, start: Date.now(), ms: ms, done: done });
+        root.fades = list;
+    }
+    function fadeOutAndPause(p) {
+        if (!root.canFade(p)) { p.pause(); return; }
+        const key = p.dbusName;
+        if (!(key in root.baseVolume)) root.baseVolume[key] = p.volume;
+        root.fadeTo(p, 0, root.fadeOutMs, () => {
+            p.pause();
+            p.volume = root.baseVolume[key];
+            delete root.baseVolume[key];
+        });
+    }
+    function playAndFadeIn(p) {
+        if (!root.canFade(p)) { p.play(); return; }
+        const key = p.dbusName;
+        const target = (key in root.baseVolume) ? root.baseVolume[key] : p.volume;
+        root.baseVolume[key] = target;      // a hold during the fade in keeps the real volume
+        p.volume = 0;
+        p.play();
+        root.fadeTo(p, target, root.fadeInMs, () => { delete root.baseVolume[key]; });
+    }
+    Timer {
+        interval: 50
+        repeat: true
+        running: root.fades.length > 0
+        onTriggered: {
+            const now = Date.now(), keep = [];
+            for (const f of root.fades) {
+                if (!Mpris.players.values.includes(f.player)) continue;     // gone mid-fade
+                const t = Math.min(1, (now - f.start) / f.ms);
+                f.player.volume = f.from + (f.to - f.from) * t;
+                if (t < 1) keep.push(f);
+                else if (f.done) f.done();
+            }
+            root.fades = keep;
+        }
+    }
 
     // ---------------------------------------------------------------- players
     // A player must keep playing for a moment before it counts, so a blip

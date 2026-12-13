@@ -17,8 +17,8 @@ Item { // Bar content region
     property real useShortenedForm: (Appearance.sizes.barHellaShortenScreenWidthThreshold >= screen?.width) ? 2 : (Appearance.sizes.barShortenScreenWidthThreshold >= screen?.width) ? 1 : 0
     // Ashura: the bar's look (Config bar.style).
     //   line     one plain bar: the 阿 mark, the window title in a fixed slot and
-    //            the workspaces as ticks on the left, the clock in the middle,
-    //            the song, tray, indicators and battery on the right
+    //            the workspaces on the left, the clock in the middle, the song,
+    //            tray, status icons and battery on the right
     //   outline  the same pieces, each group in its own outlined pill
     //   island   one small island in the middle that grows for news
     //            (Island.qml); no bar
@@ -317,7 +317,7 @@ Item { // Bar content region
                 SysTray {
                     visible: root.useShortenedForm === 0
                     showSeparator: false
-                    opacity: root.iconAlpha
+                    // (no quiet fade here: app icons just looked darkened)
                     Layout.fillWidth: false
                     Layout.fillHeight: true
                     Layout.rightMargin: 4

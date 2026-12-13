@@ -318,6 +318,7 @@ Item {
             Layout.fillWidth: true
             spacing: 10
             StyledText {
+                visible: MprisController.timesKnown(root.player)
                 // while you drag: where you would land
                 text: StringUtils.friendlyTimeForSeconds(seekSlider.pressed ? seekSlider.value * (root.player?.length ?? 0) : (root.player?.position ?? 0))
                 font.pixelSize: Appearance.font.pixelSize.smaller
@@ -328,7 +329,7 @@ Item {
                 id: seekSlider
                 Layout.fillWidth: true
                 configuration: StyledSlider.Configuration.XS
-                enabled: root.player?.canSeek ?? false
+                enabled: (root.player?.canSeek ?? false) && MprisController.timesKnown(root.player)
                 from: 0
                 to: 1
                 // Follows the song unless you are holding it. (A plain `value:`
@@ -336,7 +337,7 @@ Item {
                 // never followed the song again.)
                 Binding on value {
                     when: !seekSlider.pressed
-                    value: (root.player?.length ?? 0) > 0 ? (root.player.position / root.player.length) : 0
+                    value: MprisController.timesKnown(root.player) ? Math.min(1, root.player.position / root.player.length) : 0
                     restoreMode: Binding.RestoreNone
                 }
                 tooltipContent: StringUtils.friendlyTimeForSeconds(value * (root.player?.length ?? 0))
@@ -347,6 +348,7 @@ Item {
                 }
             }
             StyledText {
+                visible: MprisController.timesKnown(root.player)
                 text: StringUtils.friendlyTimeForSeconds(root.player?.length ?? 0)
                 font.pixelSize: Appearance.font.pixelSize.smaller
                 font.family: Appearance.font.family.numbers

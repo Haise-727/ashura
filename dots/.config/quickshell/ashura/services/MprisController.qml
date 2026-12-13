@@ -78,7 +78,7 @@ Singleton {
 				// under other sound instead, and only takes the controls when nothing
 				// else is playing.
 				if (PaperMusic.isOurs(modelData)) {
-					if (modelData.isPlaying && !root.trackedPlayer?.isPlaying) root.trackedPlayer = modelData;
+					if (modelData.isPlaying && !root.trackedPlayer?.isPlaying && root.paperMayLead()) root.trackedPlayer = modelData;
 					return;
 				}
 				if (modelData.isPlaying) {
@@ -87,7 +87,12 @@ Singleton {
 					return;
 				}
 				if (root.trackedPlayer === modelData) {
-					const other = Mpris.players.values.find(p => p && p !== modelData && p.isPlaying);
+					// Hand over to something else that plays; wallpaper music only
+					// when it can really be heard (not turned down under other
+					// sound, and no paused song about to come back): otherwise its
+					// name flashed in the music bars between a video and the song.
+					const other = Mpris.players.values.find(p => p && p !== modelData && p.isPlaying
+						&& (!PaperMusic.isOurs(p) || root.paperMayLead()));
 					if (other) root.trackedPlayer = other;
 				}
 			}
@@ -153,6 +158,12 @@ Singleton {
 		}
 	}
 
+	// Whether a player's times mean anything: some (Firefox on many sites)
+	// report no length, and their position is then a guess. Without times the
+	// music bars show none rather than "0:10 / 0:10".
+	function timesKnown(p) { return !!p && (p.lengthSupported ?? true) && (p.length ?? 0) > 0.5; }
+	// Wallpaper music may take the controls only while it is actually heard.
+	function paperMayLead() { return !PaperMusic.ducked && !AutoPause.resumePending; }
 	property bool canChangeVolume: this.activePlayer && this.activePlayer.volumeSupported && this.activePlayer.canControl;
 
 	property bool loopSupported: this.activePlayer && this.activePlayer.loopSupported && this.activePlayer.canControl;

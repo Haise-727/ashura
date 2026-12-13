@@ -8,11 +8,11 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 
-// The workspaces as thin ticks: the active one is taller and in the accent
-// colour, an occupied one is in ink, an empty one is short and quiet. No
-// numbers, no icons. With `boxes` (the island under the pointer) each tick is
-// a small box instead, easy to hit, holding the app icon of its biggest
-// window. Click to go there, scroll to step, right click for the overview.
+// The island's workspaces. At rest, thin ticks: the active one is taller and in
+// the accent colour, an occupied one is in ink, an empty one is short and
+// quiet. With `boxes` (the island expanded) each is a circle instead, easy to
+// hit, with the app icon of its biggest window or the workspace's number.
+// Click to go there, scroll to step, right click for the overview.
 MouseArea {
     id: root
     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(root.QsWindow.window?.screen)
@@ -63,8 +63,13 @@ MouseArea {
                     width: 24
                     height: 24
                     radius: 12
-                    color: cell.active ? Appearance.colors.colBarAccent
+                    // The active one: a soft accent fill and an accent ring, so its
+                    // icon keeps the same tint as the others (a solid accent fill
+                    // needed a dark icon, which looked darkened).
+                    color: cell.active ? ColorUtils.transparentize(Appearance.colors.colBarAccent, 0.7)
                         : ColorUtils.transparentize(Appearance.colors.colBarInk, cell.hovered ? 0.8 : cell.occupied ? 0.88 : 0.94)
+                    border.width: cell.active ? 1.5 : 0
+                    border.color: Appearance.colors.colBarAccent
                     Behavior on color { ColorAnimation { duration: 150 } }
                     readonly property var win: wsModel.biggestWindow[cell.index] ?? null
 
@@ -88,7 +93,7 @@ MouseArea {
                             implicitWidth: appIcon.implicitWidth
                             implicitHeight: appIcon.implicitHeight
                             source: appIcon
-                            colorizationColor: cell.active ? Appearance.m3colors.m3onPrimary : Appearance.colors.colBarInk
+                            colorizationColor: Appearance.colors.colBarInk
                             colorization: Config.options.bar.workspaces.monochromeIcons ? 0.8 : 0.5
                             brightness: 0
                             maskEnabled: true
@@ -101,7 +106,7 @@ MouseArea {
                         text: wsModel.getWorkspaceIdAt(cell.index)
                         font.pixelSize: Appearance.font.pixelSize.smaller
                         font.weight: cell.active ? Font.Bold : Font.Medium
-                        color: cell.active ? Appearance.m3colors.m3onPrimary : Appearance.colors.colBarQuiet
+                        color: cell.active ? Appearance.colors.colBarInk : Appearance.colors.colBarQuiet
                     }
                 }
                 Rectangle {

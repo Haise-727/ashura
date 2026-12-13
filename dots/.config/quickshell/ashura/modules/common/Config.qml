@@ -193,8 +193,8 @@ Singleton {
                     property bool enable: true
                     property int seconds: 10
                 }
-                // Ashura: the bar's look. "line": one plain full bar with ticks for
-                // the workspaces; "outline": each group in its own outlined pill;
+                // Ashura: the bar's look. "line": one plain full bar; "outline":
+                // the same pieces, each group in its own outlined pill;
                 // "island": one small island in the middle that grows for news
                 // (notifications, a new song, the battery) and for the pointer;
                 // "classic": rounded pills in a full bar.

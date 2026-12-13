@@ -873,20 +873,39 @@ Scope {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
-                                StyledText { text: root.time(root.player?.position); font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext }
+                                // Times only when the player gives a real length; the
+                                // slider follows the song unless held, and seeks once
+                                // on release (as in the music bar).
+                                StyledText {
+                                    visible: MprisController.timesKnown(root.player)
+                                    text: root.time(fullSeek.pressed ? fullSeek.value * (root.player?.length ?? 0) : root.player?.position)
+                                    font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext
+                                }
                                 StyledSlider {
+                                    id: fullSeek
                                     Layout.fillWidth: true
                                     configuration: StyledSlider.Configuration.XS
-                                    enabled: root.player?.canSeek ?? false
+                                    enabled: (root.player?.canSeek ?? false) && MprisController.timesKnown(root.player)
                                     from: 0; to: 1
-                                    value: (root.player?.length ?? 0) > 0 ? root.player.position / root.player.length : 0
-                                    onMoved: if (root.player?.canSeek) root.player.position = value * root.player.length
+                                    Binding on value {
+                                        when: !fullSeek.pressed
+                                        value: MprisController.timesKnown(root.player) ? Math.min(1, root.player.position / root.player.length) : 0
+                                        restoreMode: Binding.RestoreNone
+                                    }
+                                    onPressedChanged: if (!pressed && root.player?.canSeek) {
+                                        root.player.position = value * root.player.length;
+                                        root.player.positionChanged();
+                                    }
                                 }
-                                StyledText { text: root.time(root.player?.length); font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext }
+                                StyledText {
+                                    visible: MprisController.timesKnown(root.player)
+                                    text: root.time(root.player?.length)
+                                    font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext
+                                }
                             }
                             Timer {
                                 interval: 500; repeat: true
-                                running: GlobalStates.musicPlayerOpen && (root.player?.isPlaying ?? false)
+                                running: GlobalStates.musicPlayerOpen && root.player !== null
                                 onTriggered: root.player?.positionChanged()
                             }
 

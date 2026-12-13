@@ -23,7 +23,9 @@ MouseArea {
 
     BatteryPanel {
         anchorItem: root
-        targetHovered: root.containsMouse
+        // not while the dashboard is out (crossing the island's battery on the
+        // way down to it opened this panel beside the dashboard)
+        targetHovered: root.containsMouse && !GlobalStates.dashboardOpen
         openDelay: 300
     }
 }

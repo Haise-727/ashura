@@ -36,7 +36,7 @@ ContentPage {
         ConfigSwitch {
             buttonIcon: "contrast"
             text: Translation.tr("Quiet icons")
-            subtext: Translation.tr("The tray and status icons rest dimmer and come up when the pointer is on the bar or something needs you")
+            subtext: Translation.tr("The status icons (keyboard, network, volume) rest dimmer and come up when the pointer is on the bar or something needs you")
             checked: Config.options.bar.quietIcons
             onCheckedChanged: Config.options.bar.quietIcons = checked
         }

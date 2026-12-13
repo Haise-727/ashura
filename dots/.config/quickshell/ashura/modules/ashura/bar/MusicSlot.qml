@@ -27,7 +27,7 @@ Item {
     readonly property MprisPlayer player: MprisController.activePlayer
     readonly property string title: StringUtils.cleanMusicTitle(player?.trackTitle) ?? ""
     readonly property string artist: player?.trackArtist ?? ""
-    readonly property real progress: Math.max(0, Math.min(1, (player?.length ?? 0) > 0 ? player.position / player.length : 0))
+    readonly property real progress: MprisController.timesKnown(player) ? Math.max(0, Math.min(1, player.position / player.length)) : 0
     // (the condition, not `visible`: that is also false while a parent is hidden)
     readonly property bool shown: player !== null && title.length > 0
     visible: shown
