@@ -85,8 +85,11 @@ Scope {
                 WlrLayershell.layer: floatingLook ? WlrLayer.Overlay : WlrLayer.Top
                 implicitHeight: Appearance.sizes.barHeight + Appearance.rounding.screenRounding
                 mask: Region {
-                    // nothing to click while it hides over a fullscreen window
-                    item: barRoot.floatingLook && barRoot.fullscreenHere ? noBarInput : hoverMaskRegion
+                    // nothing to click while it hides over a fullscreen window;
+                    // in the island look only the island (the sidebars run up
+                    // under the rest of the bar, and their buttons must get the clicks)
+                    item: barRoot.floatingLook && barRoot.fullscreenHere ? noBarInput
+                        : (barContent.islandInput ?? hoverMaskRegion)
                 }
                 color: "transparent"
 

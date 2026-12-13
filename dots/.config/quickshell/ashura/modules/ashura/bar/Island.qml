@@ -34,6 +34,18 @@ Item {
     readonly property real capsuleHeight: Appearance.sizes.baseBarHeight - 8
     readonly property real padX: 20
     property alias dashboard: dashboardPanel
+    // The only part of the bar that takes the pointer in this look (Bar.qml's
+    // input mask): the island and its hover zone, less the 3 px along the
+    // screen's edge (the dashboard's trigger strip lives there). Everywhere
+    // else the clicks go through, to the sidebars' buttons under the bar.
+    readonly property Item inputItem: inputArea
+    Item {
+        id: inputArea
+        x: zone.x
+        width: zone.width
+        y: zone.y + (Config.options.bar.bottom ? 0 : 3)
+        height: zone.height - 3
+    }
 
     // ---- news ---------------------------------------------------------
     QtObject {
@@ -154,10 +166,14 @@ Item {
     Item {
         id: zone
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
+        // With the dashboard out the zone reaches across the gap to it: down
+        // with the bar at the top, up with the bar at the bottom.
+        readonly property real bridge: dashboardPanel.shown ? dashboardPanel.growGap + 2 : 0
+        // (to the card's edge, never onto it)
+        y: Config.options.bar.bottom && bridge > 0 ? capsule.y - bridge : 0
         width: capsule.width + 24
-        height: dashboardPanel.shown ? capsule.y + capsule.height + dashboardPanel.growGap + 2
-            : Appearance.sizes.baseBarHeight
+        height: Config.options.bar.bottom ? Appearance.sizes.baseBarHeight - y
+            : bridge > 0 ? capsule.y + capsule.height + bridge : Appearance.sizes.baseBarHeight
         HoverHandler { id: hover; onHoveredChanged: root.arm() }
 
         BarFill {

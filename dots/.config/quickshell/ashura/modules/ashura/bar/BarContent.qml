@@ -264,10 +264,14 @@ Item { // Bar content region
         }
     }
 
+    // In the island look only the island takes the pointer (Bar.qml's mask).
+    readonly property Item islandInput: root.island ? (islandLoader.item?.inputItem ?? null) : null
+
     // The island (its own dashboard, news and hover). Above the two side
     // areas: the right one is declared later and covered the island's right
     // half, so hover ended there and the island closed under the pointer.
     Loader {
+        id: islandLoader
         anchors.fill: parent
         z: 10
         active: root.island

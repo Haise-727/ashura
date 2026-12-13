@@ -198,7 +198,7 @@ Singleton {
                 // "island": one small island in the middle that grows for news
                 // (notifications, a new song, the battery) and for the pointer;
                 // "classic": rounded pills in a full bar.
-                property string style: "line"
+                property string style: "island"
                 // Frosted glass: the fills let a blurred wallpaper through, as
                 // much as the text allows (services/BarGlass.qml).
                 property bool glass: true
