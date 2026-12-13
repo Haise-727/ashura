@@ -16,6 +16,11 @@ Item {
     required property var scopeRoot
     property int sidebarPadding: 10
     anchors.fill: parent
+    // With pills or the island the sidebar runs up behind the bar (not when
+    // pinned or detached): the contents start below the bar, the band above
+    // stays blank.
+    anchors.topMargin: ["outline", "island"].includes(Config.options.bar.style) && !root.scopeRoot.pin && !root.scopeRoot.detach
+        ? Appearance.sizes.barHeight : 0
     property bool translatorEnabled: Config.options.sidebar.translator.enable
     property bool animeEnabled: Config.options.policies.weeb !== 0
     property bool animeCloset: Config.options.policies.weeb === 2

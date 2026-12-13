@@ -78,6 +78,9 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: sidebarPadding
+            // With pills or the island the sidebar runs up behind the bar: its
+            // contents start below the bar, the band above stays blank.
+            anchors.topMargin: sidebarPadding + (["outline", "island"].includes(Config.options.bar.style) ? Appearance.sizes.barHeight : 0)
             spacing: sidebarPadding
 
             SystemButtonRow {

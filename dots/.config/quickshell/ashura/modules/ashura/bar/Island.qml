@@ -145,197 +145,192 @@ Item {
     // crossfade while the capsule's width eases to the new layer's width. The
     // layers never re-lay themselves out while it moves (that stuttered).
     readonly property string timeShort: DateTime.time.replace(/\s*[AaPp]\.?[Mm]\.?$/, "")
-    BarFill {
-        id: capsule
+
+    // The island's hover zone: the capsule plus a margin round it, up to the
+    // screen's edge, and (while the dashboard is out) down across the gap to
+    // it. Moving within it never closes anything; only pixel-perfect aim kept
+    // a narrower one open. The capsule is its child, so hover over anything in
+    // the capsule counts too.
+    Item {
+        id: zone
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.capsuleTop
-        height: root.capsuleHeight
-        radius: height / 2
-        solid: root.solid
-        border.width: 1
-        border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.86)
-        clip: true
-
-        // The dashboard being out counts as hover: the island stays wide with it.
-        readonly property string showing: news.current !== null ? "news"
-            : (hover.hovered || bridge.hovered || dashboardPanel.shown) ? "hover" : "rest"
-        readonly property real restWidth: restRow.implicitWidth + root.padX * 2
-        width: showing === "news" ? Math.max(restWidth, newsRow.implicitWidth + root.padX * 2)
-            : showing === "hover" ? hoverRow.implicitWidth + root.padX * 2
-            : restWidth
-        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-
+        y: 0
+        width: capsule.width + 24
+        height: dashboardPanel.shown ? capsule.y + capsule.height + dashboardPanel.growGap + 2
+            : Appearance.sizes.baseBarHeight
         HoverHandler { id: hover; onHoveredChanged: root.arm() }
-        MouseArea {
-            anchors.fill: parent
-            // A click while news shows closes it; otherwise it holds the dashboard open.
-            onPressed: news.current !== null ? news.dismiss() : dashboardPanel.pinned = !dashboardPanel.pinned
-            z: -1
-        }
 
-        // Rest: the ticks, the time (no am/pm), the battery.
-        IslandLayer {
-            id: restRow
-            name: "rest"
-            showing: capsule.showing
-            WorkspaceTicks {
-                anchors.verticalCenter: parent.verticalCenter
-                height: capsule.height
-            }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.timeShort
-                font.pixelSize: Appearance.font.pixelSize.large
-                font.weight: Font.DemiBold
-                color: Appearance.colors.colBarInk
-            }
-            BatteryIndicator {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: Battery.available
-            }
-        }
+        BarFill {
+            id: capsule
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.capsuleTop
+            height: root.capsuleHeight
+            radius: height / 2
+            solid: root.solid
+            border.width: 1
+            border.color: ColorUtils.transparentize(Appearance.colors.colBarInk, 0.86)
+            clip: true
 
-        // Hover (and while the dashboard is out): the clock in the very middle
-        // with the full time and the date; on its left the window title and
-        // the workspaces as circles; on its right a small music icon and the
-        // battery. Both sides get the same width, so the clock stays centred.
-        IslandLayer {
-            id: hoverRow
-            name: "hover"
-            showing: capsule.showing
-            readonly property real side: Math.max(hoverLeft.implicitWidth, hoverRight.implicitWidth)
-            Item {
-                anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: hoverRow.side
-                implicitHeight: capsule.height
-                Row {
-                    id: hoverLeft
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 14
-                    ActiveWindow {
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: capsule.height
-                        slotWidth: 170
-                        showSearchIcon: false
-                    }
-                    WorkspaceTicks {
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: capsule.height
-                        boxes: true
-                    }
+            // The dashboard being out counts as hover: the island stays wide with it.
+            readonly property string showing: news.current !== null ? "news"
+                : (hover.hovered || dashboardPanel.shown) ? "hover" : "rest"
+            readonly property real restWidth: restRow.implicitWidth + root.padX * 2
+            width: showing === "news" ? Math.max(restWidth, newsRow.implicitWidth + root.padX * 2)
+                : showing === "hover" ? hoverRow.implicitWidth + root.padX * 2
+                : restWidth
+            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+            MouseArea {
+                anchors.fill: parent
+                // A click while news shows closes it; otherwise it holds the dashboard open.
+                onPressed: news.current !== null ? news.dismiss() : dashboardPanel.pinned = !dashboardPanel.pinned
+                z: -1
+            }
+
+            // Rest: the workspace ticks, the time (no am/pm) and the battery.
+            // Kept narrow: nothing else.
+            IslandLayer {
+                id: restRow
+                name: "rest"
+                showing: capsule.showing
+                WorkspaceTicks {
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: capsule.height
                 }
-            }
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: DateTime.time
+                    text: root.timeShort
                     font.pixelSize: Appearance.font.pixelSize.large
                     font.weight: Font.DemiBold
                     color: Appearance.colors.colBarInk
                 }
+                BatteryIndicator {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: Battery.available
+                }
+            }
+
+            // Hover (and while the dashboard is out): a dot in the very middle
+            // between the time and the date. On the left the 阿 mark, the
+            // window title, the workspaces as circles and the time; on the
+            // right the date, the song, the icons and the battery. Both sides
+            // get the same width, so the dot stays centred.
+            IslandLayer {
+                id: hoverRow
+                name: "hover"
+                showing: capsule.showing
+                spacing: 10
+                readonly property real side: Math.max(hoverLeft.implicitWidth, hoverRight.implicitWidth)
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: hoverRow.side
+                    implicitHeight: capsule.height
+                    Row {
+                        id: hoverLeft
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 14
+                        LeftSidebarButton {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        ActiveWindow {
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: capsule.height
+                            slotWidth: 160
+                            showSearchIcon: false
+                        }
+                        WorkspaceTicks {
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: capsule.height
+                            boxes: true
+                        }
+                        StyledText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: DateTime.time
+                            font.pixelSize: Appearance.font.pixelSize.large
+                            font.weight: Font.DemiBold
+                            color: Appearance.colors.colBarInk
+                        }
+                    }
+                }
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: DateTime.longDate
+                    text: "•"
                     font.pixelSize: Appearance.font.pixelSize.small
                     color: Appearance.colors.colBarQuiet
                 }
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: hoverRow.side
+                    implicitHeight: capsule.height
+                    Row {
+                        id: hoverRight
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        spacing: 14
+                        StyledText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: DateTime.longDate
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            color: Appearance.colors.colBarQuiet
+                        }
+                        MusicSlot {
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: capsule.height + 8      // its own capsule sits 4 px in
+                            slotWidth: 200
+                        }
+                        IslandIcons {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
             }
-            Item {
-                anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: hoverRow.side
-                implicitHeight: capsule.height
-                Row {
-                    id: hoverRight
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    spacing: 10
-                    // The song as one small icon: click for the music bar,
-                    // rest on it for a moment and the music bar peeks up.
-                    BarIcon {
-                        id: musicIcon
-                        visible: MprisController.activePlayer !== null
-                        anchors.verticalCenter: parent.verticalCenter
-                        action: () => { Hyprland.dispatch(`hl.dsp.global("quickshell:musicBarToggle")`); }
-                        MaterialSymbol {
-                            fill: 1
-                            text: MprisController.activePlayer?.isPlaying ? "music_note" : "pause"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: Appearance.colors.colBarInk
-                        }
-                        Timer {
-                            running: musicIcon.containsMouse
-                            interval: 300
-                            onTriggered: GlobalStates.musicPeekRequests++
-                        }
+
+            // News: an icon (or the app's picture), the line, a quiet second line.
+            IslandLayer {
+                id: newsRow
+                name: "news"
+                showing: capsule.showing
+                spacing: 10
+
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 20
+                    height: 20
+                    Image {
+                        anchors.fill: parent
+                        visible: !!(news.current?.image)
+                        source: news.current?.image ?? ""
+                        sourceSize: Qt.size(40, 40)
+                        fillMode: Image.PreserveAspectFit
                     }
-                    BatteryIndicator {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: Battery.available
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        visible: !!(news.current?.icon)
+                        fill: 1
+                        text: news.current?.icon ?? ""
+                        iconSize: Appearance.font.pixelSize.larger + 2
+                        color: news.current?.tone === "error" ? Appearance.colors.colError : Appearance.colors.colBarAccent
                     }
+                }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: news.current?.text ?? ""
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    font.weight: Font.DemiBold
+                    color: news.current?.tone === "error" ? Appearance.colors.colError : Appearance.colors.colBarInk
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, 320)
+                }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: (news.current?.sub ?? "").length > 0
+                    text: news.current?.sub ?? ""
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colBarQuiet
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, 180)
                 }
             }
         }
-
-        // News: an icon (or the app's picture), the line, a quiet second line.
-        IslandLayer {
-            id: newsRow
-            name: "news"
-            showing: capsule.showing
-            spacing: 10
-
-            Item {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 20
-                height: 20
-                Image {
-                    anchors.fill: parent
-                    visible: !!(news.current?.image)
-                    source: news.current?.image ?? ""
-                    sourceSize: Qt.size(40, 40)
-                    fillMode: Image.PreserveAspectFit
-                }
-                MaterialSymbol {
-                    anchors.centerIn: parent
-                    visible: !!(news.current?.icon)
-                    fill: 1
-                    text: news.current?.icon ?? ""
-                    iconSize: Appearance.font.pixelSize.larger + 2
-                    color: news.current?.tone === "error" ? Appearance.colors.colError : Appearance.colors.colBarAccent
-                }
-            }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: news.current?.text ?? ""
-                font.pixelSize: Appearance.font.pixelSize.small
-                font.weight: Font.DemiBold
-                color: news.current?.tone === "error" ? Appearance.colors.colError : Appearance.colors.colBarInk
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, 320)
-            }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: (news.current?.sub ?? "").length > 0
-                text: news.current?.sub ?? ""
-                font.pixelSize: Appearance.font.pixelSize.small
-                color: Appearance.colors.colBarQuiet
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, 180)
-            }
-        }
-    }
-
-    // The gap between the island and the dashboard under it: hovering it
-    // counts as hovering the island, so crossing it never closes the
-    // dashboard. Only there while the dashboard is out.
-    Item {
-        id: bridgeArea
-        visible: dashboardPanel.shown
-        x: capsule.x
-        y: capsule.y + capsule.height
-        width: capsule.width
-        height: dashboardPanel.growGap + 2
-        HoverHandler { id: bridge }
     }
 
     // ---- the dashboard, dropping out from under the island -----------------
@@ -349,7 +344,7 @@ Item {
         growRadius: capsule.radius
         growBorderColor: capsule.border.color
         attached: false
-        holdHovered: hover.hovered || bridge.hovered
+        holdHovered: hover.hovered
         // The top edge above the island. Worked out from its resting width,
         // not its live one: a strip that resized with every frame of the
         // island's animation made the whole thing stutter.

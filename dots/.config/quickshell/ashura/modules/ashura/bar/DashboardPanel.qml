@@ -521,7 +521,6 @@ HoverPanel {
         BatteryGlyph {
             bodyHeight: 44
             ink: Appearance.colors.colOnLayer2
-            hole: Appearance.colors.colLayer2
         }
         SubLabel {
             readonly property real secs: Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty

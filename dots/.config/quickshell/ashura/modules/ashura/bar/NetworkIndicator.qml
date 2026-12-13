@@ -83,9 +83,12 @@ MouseArea {
         }
         readonly property real step: 8
         Layout.alignment: Qt.AlignVCenter
-        implicitWidth: ch.active ? 9 : 0
+        // Its room is always kept, so traffic starting or stopping never
+        // moves anything else on the bar; idle, it is just invisible.
+        implicitWidth: 9
         implicitHeight: 20
-        visible: ch.active
+        opacity: ch.active ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 150 } }
         clip: true
         property real offset: 0
         NumberAnimation on offset {

@@ -386,16 +386,18 @@ Item { // Bar content region
                 }
             }
 
-            // The song: a pill of its own in the outlined bar.
+            // The song: its own capsule, which is also its progress (MusicSlot
+            // draws it; in the outlined bar with the pills' outline).
             BarGroup {
                 visible: !root.classic && root.useShortenedForm === 0 && MprisController.activePlayer !== null && musicSlot.title.length > 0
-                plain: !root.pills
-                padding: root.pills ? 14 : 0
-                solid: root.solidNow
+                plain: true
+                padding: 0
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.rightMargin: root.pills ? 0 : 10
                 MusicSlot {
                     id: musicSlot
+                    pill: root.pills
+                    solid: root.solidNow
                     Layout.alignment: Qt.AlignVCenter
                 }
             }

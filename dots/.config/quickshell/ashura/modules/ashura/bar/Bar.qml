@@ -70,11 +70,23 @@ Scope {
                     && !GlobalStates.overviewOpen
                 exclusionMode: ExclusionMode.Ignore
                 exclusiveZone: (barRoot.idleHidden || (Config?.options.bar.autoHide.enable && (!mustShow || !Config?.options.bar.autoHide.pushWindows))) ? 0 :
-                    Appearance.sizes.baseBarHeight + (Config.options.bar.cornerStyle === 1 ? Appearance.sizes.hyprlandGapsOut : 0)
+                    // Pills and the island end 4 px short of the bar's edge, so
+                    // windows come up to them with the same gap as at the sides.
+                    (["outline", "island"].includes(Config.options.bar.style) ? Appearance.sizes.baseBarHeight - 4
+                        : Appearance.sizes.baseBarHeight + (Config.options.bar.cornerStyle === 1 ? Appearance.sizes.hyprlandGapsOut : 0))
                 WlrLayershell.namespace: "quickshell:bar"
+                // Ashura: with pills or the island the sidebars run up to the top
+                // of the screen and the bar must stay above them, so it lives on
+                // the overlay layer (newer surfaces win within a layer, and a
+                // sidebar maps after the bar). The overlay is above fullscreen
+                // windows too, so there the bar hides itself (barContent below).
+                readonly property bool floatingLook: ["outline", "island"].includes(Config.options.bar.style)
+                readonly property bool fullscreenHere: Hyprland.monitorFor(barRoot.screen)?.activeWorkspace?.hasFullscreen ?? false
+                WlrLayershell.layer: floatingLook ? WlrLayer.Overlay : WlrLayer.Top
                 implicitHeight: Appearance.sizes.barHeight + Appearance.rounding.screenRounding
                 mask: Region {
-                    item: hoverMaskRegion
+                    // nothing to click while it hides over a fullscreen window
+                    item: barRoot.floatingLook && barRoot.fullscreenHere ? noBarInput : hoverMaskRegion
                 }
                 color: "transparent"
 
@@ -108,6 +120,7 @@ Scope {
                         bottomMargin: (Config.options.interactions.deadPixelWorkaround.enable && barRoot.anchors.bottom) * 1
                     }
 
+                    Item { id: noBarInput; width: 0; height: 0 }
                     Item {
                         id: hoverMaskRegion
                         anchors {
@@ -119,6 +132,7 @@ Scope {
 
                     BarContent {
                         id: barContent
+                        visible: !(barRoot.floatingLook && barRoot.fullscreenHere)
                         
                         implicitHeight: Appearance.sizes.barHeight
                         anchors {
