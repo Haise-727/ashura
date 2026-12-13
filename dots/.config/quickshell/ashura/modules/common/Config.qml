@@ -201,7 +201,7 @@ Singleton {
                 property string style: "line"
                 // Frosted glass: the fills let a blurred wallpaper through, as
                 // much as the text allows (services/BarGlass.qml).
-                property bool glass: false
+                property bool glass: true
                 // The tray and status icons rest at a lower strength and come
                 // up when the pointer is on the bar or something needs you.
                 property bool quietIcons: true

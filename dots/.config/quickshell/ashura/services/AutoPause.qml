@@ -123,8 +123,10 @@ Singleton {
 
     // ---------------------------------------------------------------- fades
     // Music paused or resumed here fades (the player's own volume, where it
-    // has one) instead of cutting. After a fade out the volume is put back at
-    // once, the player being paused, so nothing is ever left silent.
+    // has one) instead of cutting. After a fade out the volume is put back once
+    // the player says it is paused, and a moment later: put back at once, it
+    // reached the player before the pause took hold and the last fraction of a
+    // second played out loud.
     readonly property int fadeOutMs: 500
     readonly property int fadeInMs: 900
     property var fades: []                  // [{ player, from, to, start, ms, done }]
@@ -141,11 +143,11 @@ Singleton {
         if (!(key in root.baseVolume)) root.baseVolume[key] = p.volume;
         root.fadeTo(p, 0, root.fadeOutMs, () => {
             p.pause();
-            p.volume = root.baseVolume[key];
-            delete root.baseVolume[key];
+            root.restores = root.restores.filter(r => r.player !== p).concat([{ player: p, key: key, pausedAt: 0, asked: Date.now() }]);
         });
     }
     function playAndFadeIn(p) {
+        root.restores = root.restores.filter(r => r.player !== p);
         if (!root.canFade(p)) { p.play(); return; }
         const key = p.dbusName;
         const target = (key in root.baseVolume) ? root.baseVolume[key] : p.volume;
@@ -153,6 +155,33 @@ Singleton {
         p.volume = 0;
         p.play();
         root.fadeTo(p, target, root.fadeInMs, () => { delete root.baseVolume[key]; });
+    }
+    // Volumes waiting to be put back after a fade-out pause: [{ player, key, pausedAt, asked }]
+    property var restores: []
+    Timer {
+        interval: 100
+        repeat: true
+        running: root.restores.length > 0
+        onTriggered: {
+            const now = Date.now(), keep = [];
+            for (const r of root.restores) {
+                if (!Mpris.players.values.includes(r.player)) { delete root.baseVolume[r.key]; continue; }
+                const put = () => {
+                    if (r.key in root.baseVolume) r.player.volume = root.baseVolume[r.key];
+                    delete root.baseVolume[r.key];
+                };
+                if (!r.player.isPlaying) {
+                    if (r.pausedAt === 0) r.pausedAt = now;
+                    if (now - r.pausedAt >= 400) { put(); continue; }   // paused for a moment: safe
+                } else if (r.pausedAt > 0 || now - r.asked > 3000) {
+                    // playing again (you pressed play), or the pause never came
+                    put();
+                    continue;
+                }
+                keep.push(r);
+            }
+            root.restores = keep;
+        }
     }
     Timer {
         interval: 50
