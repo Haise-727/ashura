@@ -5,31 +5,74 @@ project's windows back the way I left them, Docker in the sidebar, panels that
 open from the screen edges, and music that shows on the desktop while it plays.
 The shell is written in QML on [Quickshell](https://quickshell.org).
 
-![Launch dashboard](ashura/screenshots/startup-dashboard.png)
+![The island opens, the dashboard grows out of it, and its four tabs](ashura/screenshots/island-dashboard.webp)
+
+<sub>The island widens under the pointer. From the screen's top edge the
+dashboard grows out of it: Dashboard, Performance, Apps and Cockpits.</sub>
+
+## A look around
+
+![The four bar looks](ashura/screenshots/bar-looks.webp)
+
+<sub>The bar's looks, from Settings, Bar: the Island at rest and open, Line,
+Pills and Classic.</sub>
+
+<table>
+<tr>
+<td width="50%"><img src="ashura/screenshots/wallpaper.webp" alt="Picking a wallpaper"><br>
+<sub>Super+Shift+W: the picker. The new wallpaper's character is outlined
+first, then the colours of the whole desktop follow it.</sub></td>
+<td width="50%"><img src="ashura/screenshots/edges.webp" alt="The screen edges"><br>
+<sub>The edges: volume and brightness on the right, tools on the left, the
+music bar at the bottom.</sub></td>
+</tr>
+<tr>
+<td><img src="ashura/screenshots/desktop.webp" alt="Desktop in dark mode"><br>
+<sub>Dark mode, with a terminal and files open.</sub></td>
+<td><img src="ashura/screenshots/sidebar.webp" alt="The right sidebar"><br>
+<sub>The right sidebar: the wallpaper's character as a banner, quick toggles,
+notifications and the Docker line.</sub></td>
+</tr>
+<tr>
+<td><img src="ashura/screenshots/overview.webp" alt="Overview and search"><br>
+<sub>Tap Super: search, the overview of every workspace, and your apps.</sub></td>
+<td><img src="ashura/screenshots/player.webp" alt="The music player"><br>
+<sub>The full player: YouTube, Spotify, local files and radio, with a real
+queue.</sub></td>
+</tr>
+<tr>
+<td><img src="ashura/screenshots/cockpits.webp" alt="Cockpit picker"><br>
+<sub>Super+Space: pick a repo to put on stage.</sub></td>
+<td><img src="ashura/screenshots/settings.webp" alt="Settings"><br>
+<sub>Settings, with a search over every option.</sub></td>
+</tr>
+<tr>
+<td><img src="ashura/screenshots/keys.webp" alt="Every key"><br>
+<sub>Super+/ lists every key, searchable.</sub></td>
+<td><img src="ashura/screenshots/login-picker.webp" alt="Login screen picker"><br>
+<sub>Pick the login screen from animated previews.</sub></td>
+</tr>
+</table>
 
 ## What's in it
 
 | | |
 |---|---|
 | **Top bar** | Four looks in Settings, Bar. **Island**, the default: one small island in the middle that widens on hover and for news (a notification, a new song, the battery passing each 10 percent, the charger) and keeps the time centred. **Line**: one plain bar. **Pills**: every group in its own pill. **Classic**. Frosted glass lets the blurred wallpaper through as far as the text stays readable, and turns solid while a panel or a window touches the bar. The window title sits in a fixed slot so nothing moves when it changes, the song's pill is its own progress bar, and the bar can slide away after 10 seconds with no input. Top or bottom of the screen. |
+| **Dashboard** | Hover the screen edge above the island or the clock, or click it. It grows out of the island, the clock pill or the bar, and the pointer can cross the gap to it freely. **Dashboard:** a clock inside a ring that fills as the day goes, you with your picture, a month where days with deadlines carry a dot (click a day to see, tick and add its items), and the player inside its visualizer ring. **Performance:** CPU, GPU, disks with free space, network, memory, and a battery card in the colour of the power profile. **Apps:** every app as a bar as long as its memory, with its icon, CPU, and close or kill on hover. **Cockpits:** each repo's unpushed commits on a small git line, with changed files, CI, pull requests and any coding agent working in it. |
 | **Repo cockpits** | A space of its own, workspaces 101 to 110, apart from your own 1 to 10. Super+D goes in and out, Super+Space picks a repo, and Super+1..0 stay inside the cockpit. Everything opened there belongs to the repo on stage: switching repo parks its windows and brings the next repo's back to the same slots. Ctrl+Super+D closes a repo. Driven by [devpit](https://github.com/Haise-727/devpit), included here as a submodule. |
-| **Docker** | The lower half of the right sidebar: containers grouped by compose project with start, stop, restart and logs; images and volumes with sizes. It never deletes anything. A bar pill shows running and total. |
-| **Dashboard** | Hover the screen edge above the clock or the island, or click the clock. It grows out of the bar, the clock pill or the island. **Dashboard:** a clock inside a ring that fills as the day goes, you with your picture, a month where days with deadlines carry a dot (click a day to see, tick and add its items), and the player inside its visualizer ring. **Performance:** CPU, GPU, disks with free space, network, memory, and a battery card that fills like a battery in the colour of the power profile. **Apps:** every app as a bar as long as its memory, with its icon, CPU, and close or kill on hover. **Cockpits:** each repo's unpushed commits on a small git line, with changed files, CI, pull requests and any coding agent working in it. |
-| **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking (the top edge when the bar is at the bottom). Each edge can be switched in Settings, Edges. |
-| **Music** | While something plays: a wave round the focused window in the border's colour, a visualizer along the bottom edge (the top one when the bar is at the bottom), synced lyrics on the desktop ([LRCLIB](https://lrclib.net)), and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. Switches are in Settings, Music. |
-| **Wallpapers** | Super+W picks a random one, Super+Shift+W opens a coverflow picker with Normal and Live modes. Changes are drawn: the new wallpaper's character is outlined first, or it spreads in as pixel colonies. Live mode plays videos and shader wallpapers that react to music and the mouse. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. |
-| **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. When any other app makes sound it fades to silence and comes back after a few quiet seconds. It pauses on the lock screen and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
+| **Right sidebar** | A banner cut from the wallpaper (its character stands out of the top), quick toggles, notifications, and a Docker line at the bottom. The line counts running containers, images and volumes, with a badge for what changed since you last looked; click it for containers grouped by compose project with start, stop, restart and logs, and images and volumes with their sizes. It never deletes anything. |
+| **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking (the top edge when the bar is at the bottom). Each edge can be switched in Settings, Desktop and edges. |
+| **Music** | The music bar opens into a full player: YouTube and Spotify playlists and search, local files, SoundCloud and internet radio, liked songs and a queue you can reorder. While something plays: a wave round the focused window, a visualizer along the bottom edge, synced lyrics on the desktop ([LRCLIB](https://lrclib.net)), and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. |
+| **Who plays first** | A video, a game or a call comes first: it pauses Spotify and the player with a short fade, and they fade back in a few seconds after it goes quiet. Wallpaper music fades under both. Within each kind, one player plays at a time. A button on the music bar turns the coming back off. |
+| **Wallpapers** | Super+W picks a random one, Super+Shift+W opens a coverflow picker with Normal and Live modes. Changes are drawn: the new wallpaper's character is outlined first, or it spreads in as pixel colonies. Live mode plays videos and shader wallpapers that react to music and the mouse. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
+| **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. It fades to silence when any other app makes sound, pauses on the lock screen, and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
+| **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, cockpits, lock and battery, and the system, with a search over every option. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
 | **Login screen picker** | `/logintheme` in search: pick any [qylock](https://github.com/Darkkal44/qylock) SDDM theme from animated previews. |
 | **Lock** | An on screen keyboard on the lock screen. If the shell crashes or reloads while locked, hyprlock takes over the lock, so you can always type your password. |
 | **Desktop clock** | Sits in the wallpaper's quietest spot and slides there when the wallpaper changes. |
-| **Who plays first** | A video, a game or a call comes first: it pauses Spotify and the music bar's player with a short fade, and they fade back in a few seconds after it goes quiet. Wallpaper music fades under both. Within each kind, one player plays at a time. A button on the music bar turns the coming back off; switches are in Settings, Music. |
 | **No Alt key needed** | Every bind works without Alt, and Right Alt acts as Super. Built for a laptop whose Alt keys failed. |
-
-<p>
-<img src="ashura/screenshots/cockpit-picker.png" width="49%"> <img src="ashura/screenshots/docker-tab.png" width="49%">
-<img src="ashura/screenshots/login-theme-picker.png" width="49%"> <img src="ashura/screenshots/launcher.png" width="49%">
-</p>
 
 ## Keys
 
@@ -51,6 +94,7 @@ The shell is written in QML on [Quickshell](https://quickshell.org).
 | Super+Shift+T | Translate what is on screen |
 | Ctrl+Super+Left or Right, Super+scroll, 3 finger swipe | Next or previous workspace, staying inside the current group |
 | Volume keys | Steps of 5%, up to 200% |
+| Super+I | Settings |
 | Super+Escape | Session menu |
 
 ## Install
@@ -75,7 +119,7 @@ same Hyprland login entry.
 - Tap **Super** for search and the overview. **Super+/** shows every key.
 - Hover the screen edges: right for volume and brightness, left for a second
   for the translator and booru, bottom for the music bar, the edge above the
-  clock for the dashboard. Settings, Bar picks the bar's look.
+  island for the dashboard. Settings (Super+I), Bar picks the bar's look.
 - Cockpits need [devpit](https://github.com/Haise-727/devpit). The installer
   links the copy in `devpit/` when nothing else provides it.
 - Wallpaper music needs [wallsong](https://github.com/Haise-727/wallsong), linked
@@ -156,16 +200,16 @@ See [ashura/ISSUES.md](ashura/ISSUES.md).
 Ashura's shell and Hyprland config began as a fork of
 [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland) (illogical-impulse)
 and keep much of its code, under the same GPL-3.0 licence. Thanks to end-4 and
-its contributors.
+its contributors. Its shape library,
+[rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs), is
+copied into `modules/common/widgets/shapes` under Apache-2.0, with its licence
+alongside.
 
-- [caelestia-dots/shell](https://github.com/caelestia-dots/shell): the kurukuru gif, the edge sliders, the dashboard layout and the bar attached panels.
-- [diegoMalagrida/pocket-dots](https://github.com/diegoMalagrida/pocket-dots): the wallpaper transitions and the coverflow picker (after ilyamiro's).
-- [Darkkal44/qylock](https://github.com/Darkkal44/qylock): the SDDM themes and their previews.
-- [end-4/rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs): the shape library, copied into `modules/common/widgets/shapes` (Apache-2.0, licence alongside).
-- [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) (OFL), downloaded by the installer from Google's font repository.
-- Models: [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) for the character outlines; [LaMa](https://github.com/advimman/lama) and [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) for the depth parallax (switched off).
-- [Quickshell](https://quickshell.org), [Hyprland](https://hyprland.org), [Bibata](https://github.com/ful1e5/Bibata_Cursor) cursors.
-- Lofi streams: [laut.fm lofi](https://laut.fm/lofi), [Nightwave Plaza](https://plaza.one).
+Code and art from other projects, credited in the files that use them:
+
+- [caelestia-dots/shell](https://github.com/caelestia-dots/shell) (GPL-3.0): parts of the network, brightness and icon services, the edge sliders, the kurukuru gif and the bongo cat.
+- [diegoMalagrida/pocket-dots](https://github.com/diegoMalagrida/pocket-dots) (GPL-3.0): the wallpaper transitions and the coverflow picker.
+- [Darkkal44/qylock](https://github.com/Darkkal44/qylock): the SDDM login themes and their previews.
 
 ## Licence
 
