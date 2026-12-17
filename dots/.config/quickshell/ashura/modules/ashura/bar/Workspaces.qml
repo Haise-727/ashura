@@ -24,8 +24,8 @@ ButtonMouseArea {
     property bool superPressAndHeld: false // Relevant modifications at bottom of file
 
     // Ashura: how the active workspace is marked: "pill" (filled, with the
-    // occupied ones tinted), "line" (a short line under it) or "square" (a
-    // filled rounded square)
+    // occupied ones tinted), "line" (a short line under it), "round" (a
+    // filled circle) or "square" (a filled rounded square)
     property string indicatorStyle: "pill"
     property real workspaceButtonWidth: 26
     property real activeWorkspaceMargin: 2
@@ -183,7 +183,7 @@ ButtonMouseArea {
                 // styles show it only under the pointer
                 visible: root.indicatorStyle === "pill" || root.containsMouse
                 anchors.fill: interactionIndicator.indicatorRectangle
-                radius: root.activeWorkspaceSize / 2
+                radius: root.indicatorStyle === "square" ? 5 : root.activeWorkspaceSize / 2
                 hover: root.containsMouse
                 press: root.containsPress
                 drag: true // There are too many layers so we need to force this to be a lil more opaque
@@ -420,7 +420,7 @@ ButtonMouseArea {
         id: trailingIndicator
         anchors.fill: parent
         required property int index
-        property string shape: "pill"           // pill | line | square
+        property string shape: "pill"           // pill | line | round | square
         readonly property bool line: shape === "line"
         property alias indicatorRectangle: indicatorRect
         property alias color: indicatorRect.color

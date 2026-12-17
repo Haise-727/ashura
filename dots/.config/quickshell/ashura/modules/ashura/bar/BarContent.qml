@@ -98,7 +98,9 @@ Item { // Bar content region
         // Numbers and app icons in every full bar (the island has ticks)
         Workspaces {
             Layout.fillHeight: true
-            indicatorStyle: root.pills ? "square" : "pill"
+            // In the pills the active one takes the pills' shape: round, or
+            // squarer with Settings, Bar, Shape: Rect
+            indicatorStyle: !root.pills ? "pill" : Config.options.bar.cornerStyle === 2 ? "square" : "round"
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.RightButton
@@ -270,13 +272,26 @@ Item { // Bar content region
     // The island (its own dashboard, news and hover). Above the two side
     // areas: the right one is declared later and covered the island's right
     // half, so hover ended there and the island closed under the pointer.
+    //
+    // Its box is taller than the bar by `overhang`, on the side away from the
+    // screen's edge: the island's hover zone reaches across the gap to the
+    // dashboard, and Qt only delivers hover to the island inside its own box.
+    // Without the overhang the pointer in that gap closed the dashboard.
     Loader {
         id: islandLoader
-        anchors.fill: parent
+        readonly property real overhang: 16
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: Config.options.bar.bottom ? undefined : parent.top
+            bottom: Config.options.bar.bottom ? parent.bottom : undefined
+        }
+        height: parent.height + overhang
         z: 10
         active: root.island
         sourceComponent: Island {
             solid: root.solidNow
+            overhang: islandLoader.overhang
         }
     }
 

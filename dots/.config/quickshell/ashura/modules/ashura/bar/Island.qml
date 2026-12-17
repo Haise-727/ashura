@@ -39,6 +39,12 @@ Item {
     // (Bar.qml reserves capsuleTop + capsuleHeight = 36 px for it: windows
     // come up to the resting island.)
     readonly property real padX: 20
+    // Extra height of this item beyond the bar, on the side away from the
+    // screen's edge (BarContent sets it), so the hover zone below has room.
+    // With the bar at the bottom the bar's own box starts that far down.
+    property real overhang: 0
+    readonly property bool atBottom: Config.options.bar.bottom
+    readonly property real barTop: atBottom ? overhang : 0
     property alias dashboard: dashboardPanel
     // The only part of the bar that takes the pointer in this look (Bar.qml's
     // input mask): the island and its hover zone, less the 3 px along the
@@ -49,7 +55,7 @@ Item {
         id: inputArea
         x: zone.x
         width: zone.width
-        y: zone.y + (Config.options.bar.bottom ? 0 : 3)
+        y: zone.y + (root.atBottom ? 0 : 3)
         height: zone.height - 3
     }
 
@@ -174,12 +180,17 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         // With the dashboard out the zone reaches across the gap to it: down
         // with the bar at the top, up with the bar at the bottom.
-        readonly property real bridge: dashboardPanel.shown ? dashboardPanel.growGap + 2 : 0
         // (to the card's edge, never onto it)
-        y: Config.options.bar.bottom ? Math.min(0, capsule.y - bridge) : 0
-        width: capsule.width + 24
-        height: Config.options.bar.bottom ? Appearance.sizes.baseBarHeight - y
-            : Math.max(Appearance.sizes.baseBarHeight, capsule.y + capsule.height + bridge)
+        readonly property real bridge: dashboardPanel.shown ? dashboardPanel.growGap + 2 : 0
+        // How far the zone reaches from the screen's edge: the bar, or the
+        // island plus the bridge when that is further.
+        readonly property real reach: Math.max(Appearance.sizes.baseBarHeight,
+            root.capsuleTop + capsule.height + bridge)
+        y: root.atBottom ? root.barTop + Appearance.sizes.baseBarHeight - reach : 0
+        height: reach
+        // As wide as the island, or the dashboard while it is out, so the
+        // pointer can cross the gap anywhere above the card.
+        width: Math.max(capsule.width, bridge > 0 ? dashboardPanel.contentWidth : 0) + 24
         HoverHandler { id: hover; onHoveredChanged: root.arm() }
 
         BarFill {
@@ -187,7 +198,8 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             height: showing === "hover" ? root.expandedHeight : root.capsuleHeight
             Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-            y: Config.options.bar.bottom ? Appearance.sizes.baseBarHeight - root.capsuleTop - height : root.capsuleTop
+            // capsuleTop in from the screen's edge (the zone ends at that edge)
+            y: root.atBottom ? zone.height - root.capsuleTop - height : root.capsuleTop
             // round, or squarer with Settings, Bar, Shape: Rect (as the pills)
             radius: Config.options.bar.cornerStyle === 2 ? 8 : height / 2
             solid: root.solid
