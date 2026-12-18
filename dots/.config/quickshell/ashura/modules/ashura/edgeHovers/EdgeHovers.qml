@@ -127,8 +127,17 @@ Scope {
             }
         }
     }
+    // The full player closing leaves the pointer on the bottom edge it was opened from;
+    // the music bar then came up for a moment and went when the pointer moved on. It
+    // waits for the pointer to leave the edge once.
+    property bool musicSuppressed: false
+    Connections {
+        target: GlobalStates
+        function onMusicPlayerOpenChanged() { if (!GlobalStates.musicPlayerOpen && root.bottomEdgeHovered) root.musicSuppressed = true; }
+    }
     function updateMusic() {
-        if (root.bottomEdgeHovered || root.musicPinned) root.musicOpen = true;
+        if (!root.bottomEdgeHovered) root.musicSuppressed = false;
+        if ((root.bottomEdgeHovered && !root.musicSuppressed) || root.musicPinned) root.musicOpen = true;
         else if (!root.musicHovered && !bottomGrace.running) root.musicOpen = false;
     }
     onMusicOpenChanged: if (!musicOpen) root.musicHovered = false

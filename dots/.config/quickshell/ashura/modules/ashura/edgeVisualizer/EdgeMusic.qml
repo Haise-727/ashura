@@ -2,6 +2,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.ashura.lyrics
+import Qt5Compat.GraphicalEffects
 import QtQuick
 import Quickshell
 
@@ -48,11 +49,27 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 600 } }
     }
 
+    // The white flash on beats (Settings, off by default): a round glow from the middle
+    // of the edge, drawn here and not in the shaders so it is not cut off at the strip
+    RadialGradient {
+        visible: AshuraSettings.visualizerFlash && surface.opacity > 0
+        width: Math.min(edge.width * 0.5, 720)
+        height: width
+        x: (edge.width - width) / 2
+        y: edge.atTop ? -height / 2 : edge.height - height / 2
+        opacity: Math.min(0.55, CavaFeed.beatPulse * 0.55) * surface.opacity
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 1) }
+            GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.25) }
+            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0) }
+        }
+    }
+
     // over the waves; with the strip at the top, clear of the bar at the bottom
     DesktopLyrics {
         id: lyrics
         anchors.bottom: parent.bottom
         anchors.bottomMargin: edge.atTop || !AshuraSettings.edgeVisualizer ? 70 : Math.round(edge.strip * 0.45) + 8
-        shown: edge.lyricsHere && Lyrics.desktopShow && !GlobalStates.screenLocked
+        shown: edge.lyricsHere && Lyrics.desktopReady && !GlobalStates.screenLocked
     }
 }

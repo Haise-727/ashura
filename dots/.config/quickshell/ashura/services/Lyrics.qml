@@ -258,8 +258,10 @@ Singleton {
     // `lyrics toggle` over IPC flips desktopEnabled.
     property bool desktopEnabled: true
     readonly property string desktopStyle: AshuraSettings.lyricsStyle === "lines" ? "ride" : AshuraSettings.lyricsStyle
-    readonly property bool desktopShow: root.desktopEnabled && root.desktopStyle !== "off" && root.playing
-        && root.status === "found" && root.current.length > 0
+    // Lyrics are there to show (timed ones: a plain list has no place to follow)
+    readonly property bool desktopReady: root.desktopEnabled && root.desktopStyle !== "off" && root.playing
+        && root.status === "found" && root.synced
+    readonly property bool desktopShow: root.desktopReady && root.current.length > 0
 
     // Timed lyrics (a line follows the song) or plain ones
     readonly property bool synced: root.lines.length > 0 && root.lines[0].t >= 0
@@ -280,6 +282,23 @@ Singleton {
     function songTime() {
         const run = root.playing ? (Date.now() - root.posStamp) / 1000 : 0;
         return root.pos + run - AshuraSettings.lyricsOffset;
+    }
+    // True in a stretch with nobody singing: the intro, a solo or a drop, the outro. The
+    // line before has ended (by its own end, or by the time its words take), the next one is
+    // a good way off, and the whole gap is long enough to be a break and not a breath.
+    // (Blank lines in the lyrics are the same thing: a line with no words.)
+    function isInterlude() {
+        const L = root.lines;
+        if (!root.synced || L.length === 0) return false;
+        const now = root.songTime();
+        const i = root.index;
+        if (i < 0) return L[0].t >= 5 && now > 0.3 && L[0].t - now > 1.6;      // the intro
+        const cur = L[i];
+        const sungEnd = cur.text.length === 0 ? cur.t
+            : Math.min(cur.end ?? (cur.t + root.letters(cur.text) * root.pace * 1.15 + 0.25), L[i + 1]?.t ?? 1e9);
+        const nextT = L[i + 1]?.t;
+        if (nextT === undefined) return now > sungEnd + 1.2;                         // the outro
+        return now > sungEnd + 0.9 && nextT - now > 1.6 && nextT - sungEnd >= 5;
     }
     // How far the current line has been sung, 0..1. Lines come with a start time
     // only; the time to the next line includes any pause after it, so the fill
