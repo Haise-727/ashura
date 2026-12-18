@@ -37,7 +37,7 @@ Singleton {
     // ---- Tempo, kicks and drops from the analyzer (scripts/ashura/ashura-listen)
     // It listens to what the speakers play, finds each kick and drop within a tenth of
     // a second (cava's smoothing makes the levels lag by about a second), and the tempo.
-    // It runs only while something wants the tempo (the desktop lyrics' hopping note), and
+    // It runs only while something wants it (the desktop lyrics: a drop ends a line), and
     // while it does, its beats and drops replace the ones guessed from cava's levels below.
     // Without python3, numpy or parec it never starts and the guesses stay.
     property bool wantTempo: false
@@ -69,6 +69,7 @@ Singleton {
                 root.bpm = o.bpm ?? 0;
                 if (o.k) { root.kickPulse = 1; root.lastBeat = Date.now(); root.beatPulse = 1; root.beat(1); }
                 if (o.d) { root.lastDrop = Date.now(); root.dropPulse = 1; root.drop(); }
+                if (o.b) root.breakdown();
             }
         }
     }
@@ -79,6 +80,7 @@ Singleton {
     //       stretch, with heavy bass (at most one per 15 s)
     // beatPulse / dropPulse jump to 1 and fade, for visuals to follow.
     signal beat(real strength)
+    signal breakdown()      // the bass fell away: a build-up, usually a second or more before a drop (analyzer only)
     signal drop()
     property real beatPulse: 0
     property real dropPulse: 0

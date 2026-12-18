@@ -130,7 +130,9 @@ Singleton {
     // to the next, less a breath, over the line's letters. Most lines run straight into
     // the next, so the gaps before a solo or a drop are outliers the median leaves out.
     // Japanese, Chinese and Korean characters count double (each is a syllable or more).
-    // Checked against Apple's word timing on six songs: lines end within 0.1..0.4 s.
+    // Checked against Apple's word timing on six songs: lines end within 0.1..0.4 s, and
+    // the ones before a break (where a drop comes) never run on past it.
+    // On top of that, a build-up or a drop the analyzer hears ends the line there (cutLine).
     property real pace: 0.11
     function letters(t) {
         let w = 0;
@@ -148,7 +150,9 @@ Singleton {
         }
         if (rs.length < 4) return 0.11;
         rs.sort((a, b) => a - b);
-        return Math.max(0.05, Math.min(0.35, rs[Math.floor(rs.length / 2)]));
+        // a little under the middle: a line that runs on past a drop looks worse than one
+        // that is done a moment early
+        return Math.max(0.05, Math.min(0.35, rs[Math.floor(rs.length * 0.4)]));
     }
     onLinesChanged: root.pace = root.learnPace(root.lines)
 
@@ -293,9 +297,10 @@ Singleton {
         const now = root.songTime();
         const i = root.index;
         if (i < 0) return L[0].t >= 5 && now > 0.3;                                  // the intro
+        if (root.cutIndex === i) return true;          // a build-up or a drop ended the line: at once
         const sung = root.sungEnd(i);
         if (L[i + 1] === undefined) return now > sung + 1.2;                          // the outro
-        return now > sung + 0.9 && L[i + 1].t - sung >= 5;
+        return now > sung + 0.4 && L[i + 1].t - sung >= 5;
     }
     // How far the current line has been sung, 0..1. Lines come with a start time
     // only; the time to the next line includes any pause after it, so the fill
@@ -317,16 +322,38 @@ Singleton {
         // line timing: as long as the letters take at this song's pace, never past the
         // line's end (TTML) or the next line (a gap line too)
         const end = line.end ?? root.lines[root.index + 1]?.t ?? line.t + 6;
-        const dur = Math.max(0.5, Math.min(end - line.t, root.letters(line.text) * root.pace * 1.15 + 0.25));
+        const dur = Math.max(0.5, Math.min(end - line.t, root.letters(line.text) * root.pace + 0.25));
+        if (root.cutIndex === root.index) return 1;          // a drop came: the line is over
         return Math.max(0, Math.min(1, (now - line.t) / dur));
     }
 
     // Where the singing ends in line i: its own end (Apple's timing), or the time its
     // letters take at this song's pace; never past the next line
+    // The analyzer can only hear what plays now, but most drops are announced: the bass
+    // falls away into a build-up a second or more before. When that (or the drop itself)
+    // is heard while a line timed by its start only is still filling, and the lyrics say
+    // a break follows (the next line is 3 s or more away), the singing is over: the line
+    // ends there and the break starts. In a quiet verse the next line is close, so no.
+    property int cutIndex: -1
+    property real cutAt: 0
+    onIndexChanged: root.cutIndex = -1
+    function cutLine() {
+        const line = root.lines[root.index];
+        if (!line || line.words || line.text.length === 0) return;
+        const now = root.songTime();
+        const next = root.lines[root.index + 1]?.t ?? 1e9;
+        if (now - line.t > 0.4 && next - now >= 3) { root.cutIndex = root.index; root.cutAt = now; }
+    }
+    Connections {
+        target: CavaFeed
+        function onDrop() { root.cutLine(); }
+        function onBreakdown() { root.cutLine(); }
+    }
     function sungEnd(i) {
         const L = root.lines, cur = L[i];
         if (cur.text.length === 0) return cur.t;
-        return Math.min(cur.end ?? (cur.t + root.letters(cur.text) * root.pace * 1.15 + 0.25), L[i + 1]?.t ?? 1e9);
+        const est = Math.min(cur.end ?? (cur.t + root.letters(cur.text) * root.pace + 0.25), L[i + 1]?.t ?? 1e9);
+        return root.cutIndex === i ? Math.min(est, root.cutAt) : est;
     }
     // The line to show: the last one that has started. After a break (a gap of 5 s or
     // more, where the note hops) the next line comes 0.55 s early, so the note gives way

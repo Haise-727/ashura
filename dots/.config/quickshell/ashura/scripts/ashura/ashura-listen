@@ -4,7 +4,7 @@
 Reads what the speakers play (the default sink's monitor, through parec) and prints
 one JSON line per frame:
 
-    {"p": [50 bands, 0..1000, bass first], "k": 1, "s": 0, "h": 0, "d": 0, "bpm": 128.0}
+    {"p": [50 bands, 0..1000, bass first], "k": 1, "s": 0, "h": 0, "b": 0, "d": 0, "bpm": 128.0}
 
   p    the spectrum in 50 bands from 40 Hz to 16 kHz on a log scale, each band's
        level in decibels above a floor, scaled by a slow automatic gain so loud
@@ -12,6 +12,10 @@ one JSON line per frame:
        own smoothing evens hits out, which is why this exists)
   k    1 on a kick (a sudden rise of 40..150 Hz), s on a snare (a burst of noise
        at 2..6 kHz), h on a hat (7..16 kHz)
+  b    1 when a breakdown starts, which is what comes before most drops: the bass,
+       there a moment ago, falls under a third of the song's usual bass and stays
+       down for 0.6 s; at most one every 8 s. It comes a second or more ahead of
+       the drop, so the lyrics can stop in time
   d    1 on a drop: the bass (40..250 Hz) comes back at three times what it was over
        the last second, after a stretch well under the song's usual bass (a
        breakdown); at most one every 10 s, and within about 0.1 s of it happening
@@ -135,9 +139,11 @@ class Drops:
         self.hist = deque(maxlen=int(FPS * 1.4))
         self.long = 0.0
         self.since = 10 ** 6
+        self.since_b = 10 ** 6
 
     def update(self, bass):
         self.since += 1
+        self.since_b += 1
         h = self.hist
         fired = False
         if len(h) >= int(FPS * 1.2):
@@ -152,6 +158,19 @@ class Drops:
         # a slow average of the song's bass, over about 8 s
         self.long += (bass - self.long) * (0.02 if bass > self.long else 0.004)
         return fired
+
+    def breakdown(self):
+        """The bass has dropped away (after being there): a build-up towards a drop."""
+        h = self.hist
+        if len(h) < int(FPS * 1.2) or self.long <= 1e-4:
+            return False
+        arr = np.fromiter(h, dtype=np.float32)
+        quiet = arr[-int(FPS * 0.6):].max() < 0.33 * self.long
+        was = arr[: int(FPS * 0.5)].mean() > 0.7 * self.long
+        if quiet and was and self.since_b > FPS * 8:
+            self.since_b = 0
+            return True
+        return False
 
 
 def open_capture():
@@ -197,6 +216,7 @@ def main():
             h = hat.update(float(rise[HAT].mean()))
             bpm = tempo.update(float(rise.mean()))
             d = drops.update(float(mag[BASS].mean()))
+            b = drops.breakdown()
             # bands in dB over a -60 dB floor, then the slow gain
             power = np.array([mag[b].mean() for b in band_bins], dtype=np.float32)
             db = 20 * np.log10(power / (NFFT / 4) + 1e-9) + 60.0
@@ -205,7 +225,7 @@ def main():
             # the gain follows a louder song at once and a quieter one over ~5 s
             gain_peak = max(top, gain_peak * 0.997, 12.0)
             p = np.clip(db / gain_peak * 1000.0, 0, 1000)
-            sys.stdout.write(json.dumps({"p": [int(v) for v in p], "k": int(k), "s": int(s), "h": int(h), "d": int(d),
+            sys.stdout.write(json.dumps({"p": [int(v) for v in p], "k": int(k), "s": int(s), "h": int(h), "b": int(b), "d": int(d),
                                          "bpm": round(bpm, 1)}, separators=(",", ":")) + "\n")
             sys.stdout.flush()
     except (BrokenPipeError, KeyboardInterrupt):
