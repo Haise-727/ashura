@@ -134,7 +134,7 @@ Item {
                             options: [
                                 { displayName: Translation.tr("Ripple tide"), icon: "waves", value: "ripple" },
                                 { displayName: Translation.tr("Halftone dunes"), icon: "blur_on", value: "dunes" },
-                                { displayName: Translation.tr("Silk threads"), icon: "airwave", value: "threads" },
+                                { displayName: Translation.tr("Sine waves"), icon: "airwave", value: "threads" },
                                 { displayName: Translation.tr("Bars"), icon: "equalizer", value: "bars" }
                             ]
                         }
@@ -158,7 +158,7 @@ Item {
                         ConfigSlider {
                             buttonIcon: "layers"
                             // what Detail means in each style
-                            text: ({ ripple: Translation.tr("Layers"), threads: Translation.tr("Strings"),
+                            text: ({ ripple: Translation.tr("Layers"), threads: Translation.tr("Waves"),
                                      dunes: Translation.tr("Smaller dots"), bars: Translation.tr("More bars") })[AshuraSettings.visualizerStyle] ?? Translation.tr("Detail")
                             usePercentTooltip: false
                             value: (AshuraSettings.visualizerLayers - 2) / 5

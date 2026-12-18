@@ -11,7 +11,7 @@ import Quickshell
 //   ripple   layers of waves that start in the middle and roll out to both
 //            edges; far layers small and hazy, near ones big and sharp
 //   dunes    the music in dots, a dune that rolls out (or a spectrum)
-//   threads  glowing strings; a beat tightens them instead of making them bigger
+//   threads  smooth sine waves from one still point; a beat tightens them instead of making them bigger
 //   bars     thin bars in the accent colour (the first style)
 // The first three are shaders (assets/ashura/shaders/vis*.frag). All four can roll
 // out from the middle (each point shows what the middle played a moment ago, from
@@ -30,7 +30,8 @@ Item {
     //   Height  the strip (the window's height)
     readonly property real travelSec: Math.min(1.45, 1.1 / AshuraSettings.visualizerMotion)
     // faster songs move faster (the analyzer's tempo; 1 without one)
-    readonly property real tempoScale: CavaFeed.bpm > 0 ? Math.max(0.7, Math.min(1.6, CavaFeed.bpm / 120)) : 1
+    // (gently: 0.85 to 1.2 times, so a fast song is not a twitchy one)
+    readonly property real tempoScale: CavaFeed.bpm > 0 ? Math.max(0.85, Math.min(1.2, CavaFeed.bpm / 120)) : 1
 
     function hv(i) {
         const h = CavaFeed.history[i] ?? [0, 0, 0, 0];
@@ -95,7 +96,7 @@ Item {
         FrameAnimation {
             running: surf.running && surf.shader && surf.visible
             onTriggered: {
-                fx.time += frameTime * AshuraSettings.visualizerMotion * surf.tempoScale;
+                fx.time += frameTime * AshuraSettings.visualizerMotion * 0.7 * surf.tempoScale;
                 fx.histPhase = Math.max(0, Math.min(1, (Date.now() - CavaFeed.historyStamp) / 100));
             }
         }

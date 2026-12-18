@@ -46,13 +46,23 @@ float specAt(float u) {
     int i = int(floor(f));
     return mix(S[i], S[min(i + 1, 49)], fract(f));
 }
+// The same, blurred over +-0.2 s: the history is a snapshot every 0.1 s, and sampling it
+// as it is leaves a kink at each snapshot, which looks like twitching
+float lvlB(float age, float z) {
+    return (lvl(age - 0.2, z) + 2.0 * lvl(age - 0.1, z) + 3.0 * lvl(age, z) + 2.0 * lvl(age + 0.1, z) + lvl(age + 0.2, z)) / 9.0;
+}
+float pulseB(float age) {
+    return (histAt(age - 0.2).w + 2.0 * histAt(age - 0.1).w + 3.0 * histAt(age).w + 2.0 * histAt(age + 0.1).w + histAt(age + 0.2).w) / 9.0;
+}
 // How much music a point at distance d (0 = middle, 1 = edge) shows: what the middle
 // played d * travelSec ago, or (spectrum) the pitch at that distance
 float levelAt(float d, float z) {
-    return ubuf.travel > 0.5 ? lvl(d * ubuf.travelSec, z) * (1.0 - 0.3 * d) : specAt(mix(d, z, 0.35)) * 0.85;
+    if (ubuf.travel > 0.5) return lvlB(d * ubuf.travelSec, z) * (1.0 - 0.3 * d);
+    float u = mix(d, z, 0.35);
+    return (specAt(u - 0.04) + 2.0 * specAt(u) + specAt(u + 0.04)) * 0.25 * 0.85;
 }
 float pulseAt(float d) {
-    return clamp(histAt(ubuf.travel > 0.5 ? d * ubuf.travelSec : 0.0).w, 0.0, 1.0);
+    return clamp(pulseB(ubuf.travel > 0.5 ? d * ubuf.travelSec : 0.0), 0.0, 1.0);
 }
 vec3 palI(int i) {
     i = i - (i / 5) * 5;
@@ -61,41 +71,37 @@ vec3 palI(int i) {
 // premultiplied "over"
 vec4 over(vec4 dst, vec3 c, float a) { return vec4(c * a, a) + dst * (1.0 - a); }
 float edgeEnv(float x) { return pow(sin(PI * clamp(x, 0.0, 1.0)), 0.45); }
-// a soft white flash from the bottom middle on beats (off unless switched on)
-vec4 addFlash(vec4 acc, vec2 px) {
-    if (ubuf.flash < 0.5) return acc;
-    vec2 g = vec2(px.x - ubuf.res.x * 0.5, px.y) / (ubuf.res.x * 0.3);
-    return over(acc, vec3(1.0), 0.5 * ubuf.beat * exp(-dot(g, g) * 1.5));
-}
-
-// Glowing strings that leave one still point in the middle and fan out towards
-// the edges, as if seen at a slant: the near strings (lower) are thick and bright,
-// the far ones thin and faint. The music runs out from the middle along them; a
-// kick or a drop tightens them (more waves, less swing) instead of making them bigger.
+// (the white flash on beats is drawn by the shell, EdgeMusic: a radial glow that is
+// not cut off at the strip's edge; the uniform stays so the layout stays)
+vec4 addFlash(vec4 acc, vec2 px) { return acc; }
+// Smooth sine waves that leave one still point in the middle and roll out to the
+// edges, crossing each other like ribbons: near ones thick and bright, far ones thin
+// and faint, a little higher. The music runs out along them; a kick or a drop tightens
+// them (more waves, a little less swing) instead of making them bigger.
 void main() {
     vec2 px = vec2(qt_TexCoord0.x * ubuf.res.x, (1.0 - qt_TexCoord0.y) * ubuf.res.y);
     float H = ubuf.res.y;
     float d = min(1.0, abs(qt_TexCoord0.x - 0.5) * 2.0);
-    float pulse = clamp(pulseAt(d) + ubuf.drop * 0.6, 0.0, 1.0);
-    float A = H * 0.3 * levelAt(d, 0.35) * (1.0 - 0.45 * pulse) * pow(d, 0.6);
-    int N = min(16, 2 * int(ubuf.layers + 0.5) + 2);
-    float y0 = H * 0.5;
+    float pulse = clamp(pulseAt(d) + ubuf.drop * 0.5, 0.0, 1.0);
+    float A = levelAt(d, 0.3);
+    // static in the middle, full swing a little way out, easing off at the very edge
+    float env = smoothstep(0.0, 0.3, d) * (1.0 - 0.55 * d * d);
+    int N = min(10, int(ubuf.layers + 0.5) + 3);
     vec4 acc = vec4(0.0);
-    for (int k = 0; k < 16; k++) {
+    for (int k = 0; k < 10; k++) {
         if (k >= N) break;
         float fk = float(k);
-        float o = N > 1 ? fk / float(N - 1) * 2.0 - 1.0 : 0.0;     // -1 lowest .. 1 highest
-        float z = (o + 1.0) * 0.5;                                  // 0 near .. 1 far
-        float f = (1.2 + 0.1 * fk) * (1.0 + 1.1 * pulse);
-        float fan = o * H * 0.36 * pow(d, 1.15);
-        float y = y0 + fan + A * (1.0 - 0.45 * z) * sin(TAU * f * d - ubuf.time * (2.2 + 0.15 * fk) + 0.7 * fk);
+        float z = N > 1 ? fk / float(N - 1) : 0.0;                // 0 near .. 1 far
+        float f = (1.1 + 0.45 * fk) * (1.0 + 0.7 * pulse);
+        float w = TAU * f * d - ubuf.time * (1.0 + 0.18 * fk) + 1.7 * fk;
+        float y0 = H * (0.36 + 0.22 * z);
+        float amp = H * (0.42 - 0.2 * z) * A * env * (1.0 - 0.3 * pulse);
+        float y = y0 + amp * sin(w) + amp * 0.3 * sin(w * 0.5 + 1.3 * fk);
         float dist = abs(px.y - y);
-        float w = 0.5 + 0.9 * (1.0 - z);
-        float a = smoothstep(w + 0.8, w, dist) * (0.4 + 0.5 * (1.0 - z)) + exp(-dist / (2.5 + 2.5 * (1.0 - z))) * 0.35 * (1.0 - 0.5 * z);
-        acc = over(acc, mix(palI(k), vec3(1.0), 0.2 + 0.2 * ubuf.drop), clamp(a, 0.0, 1.0));
+        float lw = 0.7 + 1.1 * (1.0 - z);
+        float a = smoothstep(lw + 1.0, lw - 0.2, dist) * (0.45 + 0.5 * (1.0 - z))
+                + exp(-dist / (3.0 + 3.0 * (1.0 - z))) * 0.28 * (1.0 - 0.5 * z);
+        acc = over(acc, mix(palI(k), vec3(1.0), 0.18 + 0.15 * ubuf.drop), clamp(a, 0.0, 1.0));
     }
-    // the point they leave from
-    vec2 g = (px - vec2(ubuf.res.x * 0.5, y0)) / (3.0 + 2.0 * pulse);
-    acc = over(acc, mix(ubuf.c0.rgb, vec3(1.0), 0.5), exp(-dot(g, g)) * 0.8);
     fragColor = addFlash(acc, px) * ubuf.qt_Opacity;
 }

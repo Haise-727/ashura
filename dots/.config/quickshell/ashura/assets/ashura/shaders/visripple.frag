@@ -46,13 +46,23 @@ float specAt(float u) {
     int i = int(floor(f));
     return mix(S[i], S[min(i + 1, 49)], fract(f));
 }
+// The same, blurred over +-0.2 s: the history is a snapshot every 0.1 s, and sampling it
+// as it is leaves a kink at each snapshot, which looks like twitching
+float lvlB(float age, float z) {
+    return (lvl(age - 0.2, z) + 2.0 * lvl(age - 0.1, z) + 3.0 * lvl(age, z) + 2.0 * lvl(age + 0.1, z) + lvl(age + 0.2, z)) / 9.0;
+}
+float pulseB(float age) {
+    return (histAt(age - 0.2).w + 2.0 * histAt(age - 0.1).w + 3.0 * histAt(age).w + 2.0 * histAt(age + 0.1).w + histAt(age + 0.2).w) / 9.0;
+}
 // How much music a point at distance d (0 = middle, 1 = edge) shows: what the middle
 // played d * travelSec ago, or (spectrum) the pitch at that distance
 float levelAt(float d, float z) {
-    return ubuf.travel > 0.5 ? lvl(d * ubuf.travelSec, z) * (1.0 - 0.3 * d) : specAt(mix(d, z, 0.35)) * 0.85;
+    if (ubuf.travel > 0.5) return lvlB(d * ubuf.travelSec, z) * (1.0 - 0.3 * d);
+    float u = mix(d, z, 0.35);
+    return (specAt(u - 0.04) + 2.0 * specAt(u) + specAt(u + 0.04)) * 0.25 * 0.85;
 }
 float pulseAt(float d) {
-    return clamp(histAt(ubuf.travel > 0.5 ? d * ubuf.travelSec : 0.0).w, 0.0, 1.0);
+    return clamp(pulseB(ubuf.travel > 0.5 ? d * ubuf.travelSec : 0.0), 0.0, 1.0);
 }
 vec3 palI(int i) {
     i = i - (i / 5) * 5;
@@ -61,13 +71,9 @@ vec3 palI(int i) {
 // premultiplied "over"
 vec4 over(vec4 dst, vec3 c, float a) { return vec4(c * a, a) + dst * (1.0 - a); }
 float edgeEnv(float x) { return pow(sin(PI * clamp(x, 0.0, 1.0)), 0.45); }
-// a soft white flash from the bottom middle on beats (off unless switched on)
-vec4 addFlash(vec4 acc, vec2 px) {
-    if (ubuf.flash < 0.5) return acc;
-    vec2 g = vec2(px.x - ubuf.res.x * 0.5, px.y) / (ubuf.res.x * 0.3);
-    return over(acc, vec3(1.0), 0.5 * ubuf.beat * exp(-dot(g, g) * 1.5));
-}
-
+// (the white flash on beats is drawn by the shell, EdgeMusic: a radial glow that is
+// not cut off at the strip's edge; the uniform stays so the layout stays)
+vec4 addFlash(vec4 acc, vec2 px) { return acc; }
 // Layers far (z = 1: high, small, hazy) to near (z = 0: big, sharp). Rolling out,
 // each point shows what the middle played a moment ago, so a kick runs out to both
 // edges as a surge and the crests run outwards; a drop lifts and brightens it all.
@@ -78,7 +84,7 @@ void main() {
     vec3 haze = vec3(0.063, 0.047, 0.086);
     vec4 acc = vec4(0.0);
     float pulse = pulseAt(d);
-    float lift = 1.0 + 0.6 * ubuf.drop;
+    float lift = 1.0 + 0.4 * ubuf.drop;
     int L = int(ubuf.layers + 0.5);
     for (int k = 0; k < 7; k++) {
         if (k >= L) break;
@@ -88,7 +94,7 @@ void main() {
         float cycles = 1.5 + 2.4 * z, om = 2.3 + 1.4 * z;
         float A = levelAt(d, z);
         float c = 0.5 + 0.5 * sin(TAU * cycles * d - om * ubuf.time + float(k) * 1.3);
-        float crest = H * (base + amp * A * (0.25 + 0.75 * c) * lift + amp * pulse * 0.55 * (1.0 - 0.6 * z));
+        float crest = H * (base + amp * A * (0.25 + 0.75 * c) * lift + amp * pulse * 0.3 * (1.0 - 0.6 * z));
         crest *= edgeEnv(qt_TexCoord0.x) * 0.35 + 0.65;
         float soft = 0.8 + 2.2 * z;
         float inside = smoothstep(crest + soft, crest - soft, px.y);

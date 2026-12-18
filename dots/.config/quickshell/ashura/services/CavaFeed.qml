@@ -161,19 +161,24 @@ Singleton {
                 root.bass = root.bass * 0.6 + Math.min(1, level * 1.6) * 0.4;   // breathe, don't flicker
                 root.detect(Math.min(1, level * 1.6), pts.length ? pts.reduce((a, b) => a + b, 0) / pts.length / 1000 : 0);
                 // Each band against its own last two seconds, so a hit stands out from a
-                // loud song instead of everything sitting high; eased a little, so a
-                // single loud frame does not make a spike that then travels.
+                // loud song instead of everything sitting high. Then eased with a slow
+                // fall and a quicker rise: raw frames made the waves twitch and a single
+                // loud frame became a spike that then travelled out.
                 const lv = root.levels;
                 const raw = [root.bandLevel(pts, 0, 6), root.bandLevel(pts, 6, 20), Math.min(1.25, root.bandLevel(pts, 20, 50) * 1.6)];
                 root.bandAvg = root.bandAvg.map((a, i) => a * 0.985 + raw[i] * 0.015);
-                const lifted = raw.map((v, i) => Math.min(1.3, v * 0.45 + Math.max(0, v - root.bandAvg[i]) * 1.8));
-                root.kickPulse *= 0.85; root.snarePulse *= 0.82; root.hatPulse *= 0.75;
-                const next = lifted.concat([Math.max(root.kickPulse * 0.9, root.dropPulse)]);
-                root.levels = next.map((v, i) => i === 3 ? v : lv[i] * 0.4 + v * 0.6);
+                const lifted = raw.map((v, i) => Math.min(1.2, v * 0.55 + Math.max(0, v - root.bandAvg[i]) * 1.1));
+                root.kickPulse *= 0.93; root.snarePulse *= 0.9; root.hatPulse *= 0.85;
+                const next = lifted.concat([Math.max(root.kickPulse * 0.8, root.dropPulse)]);
+                root.levels = next.map((v, i) => lv[i] + (v - lv[i]) * (v > lv[i] ? 0.22 : 0.07));
                 const h = root.history.slice();
                 h[0] = root.levels;
                 root.history = h;
-                root.spectrum = pts.map(p => Math.min(1.25, p / root.peak));
+                const prev = root.spectrum;
+                root.spectrum = pts.map((p, i) => {
+                    const t = Math.min(1.25, p / root.peak), o = prev[i] ?? 0;
+                    return o + (t - o) * (t > o ? 0.3 : 0.1);
+                });
             }
         }
     }
