@@ -31,17 +31,16 @@
 - **Outline transition.** It needs the BiRefNet model, downloaded on first use
   (Settings, Wallpapers, "Prepare transitions now"). Until then every change
   uses the pixel colonies.
-- **Cockpit window claiming.** A window is filed under a repo only when it can be
-  identified:
-  - VS Code is matched by the repo's folder name in its title. With a changed
-    `window.title` setting, or two repos sharing a folder name, it is not
-    claimed.
-  - For 10 s after a cockpit first opens, the next new Firefox window is filed
-    under that repo.
-  - When Firefox was not running yet, the cockpit gets no browser window:
-    Firefox's first windows are its own session restore and are left alone.
-  - Firefox or VS Code windows you open yourself in the cockpit are not filed
-    under the repo; move them with the overview.
+- **Cockpit window claiming.** When a cockpit first launches and you leave it
+  before a window appears, only windows that can be identified are pulled back
+  into the cockpit (within 30 s):
+  - `kitty-cockpit` terminals and VS Code windows whose title contains the
+    repo's folder name (when that folder name is unique). With a changed
+    `window.title` setting, or two repos sharing a folder name, VS Code is not
+    claimed from outside the cockpit.
+  - Firefox is never claimed from outside the cockpit (so a restored session or
+    your own browsing is never pulled in); if you leave workspaces 101–110
+    before it opens, move it in with `Ctrl+Super+Shift+D` or the overview.
 - **Docker** deletes nothing (images, volumes, containers) on purpose.
 - **Booru.** Danbooru answers 403 to non browser clients. Gelbooru needs an API
   key. The blacklist matches whole space separated tags, so Zerochan's multi
