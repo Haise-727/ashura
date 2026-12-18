@@ -1,16 +1,5 @@
 # Known issues
 
-## Bugs
-
-- Holding Super, dragging a window with the mouse, then releasing Super can
-  still open search: mouse drag binds cannot cancel the tap.
-- The cheatsheet's rightmost column is clipped at 1920 px wide, and it shows
-  Ctrl+Super+F1 as "F&lt;Number&gt;" because it groups function keys.
-- Esc does not close the cheatsheet; Super+/ or a click outside does.
-- A live lofi stream shows a meaningless track length (mpv reports its buffer).
-- After a crash while locked, the lock guard brings back only the focused
-  monitor's workspace.
-
 ## Limits
 
 - **Cockpit status** (CI, pull requests) needs `gh` logged in and a GitHub

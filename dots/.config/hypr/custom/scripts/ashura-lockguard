@@ -53,15 +53,19 @@ locker_running() {
 }
 
 # While locked, the shell parks each monitor on workspace (2147483647 - original) and moves
-# back on unlock. A crash skips the move back, so do it here.
+# back on unlock. A crash skips the move back, so do it here, for every monitor, then
+# focus the monitor that had focus.
 restore_workspace() {
-    local id
-    id=$(hyprctl activeworkspace -j 2>/dev/null | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*$')
-    if [ -n "$id" ] && [ "$id" -gt 2147483000 ]; then
+    local focused name id
+    focused=$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.focused) | .name')
+    while read -r name id; do
+        [ -n "$id" ] && [ "$id" -gt 2147483000 ] || continue
         local back=$((2147483647 - id))
-        echo "$(date '+%F %T') returning from the lock workspace $id to $back"
+        echo "$(date '+%F %T') $name: returning from the lock workspace $id to $back"
+        hyprctl dispatch "hl.dsp.focus({ monitor = \"$name\" })" >/dev/null
         hyprctl dispatch "hl.dsp.focus({ workspace = $back })" >/dev/null
-    fi
+    done < <(hyprctl monitors -j 2>/dev/null | jq -r '.[] | "\(.name) \(.activeWorkspace.id)"')
+    [ -n "$focused" ] && hyprctl dispatch "hl.dsp.focus({ monitor = \"$focused\" })" >/dev/null
 }
 
 shell_says_unlocked() {
