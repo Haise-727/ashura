@@ -292,13 +292,10 @@ Singleton {
         if (!root.synced || L.length === 0) return false;
         const now = root.songTime();
         const i = root.index;
-        if (i < 0) return L[0].t >= 5 && now > 0.3 && L[0].t - now > 1.6;      // the intro
-        const cur = L[i];
-        const sungEnd = cur.text.length === 0 ? cur.t
-            : Math.min(cur.end ?? (cur.t + root.letters(cur.text) * root.pace * 1.15 + 0.25), L[i + 1]?.t ?? 1e9);
-        const nextT = L[i + 1]?.t;
-        if (nextT === undefined) return now > sungEnd + 1.2;                         // the outro
-        return now > sungEnd + 0.9 && nextT - now > 1.6 && nextT - sungEnd >= 5;
+        if (i < 0) return L[0].t >= 5 && now > 0.3;                                  // the intro
+        const sung = root.sungEnd(i);
+        if (L[i + 1] === undefined) return now > sung + 1.2;                          // the outro
+        return now > sung + 0.9 && L[i + 1].t - sung >= 5;
     }
     // How far the current line has been sung, 0..1. Lines come with a start time
     // only; the time to the next line includes any pause after it, so the fill
@@ -324,7 +321,30 @@ Singleton {
         return Math.max(0, Math.min(1, (now - line.t) / dur));
     }
 
-    // Follow the position while playing (MPRIS position has to be re-read).
+    // Where the singing ends in line i: its own end (Apple's timing), or the time its
+    // letters take at this song's pace; never past the next line
+    function sungEnd(i) {
+        const L = root.lines, cur = L[i];
+        if (cur.text.length === 0) return cur.t;
+        return Math.min(cur.end ?? (cur.t + root.letters(cur.text) * root.pace * 1.15 + 0.25), L[i + 1]?.t ?? 1e9);
+    }
+    // The line to show: the last one that has started. After a break (a gap of 5 s or
+    // more, where the note hops) the next line comes 0.55 s early, so the note gives way
+    // to the coming words and never to the line that ended; elsewhere lines change when
+    // they start.
+    function follow() {
+        const L = root.lines;
+        if (!root.synced) return;
+        const now = root.songTime();
+        let i = -1;
+        for (let k = 0; k < L.length; k++) { if (L[k].t <= now) i = k; else break; }
+        const j = i + 1;
+        if (j < L.length && L[j].t - now <= 0.55 && L[j].t - (i >= 0 ? root.sungEnd(i) : 0) >= 5) i = j;
+        if (i !== root.index) root.index = i;
+    }
+
+    // Follow the position while playing (MPRIS position has to be re-read); the desktop
+    // lyrics call follow() every frame, so a line changes on time and not up to 250 ms late.
     Timer {
         interval: 250
         repeat: true
@@ -333,12 +353,7 @@ Singleton {
             root.player.positionChanged();
             root.pos = root.player.position;
             root.posStamp = Date.now();
-            const at = root.pos - AshuraSettings.lyricsOffset;
-            let i = -1;
-            for (let k = 0; k < root.lines.length; k++) {
-                if (root.lines[k].t <= at) i = k; else break;
-            }
-            root.index = i;
+            root.follow();
         }
     }
 }

@@ -137,12 +137,20 @@ Scope {
     }
     function updateMusic() {
         if (!root.bottomEdgeHovered) root.musicSuppressed = false;
+        // Pointed at: it opens after 130 ms of that, so a pointer only passing the edge (to
+        // a window, a tab, the screen's corner) does not make its outline come up and go
+        if (root.bottomEdgeHovered && !root.musicSuppressed && !root.musicPinned && !root.musicOpen) {
+            if (!musicHoverDelay.running) musicHoverDelay.restart();
+            return;
+        }
+        musicHoverDelay.stop();
         if ((root.bottomEdgeHovered && !root.musicSuppressed) || root.musicPinned) root.musicOpen = true;
         else if (!root.musicHovered && !bottomGrace.running) root.musicOpen = false;
     }
     onMusicOpenChanged: if (!musicOpen) root.musicHovered = false
 
     Timer { id: rightGrace; interval: root.graceMs; onTriggered: root.updateSliders() }
+    Timer { id: musicHoverDelay; interval: 130; onTriggered: { if (root.bottomEdgeHovered && !root.musicSuppressed) root.musicOpen = true; } }
     Timer { id: bottomGrace; interval: 150; onTriggered: root.updateMusic() }    // short: it closes almost at once
     onRightEdgeHoveredChanged: { if (!rightEdgeHovered) rightGrace.restart(); root.updateSliders(); }
     onSlidersHoveredChanged: { if (!slidersHovered) rightGrace.restart(); root.updateSliders(); }

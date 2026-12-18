@@ -10,8 +10,8 @@ import QtQuick.Layouts
 import Quickshell
 
 // Ashura: the music player's Settings tab (the gear at the bottom of the rail).
-// A preview of the bottom of the screen (the wallpaper, the visualizer and the
-// lyrics, as they will look), then three groups: the visualizer, the lyrics, and
+// A preview of the bottom of the screen (the wallpaper, the bars and the
+// lyrics, as they will look), then three groups: the bars, the lyrics, and
 // the players (the same settings as Settings, Music). Changes apply at once.
 Item {
     id: page
@@ -42,7 +42,7 @@ Item {
                 }
                 StyledText {
                     Layout.fillWidth: true
-                    text: Translation.tr("The visualizer, the lyrics and the players. Changes show at once, here and on the desktop.")
+                    text: Translation.tr("The bars, the lyrics and the players. Changes show at once, here and on the desktop.")
                     elide: Text.ElideRight
                     font.pixelSize: Appearance.font.pixelSize.small
                     color: Appearance.colors.colSubtext
@@ -70,13 +70,12 @@ Item {
                 }
                 VisualizerSurface {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    height: Math.min(parent.height, AshuraSettings.visualizerHeight)
-                    running: GlobalStates.musicPlayerOpen && page.visible
+                    height: Math.min(parent.height, AshuraSettings.barsHeight)
                     visible: AshuraSettings.edgeVisualizer
                 }
                 LyricsView {
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: Math.round(Math.min(parent.height, AshuraSettings.visualizerHeight) * 0.45) + 8
+                    anchors.bottomMargin: Math.min(parent.height, AshuraSettings.barsHeight) + 14 - pad
                     x: sticker ? 30 : Math.round((parent.width - width) / 2)
                     width: implicitWidth
                     height: implicitHeight
@@ -99,7 +98,7 @@ Item {
                     }
                 }
                 StyledText {
-                    visible: !CavaFeed.running && AshuraSettings.visualizerStyle !== "off"
+                    visible: !CavaFeed.running
                     anchors { right: parent.right; top: parent.top; margins: 10 }
                     text: Translation.tr("Play a song to see it move")
                     font.pixelSize: Appearance.font.pixelSize.smaller
@@ -121,82 +120,32 @@ Item {
                     spacing: 12
                     ContentSection {
                         icon: "graphic_eq"
-                        title: Translation.tr("Visualizer")
+                        title: Translation.tr("Bars")
                         ConfigSwitch {
                             buttonIcon: "equalizer"
                             text: Translation.tr("Along the bottom edge")
                             checked: AshuraSettings.edgeVisualizer
                             onCheckedChanged: AshuraSettings.edgeVisualizer = checked
                         }
-                        ConfigSelectionArray {
-                            currentValue: AshuraSettings.visualizerStyle
-                            onSelected: v => AshuraSettings.visualizerStyle = v
-                            options: [
-                                { displayName: Translation.tr("Ripple tide"), icon: "waves", value: "ripple" },
-                                { displayName: Translation.tr("Halftone dunes"), icon: "blur_on", value: "dunes" },
-                                { displayName: Translation.tr("Sine waves"), icon: "airwave", value: "threads" },
-                                { displayName: Translation.tr("Bars"), icon: "equalizer", value: "bars" }
-                            ]
-                        }
-                        ContentSubsectionLabel { text: Translation.tr("Colours") }
-                        ConfigSelectionArray {
-                            currentValue: AshuraSettings.visualizerColours
-                            onSelected: v => AshuraSettings.visualizerColours = v
-                            options: [
-                                { displayName: Translation.tr("From the wallpaper"), icon: "wallpaper", value: "wallpaper" },
-                                { displayName: Translation.tr("Accent"), icon: "palette", value: "accent" },
-                                { displayName: Translation.tr("White"), icon: "circle", value: "white" }
-                            ]
-                        }
                         ConfigSlider {
                             buttonIcon: "height"
                             text: Translation.tr("Height")
                             usePercentTooltip: false
-                            value: (AshuraSettings.visualizerHeight - 30) / 170
-                            onValueChanged: AshuraSettings.visualizerHeight = Math.round(30 + value * 170)
+                            value: (AshuraSettings.barsHeight - 20) / 160
+                            onValueChanged: AshuraSettings.barsHeight = Math.round(20 + value * 160)
                         }
                         ConfigSlider {
-                            buttonIcon: "layers"
-                            // what Detail means in each style
-                            text: ({ ripple: Translation.tr("Layers"), threads: Translation.tr("Waves"),
-                                     dunes: Translation.tr("Smaller dots"), bars: Translation.tr("More bars") })[AshuraSettings.visualizerStyle] ?? Translation.tr("Detail")
+                            buttonIcon: "format_line_spacing"
+                            text: Translation.tr("Thickness")
                             usePercentTooltip: false
-                            value: (AshuraSettings.visualizerLayers - 2) / 5
-                            onValueChanged: AshuraSettings.visualizerLayers = Math.round(2 + value * 5)
-                        }
-                        ConfigSlider {
-                            buttonIcon: "speed"
-                            text: Translation.tr("Motion")
-                            usePercentTooltip: false
-                            value: (AshuraSettings.visualizerMotion - 0.4) / 1.4
-                            onValueChanged: AshuraSettings.visualizerMotion = Math.round((0.4 + value * 1.4) * 10) / 10
-                        }
-                        ConfigSwitch {
-                            buttonIcon: "open_in_full"
-                            text: Translation.tr("Roll out from the middle")
-                            subtext: Translation.tr("Off: a spectrum, the bass in the middle")
-                            checked: AshuraSettings.visualizerTravel
-                            onCheckedChanged: AshuraSettings.visualizerTravel = checked
-                        }
-                        ConfigSwitch {
-                            visible: AshuraSettings.visualizerStyle === "ripple"
-                            buttonIcon: "grain"
-                            text: Translation.tr("Halftone dots")
-                            checked: AshuraSettings.visualizerDots
-                            onCheckedChanged: AshuraSettings.visualizerDots = checked
+                            value: (AshuraSettings.barsThickness - 4) / 28
+                            onValueChanged: AshuraSettings.barsThickness = Math.round(4 + value * 28)
                         }
                         ConfigSwitch {
                             buttonIcon: "bolt"
-                            text: Translation.tr("React to beats and drops")
-                            checked: AshuraSettings.visualizerBeats
-                            onCheckedChanged: AshuraSettings.visualizerBeats = checked
-                        }
-                        ConfigSwitch {
-                            visible: AshuraSettings.visualizerStyle !== "bars"
-                            buttonIcon: "flare"
-                            text: Translation.tr("White flash on beats")
-                            checked: AshuraSettings.visualizerFlash
-                            onCheckedChanged: AshuraSettings.visualizerFlash = checked
+                            text: Translation.tr("Stand taller on a drop")
+                            checked: AshuraSettings.barsDropBoost
+                            onCheckedChanged: AshuraSettings.barsDropBoost = checked
                         }
                         ConfigSwitch {
                             buttonIcon: "layers_clear"
@@ -208,9 +157,9 @@ Item {
                         ConfigSwitch {
                             buttonIcon: "flip_to_front"
                             text: Translation.tr("Over windows")
-                            subtext: Translation.tr("Off: windows cover it")
-                            checked: AshuraSettings.visualizerOverWindows
-                            onCheckedChanged: AshuraSettings.visualizerOverWindows = checked
+                            subtext: Translation.tr("Off: windows cover the bars")
+                            checked: AshuraSettings.barsOverWindows
+                            onCheckedChanged: AshuraSettings.barsOverWindows = checked
                         }
                     }
                 }

@@ -30,6 +30,8 @@ Item {
     property real progress: 0                     // 0..1 of the current line sung
     property real scaleFactor: 1                  // smaller in the Settings preview
     property bool interlude: false                // no singing now: the note instead of the words
+    // room round the words for the shadow and a tilted sticker, which the layer would cut
+    readonly property real pad: 18 * view.scaleFactor
     readonly property var palette: VisualizerPalette.colors
     readonly property bool bright: VisualizerPalette.onBright
     readonly property color ink: view.bright ? Qt.rgba(0.07, 0.05, 0.12, 1) : Qt.rgba(1, 1, 1, 1)
@@ -41,9 +43,15 @@ Item {
         running: view.interlude
         onTriggered: view.phase += frameTime * (CavaFeed.bpm > 0 ? CavaFeed.bpm / 60 : 2)
     }
+    // the note lands on every kick: the hop's phase snaps to the nearest whole beat
+    Connections {
+        target: CavaFeed
+        enabled: view.interlude
+        function onBeat() { view.phase = Math.round(view.phase); }
+    }
     readonly property bool sticker: view.style === "sticker"
-    implicitWidth: sticker ? stickerCol.implicitWidth : rideCol.implicitWidth
-    implicitHeight: sticker ? stickerCol.implicitHeight : rideCol.implicitHeight
+    implicitWidth: (sticker ? stickerCol.implicitWidth : rideCol.implicitWidth) + 2 * view.pad
+    implicitHeight: (sticker ? stickerCol.implicitHeight : rideCol.implicitHeight) + 2 * view.pad
 
     layer.enabled: true
     layer.effect: DropShadow {
@@ -59,6 +67,7 @@ Item {
         visible: !view.sticker
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: view.pad
         spacing: 4 * view.scaleFactor
         StyledText {
             visible: !view.interlude
@@ -81,7 +90,7 @@ Item {
                 text: "music_note"
                 fill: 1
                 iconSize: 46 * view.scaleFactor
-                color: view.palette[3]
+                color: view.ink
             }
             // its shadow on the "floor", smaller the higher the note is
             Rectangle {
@@ -90,7 +99,7 @@ Item {
                 width: (26 - view.hop * 12) * view.scaleFactor
                 height: 4 * view.scaleFactor
                 radius: height / 2
-                color: Qt.alpha(view.palette[1], 0.55)
+                color: Qt.alpha(view.ink, 0.35)
             }
         }
         Item {
@@ -130,8 +139,8 @@ Item {
                     start: Qt.point(0, 0)
                     end: Qt.point(rideBase.width, 0)
                     gradient: Gradient {
-                        GradientStop { position: 0; color: view.palette[0] }
-                        GradientStop { position: 1; color: view.palette[1] }
+                        GradientStop { position: 0; color: view.palette[1] }
+                        GradientStop { position: 1; color: view.palette[0] }
                     }
                 }
             }
@@ -150,7 +159,9 @@ Item {
         id: stickerCol
         visible: view.sticker
         anchors.left: parent.left
+        anchors.leftMargin: view.pad
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: view.pad
         spacing: 10 * view.scaleFactor
         Rectangle {
             visible: view.showNext && view.next.length > 0 && !view.interlude

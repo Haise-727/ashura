@@ -4,7 +4,7 @@
 Reads what the speakers play (the default sink's monitor, through parec) and prints
 one JSON line per frame:
 
-    {"p": [50 bands, 0..1000, bass first], "k": 1, "s": 0, "h": 0, "bpm": 128.0}
+    {"p": [50 bands, 0..1000, bass first], "k": 1, "s": 0, "h": 0, "d": 0, "bpm": 128.0}
 
   p    the spectrum in 50 bands from 40 Hz to 16 kHz on a log scale, each band's
        level in decibels above a floor, scaled by a slow automatic gain so loud
@@ -12,6 +12,9 @@ one JSON line per frame:
        own smoothing evens hits out, which is why this exists)
   k    1 on a kick (a sudden rise of 40..150 Hz), s on a snare (a burst of noise
        at 2..6 kHz), h on a hat (7..16 kHz)
+  d    1 on a drop: the bass (40..250 Hz) comes back at three times what it was over
+       the last second, after a stretch well under the song's usual bass (a
+       breakdown); at most one every 10 s, and within about 0.1 s of it happening
   bpm  the tempo, from how the onsets repeat over the last 8 s (0 until known)
 
 The onsets are spectral flux (how much each band rose since the last frame) over
@@ -57,6 +60,7 @@ def region(lo, hi):
 
 
 KICK = region(40, 150)
+BASS = region(40, 250)
 SNARE_NOISE = region(2000, 6000)
 HAT = region(7000, 16000)
 
@@ -124,6 +128,32 @@ class Tempo:
         return self.bpm
 
 
+class Drops:
+    """The bass coming back after a breakdown."""
+
+    def __init__(self):
+        self.hist = deque(maxlen=int(FPS * 1.4))
+        self.long = 0.0
+        self.since = 10 ** 6
+
+    def update(self, bass):
+        self.since += 1
+        h = self.hist
+        fired = False
+        if len(h) >= int(FPS * 1.2):
+            arr = np.fromiter(h, dtype=np.float32)
+            before = float(arr[: -int(FPS * 0.15)].mean())     # the last second, up to 0.15 s ago
+            now = float(arr[-4:].mean() * 0.5 + bass * 0.5)
+            if (now > 3.0 * max(before, 1e-4) and now > 1.1 * self.long and before < 0.4 * self.long
+                    and self.since > FPS * 10):
+                fired = True
+                self.since = 0
+        h.append(bass)
+        # a slow average of the song's bass, over about 8 s
+        self.long += (bass - self.long) * (0.02 if bass > self.long else 0.004)
+        return fired
+
+
 def open_capture():
     # --from FILE: analyse a file instead (as fast as it decodes); ASHURA_LISTEN_FILE:
     # the same at the file's own pace, as if it played (both for testing, silently)
@@ -148,6 +178,7 @@ def main():
     gain_peak = 30.0                       # dB above the floor that maps to 1000
     kick, snare, hat = Onsets(0.15), Onsets(0.12), Onsets(0.06, floor=0.01)
     tempo = Tempo()
+    drops = Drops()
     nbytes = HOP * 4
     try:
         while True:
@@ -165,6 +196,7 @@ def main():
             s = snare.update(float(rise[SNARE_NOISE].mean()))
             h = hat.update(float(rise[HAT].mean()))
             bpm = tempo.update(float(rise.mean()))
+            d = drops.update(float(mag[BASS].mean()))
             # bands in dB over a -60 dB floor, then the slow gain
             power = np.array([mag[b].mean() for b in band_bins], dtype=np.float32)
             db = 20 * np.log10(power / (NFFT / 4) + 1e-9) + 60.0
@@ -173,7 +205,7 @@ def main():
             # the gain follows a louder song at once and a quieter one over ~5 s
             gain_peak = max(top, gain_peak * 0.997, 12.0)
             p = np.clip(db / gain_peak * 1000.0, 0, 1000)
-            sys.stdout.write(json.dumps({"p": [int(v) for v in p], "k": int(k), "s": int(s), "h": int(h),
+            sys.stdout.write(json.dumps({"p": [int(v) for v in p], "k": int(k), "s": int(s), "h": int(h), "d": int(d),
                                          "bpm": round(bpm, 1)}, separators=(",", ":")) + "\n")
             sys.stdout.flush()
     except (BrokenPipeError, KeyboardInterrupt):

@@ -8,6 +8,8 @@ import Quickshell.Io
 // style is chosen in the music player's Settings tab.
 // Toggle: `qs -c ashura ipc call lyrics toggle`.
 Scope {
+    // the hopping note follows the tempo, which the analyzer finds (CavaFeed)
+    Binding { target: CavaFeed; property: "wantTempo"; value: Lyrics.desktopReady }
     IpcHandler {
         target: "lyrics"
         function toggle(): void { Lyrics.desktopEnabled = !Lyrics.desktopEnabled; }

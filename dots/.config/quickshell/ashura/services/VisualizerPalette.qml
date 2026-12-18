@@ -6,19 +6,14 @@ import Quickshell
 import Quickshell.Io
 
 /*
- * Ashura: the edge visualizer's and the lyrics' five colours (Settings: the music
- * player's Settings tab, Colours).
- *   wallpaper  colours of the wallpaper that differ from each other in hue, made
- *              dark and strong over a light wallpaper and light over a dark one, so
- *              they are not lost against the part of the picture they sit on (the
- *              bottom strip, measured once per wallpaper)
- *   accent     shades of the theme's primary colour, with the same contrast
- *   white      whites and light greys
+ * Ashura: the desktop lyrics' five colours: colours of the wallpaper that differ from
+ * each other in hue, made dark and strong over a light wallpaper and light over a dark
+ * one, so they are not lost against the part of the picture the words sit on (the
+ * bottom strip, measured once per wallpaper). (The wave visualizers that also used
+ * these are gone; see ashura-notes/TODO.md.)
  */
 Singleton {
     id: root
-    readonly property string mode: AshuraSettings.visualizerColours
-
     // How light the wallpaper's bottom strip is, 0..1 (-1 until measured)
     property real measured: -1
     // Without a measurement, the mean lightness of the wallpaper's colours
@@ -26,15 +21,9 @@ Singleton {
     readonly property real stripLight: root.measured >= 0 ? root.measured : root.meanLight
     readonly property bool onBright: root.stripLight > 0.52
 
-    readonly property var colors: mode === "white" ? ["#ffffff", "#e6e4ee", "#cfcbd9", "#f4f2f8", "#bdb8c9"]
-        : mode === "accent" ? root.fromBase(root.accentSet)
-        : root.vivid.length >= 3 ? root.fromBase(root.vivid)
+    readonly property var colors: root.vivid.length >= 3 ? root.fromBase(root.vivid)
         : root.fromBase([Appearance.m3colors.m3primary, Appearance.m3colors.m3tertiary, Appearance.m3colors.m3secondary,
                          Appearance.m3colors.m3primaryFixed, Appearance.m3colors.m3tertiaryFixed])
-    readonly property var accentSet: {
-        const c = Appearance.colors.colPrimary;
-        return [c, Qt.hsla((c.hslHue + 0.05) % 1, c.hslSaturation, 0.5, 1), Qt.hsla((c.hslHue + 0.95) % 1, c.hslSaturation, 0.5, 1), c, c];
-    }
 
     // The tone each of the five takes: over light ground dark and strong, over dark
     // ground light; the steps between them keep neighbouring colours apart
@@ -92,7 +81,7 @@ Singleton {
         readonly property string path: Config.options.background.wallpaperPath
         readonly property bool isVideo: /\.(mp4|webm|mkv|avi|mov)$/i.test(path)
         readonly property bool isShader: path.endsWith(".ashura")
-        source: root.mode === "white" || path === "" ? ""
+        source: path === "" ? ""
             : isShader ? "file://" + Quickshell.shellPath(`assets/ashura/shaders/${path.split("/").pop().slice(0, -7)}.png`)
             : Qt.resolvedUrl(isVideo ? Config.options.background.thumbnailPath : path)
         depth: 4            // 2^4 = 16 colours

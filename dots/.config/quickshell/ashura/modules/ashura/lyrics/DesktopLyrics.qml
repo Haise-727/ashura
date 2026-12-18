@@ -24,6 +24,7 @@ LyricsView {
     FrameAnimation {
         running: view.shown
         onTriggered: {
+            Lyrics.follow();
             view.progress = Lyrics.lineProgress();
             view.interlude = Lyrics.isInterlude();
         }

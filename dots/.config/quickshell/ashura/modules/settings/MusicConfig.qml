@@ -181,15 +181,15 @@ ContentPage {
         }
         ConfigSwitch {
             buttonIcon: "equalizer"
-            text: Translation.tr("Visualizer along the bottom edge")
-            subtext: Translation.tr("Its style, colours and the lyrics: the music player's Settings tab (the gear at the bottom of its list)")
+            text: Translation.tr("Bars along the bottom edge")
+            subtext: Translation.tr("Their height and thickness, and the lyrics: the music player's Settings tab (the gear at the bottom of its list)")
             checked: AshuraSettings.edgeVisualizer
             onCheckedChanged: AshuraSettings.edgeVisualizer = checked
         }
         ConfigSwitch {
             enabled: AshuraSettings.edgeVisualizer
             buttonIcon: "layers_clear"
-            text: Translation.tr("Hide it when two or more windows are open")
+            text: Translation.tr("Hide them when two or more windows are open")
             subtext: Translation.tr("The wave shows then instead")
             checked: AshuraSettings.edgeVisualizerHideWithWindows
             onCheckedChanged: AshuraSettings.edgeVisualizerHideWithWindows = checked
