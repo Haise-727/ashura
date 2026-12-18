@@ -10,8 +10,9 @@ import Quickshell.Services.Mpris
 /*
  * Ashura: synced lyrics for whatever is playing, like SekaiPop's lyrics widget.
  *
- * Looks the track up on LRCLIB (free, no key) once per track, keeps the synced
- * (LRC) version, and follows the player's position to give the current line.
+ * Looks the track up once per track: first Better Lyrics (Apple Music's word-by-word
+ * timing, for songs it has cached), then LRCLIB (free, no key) for line-synced
+ * (LRC) lyrics, and follows the player's position to give the current line.
  * No synced lyrics: the YouTube video's own subtitles (songs played by the
  * full player), then LRCLIB's plain lyrics (t = -1, no current line).
  * YouTube-style titles ("Artist - Song (Official Video)") are cleaned up first.
@@ -21,15 +22,21 @@ Singleton {
 
     readonly property MprisPlayer player: MprisController.activePlayer
     readonly property bool playing: player?.isPlaying ?? false
-    property var lines: []            // [{ t: seconds, text }]
+    property var lines: []            // [{ t: seconds, text, end?, words? }]; text "" is a gap in the singing
     property int index: -1
     property string status: ""        // "", "searching", "none", "found"
     property string trackKey: ""
 
     // Optional chaining: lines and index change in separate steps on a new track.
+    // The lines before and after skip the gaps.
     readonly property string current: lines[index]?.text ?? ""
-    readonly property string previous: lines[index - 1]?.text ?? ""
-    readonly property string next: index >= 0 ? (lines[index + 1]?.text ?? "") : ""
+    readonly property string previous: root.sungNear(index - 1, -1)
+    readonly property string next: index >= 0 ? root.sungNear(index + 1, 1) : ""
+    function sungNear(i, step) {
+        for (; i >= 0 && i < root.lines.length; i += step)
+            if (root.lines[i].text.length > 0) return root.lines[i].text;
+        return "";
+    }
 
     function clean(title, artist) {
         let t = (title ?? "").replace(/\s*[\(\[][^\)\]]*(official|video|audio|lyric|mv|hd|4k|visuali[sz]er)[^\)\]]*[\)\]]/gi, "").trim();
@@ -54,10 +61,96 @@ Singleton {
         const out = [];
         for (const line of (text ?? "").split("\n")) {
             const m = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
-            if (m) out.push({ t: parseInt(m[1]) * 60 + parseFloat(m[2]), text: m[3] });
+            // an empty line is kept: it marks where the singing stops (a solo, a drop)
+            if (m) out.push({ t: parseInt(m[1]) * 60 + parseFloat(m[2]), text: m[3].trim() });
         }
-        return out.filter(l => l.text.length > 0);
+        while (out.length > 0 && out[0].text.length === 0) out.shift();
+        return out.some(l => l.text.length > 0) ? out : [];
     }
+
+    // Apple Music's TTML from Better Lyrics: <p begin end> per line, <span begin end>
+    // per word (background vocals dropped). Lines get their end and their words, as
+    // character ranges of the text; a line-timed TTML has no words.
+    function parseTtml(ttml) {
+        const secs = v => {
+            if (!v) return NaN;
+            if (v.endsWith("s")) return parseFloat(v);
+            return v.split(":").reduce((a, x) => a * 60 + parseFloat(x), 0);
+        };
+        const attr = (a, n) => secs((a.match(new RegExp(`${n}="([^"]+)"`)) ?? [])[1]);
+        const decode = t => t.replace(/&amp;/g, "&").replace(/&apos;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+        ttml = ttml.replace(/<span[^>]*ttm:role="x-bg"[^>]*>(?:[^<]|<span[^>]*>[^<]*<\/span>)*<\/span>/g, "");
+        const out = [];
+        const pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
+        let m;
+        while ((m = pRe.exec(ttml)) !== null) {
+            const words = [];
+            let text = "";
+            const partRe = /<span\b([^>]*)>([^<]*)<\/span>|([^<]+)|<[^>]*>/g;
+            let w;
+            while ((w = partRe.exec(m[2])) !== null) {
+                if (w[3] !== undefined) { text += decode(w[3]); continue; }
+                if (w[2] === undefined) continue;
+                const from = text.length;
+                text += decode(w[2]);
+                const b = attr(w[1], "begin");
+                if (!isNaN(b)) words.push({ b, e: isNaN(attr(w[1], "end")) ? b : attr(w[1], "end"), from, to: text.length });
+            }
+            const lead = text.length - text.replace(/^\s+/, "").length;   // (no trimStart in Qt's JS)
+            const line = { t: attr(m[1], "begin"), end: attr(m[1], "end"), text: text.trim() };
+            if (words.length > 0) line.words = words.map(x => ({ b: x.b, e: x.e, from: x.from - lead, to: x.to - lead }));
+            if (!isNaN(line.t) && line.text.length > 0) out.push(line);
+        }
+        return out;
+    }
+    function betterLyrics(c, p, key, then) {
+        const len = p.length > 0 ? Math.round(p.length) : 0;
+        if (len === 0) { then(); return; }   // it is asked by length too; without one it needs a key
+        const album = p.trackAlbum ?? "";
+        const url = `https://api.betterlyrics.org/getLyrics?s=${encodeURIComponent(c.title)}&a=${encodeURIComponent(c.artist)}`
+            + (album ? `&al=${encodeURIComponent(album)}` : "") + `&d=${len}`;
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", url);
+        xhr.onreadystatechange = () => {
+            if (xhr.readyState !== XMLHttpRequest.DONE || key !== root.trackKey) return;
+            let lines = [];
+            try { lines = xhr.status === 200 ? root.parseTtml(JSON.parse(xhr.responseText).ttml ?? "") : []; } catch (e) {}
+            if (lines.length > 3) {
+                console.info(`[Lyrics] Better Lyrics: ${lines.length} lines, ${lines[0].words ? "word" : "line"} timing`);
+                root.lines = lines; root.status = "found"; return;
+            }
+            console.info(`[Lyrics] Better Lyrics: none (${xhr.status}), asking LRCLIB`);
+            then();
+        };
+        xhr.send();
+    }
+
+    // ---- The karaoke fill for lyrics timed by line only
+    // How fast this song is sung, in seconds per letter: the usual time from one line
+    // to the next, less a breath, over the line's letters. Most lines run straight into
+    // the next, so the gaps before a solo or a drop are outliers the median leaves out.
+    // Japanese, Chinese and Korean characters count double (each is a syllable or more).
+    // Checked against Apple's word timing on six songs: lines end within 0.1..0.4 s.
+    property real pace: 0.11
+    function letters(t) {
+        let w = 0;
+        for (const ch of t) w += /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(ch) ? 2
+            : /[A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff]/.test(ch) ? 1 : 0.3;   // (no \p{L} in Qt's JS)
+        return w;
+    }
+    function learnPace(lines) {
+        const rs = [];
+        for (let i = 0; i + 1 < lines.length; i++) {
+            const w = root.letters(lines[i].text);
+            if (w <= 0 || lines[i].t < 0) continue;
+            const r = (lines[i + 1].t - lines[i].t - 0.15) / w;
+            if (r >= 0.04 && r <= 0.45) rs.push(r);
+        }
+        if (rs.length < 4) return 0.11;
+        rs.sort((a, b) => a - b);
+        return Math.max(0.05, Math.min(0.35, rs[Math.floor(rs.length / 2)]));
+    }
+    onLinesChanged: root.pace = root.learnPace(root.lines)
 
     function fetch() {
         const p = root.player;
@@ -86,7 +179,7 @@ Singleton {
         asks.push({ q: `${c.title} ${c.artist}`.trim() });
         if (c.artist) asks.push({ q: c.title });
         root.fallback = [];
-        root.ask(asks, key, p);
+        root.betterLyrics(c, p, key, () => root.ask(asks, key, p));
     }
     property string plain: ""   // plain (untimed) lyrics, the last resort
     // Ask LRCLIB in turn until one gives synced lyrics; then the YouTube
@@ -161,6 +254,13 @@ Singleton {
             }
         }
     }
+    // ---- On the desktop (DesktopLyrics, drawn with the edge visualizer by EdgeMusic).
+    // `lyrics toggle` over IPC flips desktopEnabled.
+    property bool desktopEnabled: true
+    readonly property string desktopStyle: AshuraSettings.lyricsStyle === "lines" ? "ride" : AshuraSettings.lyricsStyle
+    readonly property bool desktopShow: root.desktopEnabled && root.desktopStyle !== "off" && root.playing
+        && root.status === "found" && root.current.length > 0
+
     // Timed lyrics (a line follows the song) or plain ones
     readonly property bool synced: root.lines.length > 0 && root.lines[0].t >= 0
 
@@ -186,10 +286,23 @@ Singleton {
     // takes at most what the words need (a steady pace, by letters).
     function lineProgress() {
         const line = root.lines[root.index];
-        if (!line || line.t < 0) return 1;
-        const end = root.lines[root.index + 1]?.t ?? line.t + 6;
-        const dur = Math.max(0.6, Math.min(end - line.t, 0.8 + line.text.length * 0.09));
-        return Math.max(0, Math.min(1, (root.songTime() - line.t) / dur));
+        if (!line || line.t < 0 || line.text.length === 0) return 1;
+        const now = root.songTime();
+        // word timing: the letters of the words sung so far, and of the one being sung
+        if (line.words) {
+            let chars = 0;
+            for (const w of line.words) {
+                if (now >= w.e) { chars = w.to; continue; }
+                if (now > w.b) chars = w.from + (w.to - w.from) * (now - w.b) / Math.max(0.05, w.e - w.b);
+                break;
+            }
+            return Math.max(0, Math.min(1, chars / line.text.length));
+        }
+        // line timing: as long as the letters take at this song's pace, never past the
+        // line's end (TTML) or the next line (a gap line too)
+        const end = line.end ?? root.lines[root.index + 1]?.t ?? line.t + 6;
+        const dur = Math.max(0.5, Math.min(end - line.t, root.letters(line.text) * root.pace * 1.15 + 0.25));
+        return Math.max(0, Math.min(1, (now - line.t) / dur));
     }
 
     // Follow the position while playing (MPRIS position has to be re-read).

@@ -9,12 +9,11 @@ import QtQuick.Layouts
 // Ashura: the desktop lyrics in one of their styles (Settings: the music player's
 // Settings tab). LyricsWidget shows it on the desktop, the tab's preview shows
 // it with sample lines.
-//   ride     the line before, small, and the current one big, filling with the
-//            visualizer's colours as it is sung (the waves pass behind it)
+//   ride     the line before and the next one, small, round the current one, which
+//            fills with the visualizer's colours as it is sung (the waves pass behind)
 //   sticker  the current line on a tilted sticker in the first colour, filling
 //            in white as it is sung; it pops in with each new line. The next
 //            line waits in a tag above
-//   lines    before, current (in the accent) and next, centred
 // The fill is estimated from the line's time (Lyrics.lineProgress): no word timing.
 Item {
     id: view
@@ -27,8 +26,8 @@ Item {
     property real scaleFactor: 1                  // smaller in the Settings preview
     readonly property var palette: VisualizerPalette.colors
     readonly property bool sticker: view.style === "sticker"
-    implicitWidth: sticker ? stickerCol.implicitWidth : rideCol.visible ? rideCol.implicitWidth : linesCol.implicitWidth
-    implicitHeight: sticker ? stickerCol.implicitHeight : rideCol.visible ? rideCol.implicitHeight : linesCol.implicitHeight
+    implicitWidth: sticker ? stickerCol.implicitWidth : rideCol.implicitWidth
+    implicitHeight: sticker ? stickerCol.implicitHeight : rideCol.implicitHeight
 
     layer.enabled: true
     layer.effect: DropShadow {
@@ -41,7 +40,7 @@ Item {
     // ---- ride
     ColumnLayout {
         id: rideCol
-        visible: view.style === "ride"
+        visible: !view.sticker
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         spacing: 4 * view.scaleFactor
@@ -92,6 +91,13 @@ Item {
                     }
                 }
             }
+        }
+        StyledText {
+            visible: view.showNext && view.next.length > 0
+            Layout.alignment: Qt.AlignHCenter
+            text: view.next
+            font.pixelSize: 15 * view.scaleFactor
+            color: Qt.rgba(1, 1, 1, 0.6)
         }
     }
 
@@ -165,36 +171,6 @@ Item {
                 target: view
                 function onCurrentChanged() { if (view.sticker) pop.restart(); }
             }
-        }
-    }
-
-    // ---- lines (the first style)
-    ColumnLayout {
-        id: linesCol
-        visible: view.style === "lines"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        spacing: 4 * view.scaleFactor
-        StyledText {
-            Layout.alignment: Qt.AlignHCenter
-            text: view.previous
-            font.pixelSize: Appearance.font.pixelSize.larger * view.scaleFactor
-            color: Qt.rgba(1, 1, 1, 0.55)
-        }
-        StyledText {
-            Layout.alignment: Qt.AlignHCenter
-            text: view.current
-            font.family: Appearance.font.family.expressive
-            font.pixelSize: 34 * view.scaleFactor
-            font.weight: Font.DemiBold
-            color: Appearance.colors.colPrimary
-        }
-        StyledText {
-            visible: view.showNext
-            Layout.alignment: Qt.AlignHCenter
-            text: view.next
-            font.pixelSize: Appearance.font.pixelSize.larger * view.scaleFactor
-            color: Qt.rgba(1, 1, 1, 0.55)
         }
     }
 }

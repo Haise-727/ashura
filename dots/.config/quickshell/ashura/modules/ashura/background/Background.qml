@@ -16,6 +16,7 @@ import Quickshell.Hyprland
 
 import qs.modules.ashura.desktopClock // Ashura
 import qs.modules.ashura.wallpaperFx // Ashura
+import qs.modules.ashura.edgeVisualizer // Ashura
 
 Variants {
     id: root
@@ -277,6 +278,15 @@ Variants {
 
             // Ashura: the desktop clock, above the wallpaper and its transitions
             DesktopClock {}
+        }
+
+        // Ashura: the music visualizer and the desktop lyrics, above the picture and
+        // under windows. Here, not in a window of their own: two windows on the same
+        // layer change order whenever one comes back, which hid the strip under the
+        // wallpaper or put the lyrics behind the waves.
+        EdgeMusic {
+            anchors.fill: parent
+            screen: bgRoot.modelData
         }
     }
 }
