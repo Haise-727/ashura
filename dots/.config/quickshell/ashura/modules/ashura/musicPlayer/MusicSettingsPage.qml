@@ -80,9 +80,9 @@ Item {
                     x: sticker ? 30 : Math.round((parent.width - width) / 2)
                     width: implicitWidth
                     height: implicitHeight
-                    visible: AshuraSettings.lyricsStyle !== "off"
+                    visible: Lyrics.desktopStyle !== "off"
                     scaleFactor: 0.8
-                    style: AshuraSettings.lyricsStyle
+                    style: Lyrics.desktopStyle
                     previous: page.realLyrics ? Lyrics.previous : page.sample[page.sampleIndex - 1]
                     current: page.realLyrics ? Lyrics.current : page.sample[page.sampleIndex]
                     next: page.realLyrics ? Lyrics.next : page.sample[(page.sampleIndex + 1) % 3]
@@ -156,15 +156,15 @@ Item {
                             onValueChanged: AshuraSettings.visualizerHeight = Math.round(30 + value * 170)
                         }
                         ConfigSlider {
-                            visible: ["ripple", "threads"].includes(AshuraSettings.visualizerStyle)
                             buttonIcon: "layers"
-                            text: AshuraSettings.visualizerStyle === "threads" ? Translation.tr("Strings") : Translation.tr("Layers")
+                            // what Detail means in each style
+                            text: ({ ripple: Translation.tr("Layers"), threads: Translation.tr("Strings"),
+                                     dunes: Translation.tr("Smaller dots"), bars: Translation.tr("More bars") })[AshuraSettings.visualizerStyle] ?? Translation.tr("Detail")
                             usePercentTooltip: false
                             value: (AshuraSettings.visualizerLayers - 2) / 5
                             onValueChanged: AshuraSettings.visualizerLayers = Math.round(2 + value * 5)
                         }
                         ConfigSlider {
-                            visible: AshuraSettings.visualizerStyle !== "bars"
                             buttonIcon: "speed"
                             text: Translation.tr("Motion")
                             usePercentTooltip: false
@@ -172,10 +172,9 @@ Item {
                             onValueChanged: AshuraSettings.visualizerMotion = Math.round((0.4 + value * 1.4) * 10) / 10
                         }
                         ConfigSwitch {
-                            visible: AshuraSettings.visualizerStyle === "dunes"
                             buttonIcon: "open_in_full"
                             text: Translation.tr("Roll out from the middle")
-                            subtext: Translation.tr("Off: each column is a pitch, bass in the middle")
+                            subtext: Translation.tr("Off: a spectrum, the bass in the middle")
                             checked: AshuraSettings.visualizerTravel
                             onCheckedChanged: AshuraSettings.visualizerTravel = checked
                         }
@@ -225,12 +224,11 @@ Item {
                         icon: "lyrics"
                         title: Translation.tr("Lyrics")
                         ConfigSelectionArray {
-                            currentValue: AshuraSettings.lyricsStyle
+                            currentValue: Lyrics.desktopStyle
                             onSelected: v => AshuraSettings.lyricsStyle = v
                             options: [
                                 { displayName: Translation.tr("Ride the wave"), icon: "waves", value: "ride" },
                                 { displayName: Translation.tr("Sticker pop"), icon: "sell", value: "sticker" },
-                                { displayName: Translation.tr("Lines"), icon: "notes", value: "lines" },
                                 { displayName: Translation.tr("Off"), icon: "visibility_off", value: "off" }
                             ]
                         }

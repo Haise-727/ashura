@@ -12,9 +12,10 @@ import Quickshell
 //            edges; far layers small and hazy, near ones big and sharp
 //   dunes    the music in dots, a dune that rolls out (or a spectrum)
 //   threads  glowing strings; a beat tightens them instead of making them bigger
-//   bars     thin bars in the accent colour, bass in the middle (the first style)
-// The first three are shaders (assets/ashura/shaders/vis*.frag); they read the
-// last 1.5 s of levels, so each point shows what the middle played a moment ago.
+//   bars     thin bars in the accent colour (the first style)
+// The first three are shaders (assets/ashura/shaders/vis*.frag). All four can roll
+// out from the middle (each point shows what the middle played a moment ago, from
+// the last 1.5 s of levels) or show a spectrum with the bass in the middle.
 Item {
     id: surf
     property string style: AshuraSettings.visualizerStyle
@@ -23,6 +24,13 @@ Item {
     property bool flip: false                   // hang from the top edge instead
     readonly property var palette: VisualizerPalette.colors
     readonly property bool shader: ["ripple", "dunes", "threads"].includes(surf.style)
+    // The three sliders work on every style:
+    //   Detail  ripple layers, threads strings (2n + 2), dune dot size, bar count
+    //   Motion  how fast the waves move and how fast the music rolls out
+    //   Height  the strip (the window's height)
+    readonly property real travelSec: Math.min(1.45, 1.1 / AshuraSettings.visualizerMotion)
+    // faster songs move faster (the analyzer's tempo; 1 without one)
+    readonly property real tempoScale: CavaFeed.bpm > 0 ? Math.max(0.7, Math.min(1.6, CavaFeed.bpm / 120)) : 1
 
     function hv(i) {
         const h = CavaFeed.history[i] ?? [0, 0, 0, 0];
@@ -46,7 +54,9 @@ Item {
         property real flash: AshuraSettings.visualizerFlash ? 1 : 0
         property real travel: AshuraSettings.visualizerTravel ? 1 : 0
         property real histPhase: 0
-        property real beat: AshuraSettings.visualizerBeats ? CavaFeed.beatPulse : 0
+        property real beat: CavaFeed.beatPulse
+        property real drop: AshuraSettings.visualizerBeats ? CavaFeed.dropPulse : 0
+        property real travelSec: surf.travelSec
         property size res: Qt.size(width, height)
         property color c0: surf.palette[0]
         property color c1: surf.palette[1]
@@ -85,7 +95,7 @@ Item {
         FrameAnimation {
             running: surf.running && surf.shader && surf.visible
             onTriggered: {
-                fx.time += frameTime * AshuraSettings.visualizerMotion;
+                fx.time += frameTime * AshuraSettings.visualizerMotion * surf.tempoScale;
                 fx.histPhase = Math.max(0, Math.min(1, (Date.now() - CavaFeed.historyStamp) / 100));
             }
         }
@@ -102,7 +112,27 @@ Item {
         height: surf.height
         spacing: 3
         readonly property real maxHeight: Math.round(surf.height * 0.68)
-        readonly property var mirrored: CavaFeed.points.slice().reverse().concat(CavaFeed.points)
+        // Detail: 20 to 100 bars across the screen. Rolling out, bar i shows what
+        // the middle played (i's distance) * travelSec ago; otherwise the spectrum.
+        readonly property int count: Math.round(10 + (AshuraSettings.visualizerLayers - 2) / 5 * 40)
+        readonly property var half: {
+            const n = barRow.count, out = [];
+            if (AshuraSettings.visualizerTravel) {
+                const h = CavaFeed.history;
+                for (let i = 0; i < n; i++) {
+                    const d = i / Math.max(1, n - 1), age = d * surf.travelSec / 0.1;
+                    const j = Math.min(14, Math.floor(age)), f = age - j;
+                    const a = h[j] ?? [0, 0, 0, 0], b = h[j + 1] ?? a;
+                    const lv = (x) => x[0] * (1 - d) * (1 - d) + x[1] * 2 * d * (1 - d) + x[2] * d * d;
+                    out.push((lv(a) * (1 - f) + lv(b) * f) * (1 - 0.3 * d) * CavaFeed.peak);
+                }
+            } else {
+                const p = CavaFeed.points;
+                for (let i = 0; i < n; i++) out.push(p[Math.floor(i / n * p.length)] ?? 0);
+            }
+            return out;
+        }
+        readonly property var mirrored: barRow.half.slice().reverse().concat(barRow.half)
         readonly property real barWidth: Math.max(2, surf.width / Math.max(1, mirrored.length) - spacing)
         Repeater {
             model: barRow.visible ? barRow.mirrored.length : 0
@@ -124,7 +154,7 @@ Item {
                 color: overWin ? Qt.lighter(Appearance.colors.colPrimary, 1.5)   // a light tint of the wallpaper's colour over windows
                                : ColorUtils.transparentize(Appearance.colors.colPrimary, 0.15)
                 Behavior on color { ColorAnimation { duration: 150 } }
-                Behavior on height { NumberAnimation { duration: 60 } }
+                Behavior on height { NumberAnimation { duration: Math.round(70 / AshuraSettings.visualizerMotion) } }
             }
         }
     }

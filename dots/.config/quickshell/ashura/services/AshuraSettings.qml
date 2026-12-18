@@ -65,9 +65,9 @@ Singleton {
             property bool visualizerDots: true                   // halftone dots in the ripple's bands
             property bool visualizerBeats: true                  // drops surge (ripple) and tighten (threads)
             property bool visualizerFlash: false                 // a white flash from the middle on each beat
-            property bool visualizerTravel: true                 // dunes roll out from the middle (off: spectrum)
+            property bool visualizerTravel: true                 // the music rolls out from the middle (off: a spectrum)
             property bool visualizerOverWindows: false           // drawn over windows, not under them
-            property string lyricsStyle: "ride"                  // ride (karaoke over the waves), sticker, lines or off
+            property string lyricsStyle: "ride"                  // ride (karaoke over the waves) or sticker, or off ("lines" reads as ride)
             property real lyricsOffset: 0.0                      // seconds; + shows each line later
             property bool lyricsShowNext: true
             property bool lyricsOnTop: false                     // over windows

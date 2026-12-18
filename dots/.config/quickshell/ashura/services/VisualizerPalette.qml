@@ -25,15 +25,18 @@ Singleton {
         return [c, Qt.lighter(c, 1.2), Qt.lighter(c, 1.45), Qt.darker(c, 1.15), Qt.lighter(c, 1.7)];
     }
 
-    // The five most vivid of eight colours from the wallpaper, lifted to a readable lightness
+    // The five most vivid of sixteen colours from the wallpaper: saturation counts
+    // most; each is pushed to a clear, bright version of itself so it reads as that
+    // colour on the strip (the quantizer averages, which dulls them)
     readonly property var vivid: {
         const list = Array.from(quant.colors ?? []);
         return list
-            .map(c => ({ c, score: c.hslSaturation * (1 - Math.abs(c.hslLightness - 0.55)) }))
+            .filter(c => c.hslSaturation > 0.12)
+            .map(c => ({ c, score: Math.pow(c.hslSaturation, 1.5) * (1 - Math.abs(c.hslLightness - 0.5)) }))
             .sort((a, b) => b.score - a.score)
             .slice(0, 5)
-            .map(o => o.c.hslLightness < 0.5 ? Qt.hsla(o.c.hslHue, Math.max(o.c.hslSaturation, 0.35), 0.6, 1)
-                : o.c.hslLightness > 0.85 ? Qt.hsla(o.c.hslHue, o.c.hslSaturation, 0.82, 1) : o.c);
+            .map(o => Qt.hsla(o.c.hslHue, Math.max(0.6, Math.min(1, o.c.hslSaturation * 1.35)),
+                              Math.max(0.55, Math.min(0.72, o.c.hslLightness)), 1));
     }
 
     ColorQuantizer {
@@ -44,7 +47,7 @@ Singleton {
         source: root.mode !== "wallpaper" || path === "" ? ""
             : isShader ? "file://" + Quickshell.shellPath(`assets/ashura/shaders/${path.split("/").pop().slice(0, -7)}.png`)
             : Qt.resolvedUrl(isVideo ? Config.options.background.thumbnailPath : path)
-        depth: 3            // 2^3 = 8 colours
+        depth: 4            // 2^4 = 16 colours
         rescaleSize: 64
     }
 }

@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""ashura-listen: what the music is doing, 60 times a second, for the shell's visualizers.
+
+Reads what the speakers play (the default sink's monitor, through parec) and prints
+one JSON line per frame:
+
+    {"p": [50 bands, 0..1000, bass first], "k": 1, "s": 0, "h": 0, "bpm": 128.0}
+
+  p    the spectrum in 50 bands from 40 Hz to 16 kHz on a log scale, each band's
+       level in decibels above a floor, scaled by a slow automatic gain so loud
+       and quiet songs both fill the range, but a hit still stands out (cava's
+       own smoothing evens hits out, which is why this exists)
+  k    1 on a kick (a sudden rise of 40..150 Hz), s on a snare (a burst of noise
+       at 2..6 kHz), h on a hat (7..16 kHz)
+  bpm  the tempo, from how the onsets repeat over the last 8 s (0 until known)
+
+The onsets are spectral flux (how much each band rose since the last frame) over
+an adaptive threshold: the mean plus twice the spread of the last half second and
+1.5 times its median, at least 0.15 s apart (0.12 s snares, 60 ms hats). The tempo is the autocorrelation of the
+onset strength, weighted towards 120 bpm, between 70 and 180 bpm.
+
+Needs python3 with numpy and parec (pulseaudio-utils or pipewire-pulse). The shell
+falls back to cava when this cannot start. Stops when the shell stops reading.
+`ashura-listen --from FILE` reads a file instead, and so does ASHURA_LISTEN_FILE=FILE at
+the file's own pace (both for testing).
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+from collections import deque
+
+import numpy as np
+
+SR = 44100
+HOP = 735                    # 60 frames a second
+NFFT = 2048
+NBANDS = 50
+F_LO, F_HI = 40.0, 16000.0
+FPS = SR / HOP
+
+freqs = np.fft.rfftfreq(NFFT, 1 / SR)
+edges = F_LO * (F_HI / F_LO) ** (np.arange(NBANDS + 1) / NBANDS)
+# each band takes the bins between its edges; low bands narrower than a bin take the nearest one
+band_bins = []
+for lo, hi in zip(edges[:-1], edges[1:]):
+    idx = np.where((freqs >= lo) & (freqs < hi))[0]
+    if idx.size == 0:
+        idx = np.array([int(np.argmin(np.abs(freqs - (lo + hi) / 2)))])
+    band_bins.append(idx)
+window = np.hanning(NFFT).astype(np.float32)
+
+
+def region(lo, hi):
+    return np.where((freqs >= lo) & (freqs < hi))[0]
+
+
+KICK = region(40, 150)
+SNARE_NOISE = region(2000, 6000)
+HAT = region(7000, 16000)
+
+
+class Onsets:
+    """Spectral flux over an adaptive threshold, for one part of the spectrum."""
+
+    def __init__(self, gap_s, k=2.0, floor=0.02):
+        self.hist = deque(maxlen=int(FPS / 2))
+        self.gap = int(gap_s * FPS)
+        self.k = k
+        self.floor = floor
+        self.since = 10 ** 6
+
+    def update(self, flux):
+        self.since += 1
+        h = self.hist
+        hit = False
+        if len(h) >= 8:
+            arr = np.fromiter(h, dtype=np.float32)
+            # above the spread of the last half second, and well above its median: on a
+            # busy real mix the spread alone lets every small bump through
+            thr = max(self.floor, float(arr.mean() + self.k * arr.std()), 1.5 * float(np.median(arr)))
+            if flux > thr and self.since >= self.gap:
+                hit = True
+                self.since = 0
+        h.append(flux)
+        return hit
+
+
+class Tempo:
+    """Tempo from the autocorrelation of the onset strength over the last 8 s."""
+
+    def __init__(self):
+        self.env = deque(maxlen=int(FPS * 8))
+        self.bpm = 0.0
+        self.count = 0
+        lags = np.arange(int(FPS * 60 / 180), int(FPS * 60 / 70) + 1)
+        self.lags = lags
+        bpms = 60 * FPS / lags
+        # prefer tempos near 120: a log-normal weight one octave wide
+        self.weight = np.exp(-0.5 * (np.log2(bpms / 120.0) / 0.9) ** 2)
+
+    def update(self, strength):
+        self.env.append(strength)
+        self.count += 1
+        if self.count % 30 or len(self.env) < FPS * 4:
+            return self.bpm
+        e = np.fromiter(self.env, dtype=np.float32)
+        e = e - e.mean()
+        denom = float(np.dot(e, e))
+        if denom <= 1e-9:
+            return self.bpm
+        ac = np.array([np.dot(e[:-l], e[l:]) for l in self.lags]) / denom
+        score = ac * self.weight
+        best = int(np.argmax(score))
+        if ac[best] < 0.05:              # nothing that repeats: keep the last tempo
+            return self.bpm
+        found = 60 * FPS / self.lags[best]
+        # a jump (a new song, a tempo change) is taken at once; small wobble is smoothed
+        if self.bpm == 0 or abs(found - self.bpm) > 8:
+            self.bpm = found
+        else:
+            self.bpm = self.bpm * 0.8 + found * 0.2
+        return self.bpm
+
+
+def open_capture():
+    # --from FILE: analyse a file instead (as fast as it decodes); ASHURA_LISTEN_FILE:
+    # the same at the file's own pace, as if it played (both for testing, silently)
+    if len(sys.argv) > 2 and sys.argv[1] == "--from":
+        return subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", sys.argv[2], "-f", "f32le",
+                                 "-ac", "1", "-ar", str(SR), "-"], stdout=subprocess.PIPE)
+    if os.environ.get("ASHURA_LISTEN_FILE"):
+        return subprocess.Popen(["ffmpeg", "-loglevel", "error", "-re", "-i", os.environ["ASHURA_LISTEN_FILE"],
+                                 "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"], stdout=subprocess.PIPE)
+    return subprocess.Popen(
+        ["parec", "--device=@DEFAULT_MONITOR@", "--format=float32le", "--channels=1",
+         f"--rate={SR}", "--latency-msec=20", "--raw"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    cap = open_capture()
+    buf = np.zeros(NFFT, dtype=np.float32)
+    prev_log = np.zeros(freqs.size, dtype=np.float32)
+    gain_peak = 30.0                       # dB above the floor that maps to 1000
+    kick, snare, hat = Onsets(0.15), Onsets(0.12), Onsets(0.06, floor=0.01)
+    tempo = Tempo()
+    nbytes = HOP * 4
+    try:
+        while True:
+            chunk = cap.stdout.read(nbytes)
+            if not chunk or len(chunk) < nbytes:
+                break
+            new = np.frombuffer(chunk, dtype=np.float32)
+            buf = np.concatenate((buf[HOP:], new))
+            mag = np.abs(np.fft.rfft(buf * window))
+            log = np.log1p(mag * 10.0)
+            # flux: how much each bin rose since the last frame
+            rise = np.maximum(log - prev_log, 0.0)
+            prev_log = log
+            k = kick.update(float(rise[KICK].mean()))
+            s = snare.update(float(rise[SNARE_NOISE].mean()))
+            h = hat.update(float(rise[HAT].mean()))
+            bpm = tempo.update(float(rise.mean()))
+            # bands in dB over a -60 dB floor, then the slow gain
+            power = np.array([mag[b].mean() for b in band_bins], dtype=np.float32)
+            db = 20 * np.log10(power / (NFFT / 4) + 1e-9) + 60.0
+            db = np.clip(db, 0.0, None)
+            top = float(db.max())
+            # the gain follows a louder song at once and a quieter one over ~5 s
+            gain_peak = max(top, gain_peak * 0.997, 12.0)
+            p = np.clip(db / gain_peak * 1000.0, 0, 1000)
+            sys.stdout.write(json.dumps({"p": [int(v) for v in p], "k": int(k), "s": int(s), "h": int(h),
+                                         "bpm": round(bpm, 1)}, separators=(",", ":")) + "\n")
+            sys.stdout.flush()
+    except (BrokenPipeError, KeyboardInterrupt):
+        pass
+    finally:
+        cap.terminate()
+
+
+if __name__ == "__main__":
+    main()
