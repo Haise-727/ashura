@@ -2,80 +2,59 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-import Qt5Compat.GraphicalEffects
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-// Ashura: synced lyrics on the desktop, like SekaiPop's lyrics widget. Sits above
-// the wallpaper and below windows, low in the middle of the screen, showing the
-// line before, the current line (large, in the accent) and the next one. Only
-// while something plays and LRCLIB has synced lyrics for it.
+// Ashura: synced lyrics on the desktop, low on the screen, only while something
+// plays and synced lyrics were found (Lyrics). The style is chosen in the music
+// player's Settings tab (LyricsView draws it): over the edge visualizer's waves
+// by default, under windows unless "Always on top" is on.
 // Toggle: `qs -c ashura ipc call lyrics toggle`.
 Scope {
     id: root
     property bool enabled: true
-    readonly property bool show: root.enabled && Lyrics.playing && Lyrics.status === "found" && Lyrics.current.length > 0
+    readonly property string style: AshuraSettings.lyricsStyle
+    readonly property bool show: root.enabled && root.style !== "off" && Lyrics.playing && Lyrics.status === "found" && Lyrics.current.length > 0
+    // The visualizer has the bottom edge unless the bar is down there
+    readonly property bool overWaves: !Config.options.bar.bottom && AshuraSettings.edgeVisualizer
 
     Variants {
         model: Quickshell.screens
         PanelWindow {
+            id: lyricsWin
             required property var modelData
             screen: modelData
             anchors { left: true; right: true; bottom: true }
-            margins.bottom: 70                      // clear of the edge visualizer
-            implicitHeight: column.implicitHeight + 20
+            // the waves rise behind the words; the first style stays clear of them
+            margins.bottom: root.style !== "lines" && root.overWaves ? Math.round(AshuraSettings.visualizerHeight * 0.45) + 8 : 70
+            implicitHeight: view.implicitHeight + 24
             exclusiveZone: 0
             color: "transparent"
             WlrLayershell.namespace: "quickshell:lyrics"
-            WlrLayershell.layer: WlrLayer.Bottom
+            WlrLayershell.layer: AshuraSettings.lyricsOnTop ? WlrLayer.Top : WlrLayer.Bottom
             mask: Region {}
-            visible: column.opacity > 0
+            visible: view.opacity > 0
 
-            ColumnLayout {
-                id: column
-                anchors.horizontalCenter: parent.horizontalCenter
+            LyricsView {
+                id: view
                 anchors.bottom: parent.bottom
-                spacing: 4
+                anchors.bottomMargin: 8
+                // the sticker stands left of the middle, clear of a desktop clock in the corner
+                x: view.sticker ? Math.round(lyricsWin.width * 0.22) : Math.round((lyricsWin.width - width) / 2)
+                width: implicitWidth
+                height: implicitHeight
+                style: root.style
+                previous: Lyrics.previous
+                current: Lyrics.current
+                next: Lyrics.next
+                showNext: AshuraSettings.lyricsShowNext
                 opacity: root.show ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 400 } }
-                layer.enabled: true
-                layer.effect: DropShadow {
-                    radius: 12
-                    samples: 25
-                    color: Qt.rgba(0, 0, 0, 0.75)
-                    verticalOffset: 1
-                }
-
-                StyledText {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Lyrics.previous
-                    font.pixelSize: Appearance.font.pixelSize.larger
-                    color: Qt.rgba(1, 1, 1, 0.55)
-                }
-                StyledText {
-                    id: currentLine
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Lyrics.current
-                    font.family: Appearance.font.family.expressive
-                    font.pixelSize: 34
-                    font.weight: Font.DemiBold
-                    color: Appearance.colors.colPrimary
-                    Behavior on text {
-                        SequentialAnimation {
-                            NumberAnimation { target: currentLine; property: "opacity"; to: 0.2; duration: 90 }
-                            PropertyAction {}
-                            NumberAnimation { target: currentLine; property: "opacity"; to: 1; duration: 160 }
-                        }
-                    }
-                }
-                StyledText {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Lyrics.next
-                    font.pixelSize: Appearance.font.pixelSize.larger
-                    color: Qt.rgba(1, 1, 1, 0.55)
+                FrameAnimation {
+                    running: root.show && root.style !== "lines"
+                    onTriggered: view.progress = Lyrics.lineProgress()
                 }
             }
         }

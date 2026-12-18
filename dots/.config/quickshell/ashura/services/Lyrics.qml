@@ -172,6 +172,26 @@ Singleton {
     onPlayerChanged: fetch()
     Component.onCompleted: fetch()   // a track already playing when the shell starts
 
+    // Where the song is, in seconds, between the 250 ms reads below (for a
+    // karaoke fill that moves smoothly), with the Settings offset taken off:
+    // a positive offset shows each line later.
+    property real pos: 0
+    property real posStamp: 0
+    function songTime() {
+        const run = root.playing ? (Date.now() - root.posStamp) / 1000 : 0;
+        return root.pos + run - AshuraSettings.lyricsOffset;
+    }
+    // How far the current line has been sung, 0..1. Lines come with a start time
+    // only; the time to the next line includes any pause after it, so the fill
+    // takes at most what the words need (a steady pace, by letters).
+    function lineProgress() {
+        const line = root.lines[root.index];
+        if (!line || line.t < 0) return 1;
+        const end = root.lines[root.index + 1]?.t ?? line.t + 6;
+        const dur = Math.max(0.6, Math.min(end - line.t, 0.8 + line.text.length * 0.09));
+        return Math.max(0, Math.min(1, (root.songTime() - line.t) / dur));
+    }
+
     // Follow the position while playing (MPRIS position has to be re-read).
     Timer {
         interval: 250
@@ -179,10 +199,12 @@ Singleton {
         running: root.playing && root.synced
         onTriggered: {
             root.player.positionChanged();
-            const pos = root.player.position;
+            root.pos = root.player.position;
+            root.posStamp = Date.now();
+            const at = root.pos - AshuraSettings.lyricsOffset;
             let i = -1;
             for (let k = 0; k < root.lines.length; k++) {
-                if (root.lines[k].t <= pos) i = k; else break;
+                if (root.lines[k].t <= at) i = k; else break;
             }
             root.index = i;
         }
