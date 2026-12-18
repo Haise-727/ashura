@@ -15,6 +15,21 @@ Singleton {
     property alias edgeVisualizer: adapter.edgeVisualizer
     property alias edgeVisualizerHideWithWindows: adapter.edgeVisualizerHideWithWindows
     property alias waveBorder: adapter.waveBorder
+    // The edge visualizer's look and the desktop lyrics (the music player's Settings tab)
+    property alias visualizerStyle: adapter.visualizerStyle
+    property alias visualizerColours: adapter.visualizerColours
+    property alias visualizerHeight: adapter.visualizerHeight
+    property alias visualizerLayers: adapter.visualizerLayers
+    property alias visualizerMotion: adapter.visualizerMotion
+    property alias visualizerDots: adapter.visualizerDots
+    property alias visualizerBeats: adapter.visualizerBeats
+    property alias visualizerFlash: adapter.visualizerFlash
+    property alias visualizerTravel: adapter.visualizerTravel
+    property alias visualizerOverWindows: adapter.visualizerOverWindows
+    property alias lyricsStyle: adapter.lyricsStyle
+    property alias lyricsOffset: adapter.lyricsOffset
+    property alias lyricsShowNext: adapter.lyricsShowNext
+    property alias lyricsOnTop: adapter.lyricsOnTop
     // Edge panels (EdgeHovers)
     property alias edgeRight: adapter.edgeRight
     property alias edgeLeft: adapter.edgeLeft
@@ -42,6 +57,20 @@ Singleton {
             property bool edgeVisualizer: true                   // the bars along the bottom edge
             property bool edgeVisualizerHideWithWindows: true    // off with 2+ windows (the wave border shows then)
             property bool waveBorder: true                       // the wave round the focused window
+            property string visualizerStyle: "ripple"            // ripple, dunes, threads or bars (the thin bars)
+            property string visualizerColours: "wallpaper"       // wallpaper (its most vivid colours), accent or white
+            property int visualizerHeight: 72                    // px of the strip at the edge
+            property int visualizerLayers: 4                     // ripple layers; threads draws twice as many strings
+            property real visualizerMotion: 1.0                  // speed of the waves, 0.4 .. 1.8
+            property bool visualizerDots: true                   // halftone dots in the ripple's bands
+            property bool visualizerBeats: true                  // drops surge (ripple) and tighten (threads)
+            property bool visualizerFlash: false                 // a white flash from the middle on each beat
+            property bool visualizerTravel: true                 // dunes roll out from the middle (off: spectrum)
+            property bool visualizerOverWindows: false           // drawn over windows, not under them
+            property string lyricsStyle: "ride"                  // ride (karaoke over the waves), sticker, lines or off
+            property real lyricsOffset: 0.0                      // seconds; + shows each line later
+            property bool lyricsShowNext: true
+            property bool lyricsOnTop: false                     // over windows
             property bool edgeRight: true                        // right edge: volume and brightness sliders
             property bool edgeLeft: true                         // left edge: the left sidebar
             property bool edgeBottom: true                       // bottom edge: the music bar

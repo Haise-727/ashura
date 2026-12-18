@@ -34,6 +34,33 @@ Singleton {
     // instead of to cava's fixed 0..1000 (levels sit low on this laptop).
     property real peak: 30
 
+    // ---- For visualizers whose waves travel out from the middle
+    // levels: now, scaled to the music's peak: [bass, mid, high, drop], 0..~1.2
+    // history: 16 of them, newest first; history[0] is live, the others are
+    //          snapshots taken every 0.1 s (historyStamp: when the last was taken)
+    // spectrum: the 50 bars scaled to the peak, bass first
+    property var levels: [0, 0, 0, 0]
+    property var history: root.emptyHistory()
+    property real historyStamp: 0
+    property var spectrum: []
+    function emptyHistory() { return Array.from({ length: 16 }, () => [0, 0, 0, 0]); }
+    function bandLevel(pts, from, to) {
+        let sum = 0;
+        for (let i = from; i < to && i < pts.length; i++) sum += pts[i];
+        return Math.min(1.25, sum / Math.max(1, to - from) / root.peak);
+    }
+    Timer {
+        interval: 100
+        repeat: true
+        running: root.running
+        onTriggered: {
+            const h = root.history.slice(0, 15);
+            h.unshift(root.levels.slice());
+            root.history = h;
+            root.historyStamp = Date.now();
+        }
+    }
+
     // ---- Beats and drops, live from cava (any source, nothing ahead of time)
     // beat: the bass jumps well above its recent average (at most ~4 a second)
     // drop: loudness surges far above the last seconds right after a quieter
@@ -78,7 +105,7 @@ Singleton {
     Process {
         id: cava
         running: root.running
-        onRunningChanged: if (!running) { root.points = []; root.bass = 0; root.peak = 30; root.beatPulse = 0; root.dropPulse = 0; root.loudHistory = []; }
+        onRunningChanged: if (!running) { root.points = []; root.bass = 0; root.peak = 30; root.beatPulse = 0; root.dropPulse = 0; root.loudHistory = []; root.levels = [0, 0, 0, 0]; root.history = root.emptyHistory(); root.spectrum = []; }
         command: ["cava", "-p", `${FileUtils.trimFileProtocol(Directories.scriptPath)}/cava/raw_output_config.txt`]
         stdout: SplitParser {
             onRead: data => {
@@ -89,6 +116,14 @@ Singleton {
                 const level = low.length ? low.reduce((a, b) => a + b, 0) / low.length / 1000 : 0;
                 root.bass = root.bass * 0.6 + Math.min(1, level * 1.6) * 0.4;   // breathe, don't flicker
                 root.detect(Math.min(1, level * 1.6), pts.length ? pts.reduce((a, b) => a + b, 0) / pts.length / 1000 : 0);
+                // eased a little, so a single loud frame does not make a spike that then travels
+                const lv = root.levels;
+                const next = [root.bandLevel(pts, 0, 6), root.bandLevel(pts, 6, 20), Math.min(1.25, root.bandLevel(pts, 20, 50) * 1.6), root.dropPulse];
+                root.levels = next.map((v, i) => i === 3 ? v : lv[i] * 0.45 + v * 0.55);
+                const h = root.history.slice();
+                h[0] = root.levels;
+                root.history = h;
+                root.spectrum = pts.map(p => Math.min(1.25, p / root.peak));
             }
         }
     }
