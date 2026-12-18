@@ -18,7 +18,8 @@ import Quickshell.Services.Mpris
 // bottom screen edge.
 //   left    a slim rail of sources that widens while the pointer is on it:
 //           Playing now, Liked, YouTube, Local files, Spotify, plus any added
-//           with + (SoundCloud, Internet radio; right click to remove)
+//           with + (SoundCloud, Internet radio; right click to remove), and at
+//           the bottom Settings (MusicSettingsPage: visualizer, lyrics, players)
 //   middle  the list for that source. YouTube and Spotify open on your
 //           playlists as big cards; a search shows its results over whatever
 //           is open, and clearing it brings that back
@@ -451,8 +452,23 @@ Scope {
                     anchors.leftMargin: 16 + 56 + 12
                     spacing: 16
 
+                    // ---------------- Settings (the gear at the bottom of the rail): in place of the list and the right side
+                    Rectangle {
+                        visible: root.source === "settings"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Appearance.rounding.large
+                        color: Appearance.colors.colLayer1
+                        clip: true
+                        MusicSettingsPage {
+                            anchors.fill: parent
+                            anchors.margins: 14
+                        }
+                    }
+
                     // ---------------- The list
                     Rectangle {
+                        visible: root.source !== "settings"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Appearance.rounding.large
@@ -695,6 +711,7 @@ Scope {
                     // ---------------- The right side: scrolls, so the whole queue is reachable
                     StyledFlickable {
                         id: rightSide
+                        visible: root.source !== "settings"
                         Layout.preferredWidth: 340
                         Layout.maximumWidth: 340
                         Layout.fillWidth: false
@@ -1195,6 +1212,8 @@ Scope {
                             }
                         }
                         Item { Layout.fillHeight: true }
+                        SourceRow { wide: rail.wide; key: "settings"; symbol: "tune"; label: Translation.tr("Settings") }
+                        Item { implicitHeight: 2 }
                     }
                 }
 
@@ -1320,7 +1339,7 @@ Scope {
                     return;
                 }
                 root.source = srcItem.key;
-                if (srcItem.key !== "playing") root.focusSearch();
+                if (srcItem.key !== "playing" && srcItem.key !== "settings") root.focusSearch();
             }
         }
         StyledToolTip { extraVisibleCondition: srcMouse.containsMouse && srcItem.removable; text: Translation.tr("Right click to remove") }
