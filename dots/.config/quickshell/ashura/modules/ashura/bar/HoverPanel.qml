@@ -154,9 +154,12 @@ Scope {
     PanelWindow {
         id: win
         screen: root.screen
-        // Always mapped; closed it is empty and takes no input. Mapping the
-        // window when it opened cost the first frames of the slide (jitter).
-        visible: true
+        // Mapped ahead of time; closed it is empty and takes no input. Mapping
+        // the window when it opened cost the first frames of the slide (jitter).
+        // Not mapped at all while its bar item is hidden or another panel does
+        // its job (the other bar looks' battery and dashboard): every mapped
+        // window costs the shell about 10 MB.
+        visible: !root.disabled && (root.anchorItem?.visible ?? true)
         color: "transparent"
         anchors { top: !root.flip; bottom: root.flip; left: true }
         exclusionMode: ExclusionMode.Ignore

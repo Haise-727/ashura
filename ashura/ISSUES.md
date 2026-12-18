@@ -47,3 +47,10 @@
 - **Automatic suspend** is off in `hypridle.conf` because resume hangs on the
   laptop this was built on (an NVIDIA wake bug). Turn the listener back on if
   suspend works on yours.
+- **Memory.** The shell settles at about 1 GB resident on one 1080p screen with
+  an NVIDIA GPU (it can sit higher for a while after start-up and then drop).
+  About 450 MB of that is fonts, Qt and the GPU driver, shared or read from
+  disk. Every mapped layer window costs about 16 MB of GL state on NVIDIA, and
+  a single screen keeps about 17 of them mapped (bar, edges, corners, ready
+  panels). Qt's basic render loop would share more of it, but it drops video
+  in the music player to about 4 fps, so the threaded loop stays.
