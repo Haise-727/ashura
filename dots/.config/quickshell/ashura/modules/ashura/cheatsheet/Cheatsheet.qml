@@ -166,7 +166,9 @@ Scope { // Scope
                             }
                         }
 
-                        CheatsheetKeybinds {}
+                        CheatsheetKeybinds {
+                            onCloseRequested: cheatsheetRoot.hide()
+                        }
                     }
                 }
             }
