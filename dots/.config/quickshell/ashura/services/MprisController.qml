@@ -160,8 +160,12 @@ Singleton {
 
 	// Whether a player's times mean anything: some (Firefox on many sites)
 	// report no length, and their position is then a guess. Without times the
-	// music bars show none rather than "0:10 / 0:10".
-	function timesKnown(p) { return !!p && (p.lengthSupported ?? true) && (p.length ?? 0) > 0.5; }
+	// music bars show none rather than "0:10 / 0:10". A live radio stream has no
+	// length either: mpv reports how much it has buffered, which keeps growing.
+	function timesKnown(p) {
+		return !!p && (p.lengthSupported ?? true) && (p.length ?? 0) > 0.5
+			&& !Lofi.isStation(p.metadata?.["xesam:url"]);
+	}
 	// Wallpaper music may take the controls only while it is actually heard.
 	function paperMayLead() { return !PaperMusic.ducked && !AutoPause.resumePending; }
 	property bool canChangeVolume: this.activePlayer && this.activePlayer.volumeSupported && this.activePlayer.canControl;

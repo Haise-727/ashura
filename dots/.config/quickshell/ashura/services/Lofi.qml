@@ -30,6 +30,8 @@ Singleton {
         mpvProc.running = true;
     }
     function stop() { mpvProc.running = false; }
+    // Whether a player's URL is one of these live stations (they have no length)
+    function isStation(url) { return !!url && root.stations.some(s => s.url === url); }
     function toggle() { root.playing ? root.stop() : root.play(); }
     function next() { root.play((root.stationIndex + 1) % root.stations.length); }
 
