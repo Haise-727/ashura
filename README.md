@@ -65,7 +65,7 @@ queue.</sub></td>
 | **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking (the top edge when the bar is at the bottom). Each edge can be switched in Settings, Desktop and edges. |
 | **Music** | The music bar opens into a full player: YouTube and Spotify playlists and search, local files, SoundCloud and internet radio, liked songs and a queue you can reorder. While something plays: a wave round the focused window, thin bars along the bottom edge, synced lyrics on the desktop ([LRCLIB](https://lrclib.net)) as a karaoke line (a bouncing note in instrumental parts) or as stickers, and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. The player's Settings tab (the gear at the bottom of its list) sets the bars' height and thickness and the lyrics, with a live preview. |
 | **Who plays first** | A video, a game or a call comes first: it pauses Spotify and the player with a short fade, and they fade back in a few seconds after it goes quiet. Wallpaper music fades under both. Within each kind, one player plays at a time. A button on the music bar turns the coming back off. |
-| **Wallpapers** | Super+W picks a random one, Super+Shift+W opens the picker: slanted slices, a grid or hexagons, with filters for kind, colour, folder, favourites and tags, a search box and a details card where you add tags. Changes are drawn, one of 16 shader transitions or the outline of the new wallpaper's character, chosen at random or by you. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
+| **Wallpapers** | Super+W picks a random one (a picture, a video or a shader, never the one in use or one you hid), Super+Shift+W opens the picker: slanted slices, a grid or hexagons, with filters for kind, colour, folder, favourites and tags, a search box and a details card where you add tags. Changes are drawn, one of nine shader transitions (one of them, dust, crumbles the old picture to grains and gathers the new one, its character first) or the outline of the new wallpaper's character, chosen at random or by you. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
 | **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. It fades to silence when any other app makes sound, pauses on the lock screen, and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
 | **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, cockpits, lock and battery, and the system, with a search over every option. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
@@ -205,12 +205,17 @@ Super+Shift+W opens it over the desktop. Arrow keys move, Enter applies, Esc clo
 | Shift+Down | The tag strip (click tags to filter) |
 | C | Recolour the picture (needs [gowall](https://github.com/Achno/gowall)) |
 | 1, 2, 3 | Slices, grid, hexagons |
+| Wheel, touchpad swipe | Along the slices and hexagons (up, down or sideways), by rows in the grid |
 
 Thumbnails and colours are made once for each wallpaper and kept in
 `~/.cache/ashura/wallindex`. Favourites, tags and use counts are in
 `~/.config/ashura/wallindex.json` and follow a wallpaper when it is moved or
 renamed. Settings, Wallpapers has the look, the order and the transitions
 (which ones, and how long they take).
+
+`ashura/qa/picker_qa.py` drives the picker and the wallpaper changes like a person
+would (keys, the wheel, a touchpad swipe, clicks, rapid presses) inside the
+`~/ricelab` sandbox and checks what really happens; run it after changing either.
 
 ## Known issues
 
