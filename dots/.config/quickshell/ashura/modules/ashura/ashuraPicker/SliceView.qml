@@ -16,6 +16,7 @@ Item {
     readonly property string currentPath: items[list.currentIndex] ?? "" ?? ""
     property bool flipped: false
     signal applyRequested(string path)
+    signal recolourRequested(string path)
 
     readonly property real sliceH: Math.min(height, 520)
     readonly property real sliceW: 128
@@ -186,6 +187,7 @@ Item {
                         transform: Matrix4x4 { matrix: Qt.matrix4x4(1, view.k, 0, -view.k * view.sliceH / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
                         path: d.modelData
                         onCloseRequested: view.flipped = false
+                        onRecolourRequested: view.recolourRequested(d.modelData)
                     }
                 }
                 MouseArea {

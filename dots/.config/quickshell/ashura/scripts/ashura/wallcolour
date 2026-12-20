@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""wallcolour: recolour a wallpaper with gowall (github.com/Achno/gowall).
+
+  wallcolour list                          the choices, as JSON: [{"key", "name", "kind"}]
+  wallcolour preview PICTURE KEY           a small recoloured copy (fast); prints its path
+  wallcolour save PICTURE KEY FOLDER       the full size picture, saved in FOLDER; prints its path
+
+KEY is "theme:NAME" (a palette from `gowall list`), "invert" or "grayscale".
+Previews are kept in ~/.cache/ashura/wallcolour (the newest 80).
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(HOME, ".cache", "ashura", "wallcolour")
+PREVIEW_SIDE = 960
+EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".avif")
+
+
+def themes():
+    out = subprocess.run(["gowall", "list"], capture_output=True, text=True, timeout=20).stdout
+    return [t.strip() for t in out.splitlines() if t.strip()]
+
+
+def label(key):
+    return key.split(":", 1)[1] if key.startswith("theme:") else key
+
+
+def nice(name):
+    return name.replace("-", " ").title()
+
+
+def choices():
+    rows = [{"key": f"theme:{t}", "name": nice(t), "kind": "theme"} for t in themes()]
+    rows += [{"key": "invert", "name": "Invert", "kind": "effect"},
+             {"key": "grayscale", "name": "Grayscale", "kind": "effect"}]
+    return rows
+
+
+def run_gowall(src, key, out):
+    """gowall writes the file named by --output; effects and themes are different commands."""
+    common = ["--output", out, "--preview", "false", "--yes"]
+    if key.startswith("theme:"):
+        cmd = ["gowall", "convert", src, "-t", key.split(":", 1)[1]] + common
+    elif key == "invert":
+        cmd = ["gowall", "invert", src] + common
+    elif key == "grayscale":
+        cmd = ["gowall", "effects", "grayscale", src] + common
+    else:
+        raise SystemExit(f"wallcolour: unknown choice {key}")
+    subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=True)
+    if not os.path.exists(out):
+        raise SystemExit("wallcolour: gowall made no picture")
+
+
+def check_picture(path):
+    if not path.lower().endswith(EXTS):
+        raise SystemExit("wallcolour: only still pictures can be recoloured")
+    if not os.path.isfile(path):
+        raise SystemExit(f"wallcolour: no such file {path}")
+
+
+def prune(keep=80):
+    try:
+        files = sorted((os.path.join(CACHE, f) for f in os.listdir(CACHE)), key=os.path.getmtime, reverse=True)
+    except OSError:
+        return
+    for f in files[keep:]:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+
+
+def preview(path, key):
+    check_picture(path)
+    os.makedirs(CACHE, exist_ok=True)
+    st = os.stat(path)
+    tag = hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:14]
+    out = os.path.join(CACHE, f"{tag}-{label(key)}.png")
+    if not os.path.exists(out):
+        small = os.path.join(CACHE, f"{tag}-src.png")
+        if not os.path.exists(small):
+            from PIL import Image, ImageOps
+            with Image.open(path) as im:
+                im = ImageOps.exif_transpose(im).convert("RGB")
+                im.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE))
+                im.save(small)
+        run_gowall(small, key, out)
+        prune()
+    print(out)
+
+
+def save(path, key, folder):
+    check_picture(path)
+    os.makedirs(folder, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    out = os.path.join(folder, f"{stem} ({nice(label(key))}).png")
+    n = 2
+    while os.path.exists(out):
+        out = os.path.join(folder, f"{stem} ({nice(label(key))} {n}).png")
+        n += 1
+    src = path
+    tmp = None
+    if path.lower().endswith((".webp", ".avif", ".bmp")):
+        # gowall reads jpg and png for sure; anything else goes through a png first.
+        from PIL import Image
+        tmp = os.path.join(CACHE, "source.png")
+        os.makedirs(CACHE, exist_ok=True)
+        with Image.open(path) as im:
+            im.convert("RGB").save(tmp)
+        src = tmp
+    try:
+        run_gowall(src, key, out)
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.remove(tmp)
+    print(out)
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == "list":
+        print(json.dumps(choices()))
+    elif len(argv) == 4 and argv[1] == "preview":
+        preview(argv[2], argv[3])
+    elif len(argv) == 5 and argv[1] == "save":
+        save(argv[2], argv[3], argv[4])
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except subprocess.CalledProcessError as e:
+        print(f"wallcolour: gowall failed: {(e.stderr or '').strip()[-200:]}", file=sys.stderr)
+        sys.exit(1)

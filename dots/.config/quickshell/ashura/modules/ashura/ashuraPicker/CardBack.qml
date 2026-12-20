@@ -10,8 +10,10 @@ import QtQuick.Controls
 Item {
     id: back
     property string path: ""
+    property real radius: 0
     readonly property var item: { WallIndex.version; return WallIndex.itemAt(path); }
     signal closeRequested()
+    signal recolourRequested()
 
     function focusInput() { tagInput.forceActiveFocus(); }
 
@@ -22,7 +24,7 @@ Item {
     }
     function megabytes(b) { return (b / 1048576).toFixed(1) + " MB"; }
 
-    Rectangle { anchors.fill: parent; color: Appearance.colors.colLayer0 }
+    Rectangle { anchors.fill: parent; radius: back.radius; color: Appearance.colors.colLayer0 }
 
     Column {
         anchors { fill: parent; margins: 28 }
@@ -67,8 +69,16 @@ Item {
                 onClicked: WallIndex.toggleFav(back.path)
             }
             PickerChip {
+                visible: back.item ? back.item.type === "image" : false
+                sym: "palette"
+                caption: Translation.tr("Colours")
+                colBackground: Appearance.colors.colLayer1
+                onClicked: back.recolourRequested()
+            }
+            PickerChip {
                 sym: "check"
                 caption: Translation.tr("Done")
+                colBackground: Appearance.colors.colLayer1
                 onClicked: back.closeRequested()
             }
         }
@@ -86,6 +96,7 @@ Item {
                     sym: "close"
                     iconSize: Appearance.font.pixelSize.normal
                     caption: modelData
+                    colBackground: Appearance.colors.colLayer1
                     toggled: true
                     onClicked: WallIndex.removeTag(back.path, modelData)
                 }
@@ -126,6 +137,7 @@ Item {
                     implicitHeight: 28
                     buttonRadius: 14
                     caption: modelData
+                    colBackground: Appearance.colors.colLayer1
                     onClicked: { WallIndex.addTag(back.path, modelData); tagInput.text = ""; }
                 }
             }

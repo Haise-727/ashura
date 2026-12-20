@@ -31,6 +31,7 @@ Scope {
     readonly property var list: WallIndex.filteredPaths
     readonly property var view: style === "grid" ? gridLoader.item : style === "hex" ? hexLoader.item : sliceLoader.item
     property string detailsPath: ""
+    property string recolourPath: ""
     property bool needCenter: false
 
     onListChanged: if (root.view) root.view.setItems(root.list)
@@ -51,7 +52,7 @@ Scope {
     }
 
     onOpenChanged: {
-        if (!open) { root.detailsPath = ""; return; }
+        if (!open) { root.detailsPath = ""; root.recolourPath = ""; return; }
         WallIndex.scan();
         PaperMusic.refreshLinks();            // the note badges
         root.needCenter = true;
@@ -116,9 +117,11 @@ Scope {
             Connections { target: root; function onOpenChanged() { if (root.open) stage.forceActiveFocus(); } }
 
             function move(dx, dy) {
+                if (root.recolourPath !== "") { if (dx + dy !== 0) recolour.stepChoice(dx + dy); return; }
                 if (root.view) root.view.step(dx, dy);
             }
             function applyCurrent() {
+                if (root.recolourPath !== "") { recolour.save(true); return; }
                 const p = root.view?.currentPath ?? "";
                 if (p !== "") root.apply(p);
             }
@@ -128,6 +131,7 @@ Scope {
                 else root.detailsPath = root.view.currentPath;
             }
             function back() {
+                if (root.recolourPath !== "") { root.recolourPath = ""; return; }
                 if (root.detailsPath !== "") { root.detailsPath = ""; return; }
                 if (root.style === "slices" && root.view?.flipped) { root.view.flipped = false; return; }
                 if (filterBar.tagsOpen) { filterBar.tagsOpen = false; return; }
@@ -150,6 +154,11 @@ Scope {
                 case Qt.Key_Slash: filterBar.searchField.forceActiveFocus(); e.accepted = true; break;
                 case Qt.Key_F: if (root.view?.currentPath) WallIndex.toggleFav(root.view.currentPath); e.accepted = true; break;
                 case Qt.Key_I: case Qt.Key_Space: showDetails(); e.accepted = true; break;
+                case Qt.Key_C: {
+                    const it = WallIndex.itemAt(root.view?.currentPath ?? "");
+                    if (it && it.type === "image") root.recolourPath = it.path;
+                    e.accepted = true; break;
+                }
                 case Qt.Key_1: root.setStyle("slices"); e.accepted = true; break;
                 case Qt.Key_2: root.setStyle("grid"); e.accepted = true; break;
                 case Qt.Key_3: root.setStyle("hex"); e.accepted = true; break;
@@ -184,7 +193,11 @@ Scope {
                     id: sliceLoader
                     anchors.fill: parent
                     active: root.style === "slices"
-                    sourceComponent: SliceView { Component.onCompleted: setItems(root.list); onApplyRequested: path => root.apply(path) }
+                    sourceComponent: SliceView {
+                        Component.onCompleted: setItems(root.list)
+                        onApplyRequested: path => root.apply(path)
+                        onRecolourRequested: path => root.recolourPath = path
+                    }
                 }
                 Loader {
                     id: gridLoader
@@ -226,7 +239,7 @@ Scope {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
                 color: "white"; opacity: 0.7
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   1 2 3 look")
+                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   C recolour   ·   1 2 3 look")
             }
 
             StyledText {
@@ -237,6 +250,15 @@ Scope {
                     : Translation.tr("No wallpapers in %1").arg(AshuraWallpapers.normalFolder)
                 color: "white"
                 font.pixelSize: Appearance.font.pixelSize.huge
+            }
+
+            // Recolour: a palette or an effect over the chosen wallpaper (gowall)
+            RecolourPanel {
+                id: recolour
+                anchors.fill: parent
+                path: root.recolourPath
+                onCloseRequested: root.recolourPath = ""
+                onUseRequested: p => { root.recolourPath = ""; root.apply(p); }
             }
 
             // The details of one wallpaper, for the grid and the hexagons
@@ -257,8 +279,10 @@ Scope {
                     CardBack {
                         id: popupBack
                         anchors.fill: parent
+                        radius: 24
                         path: root.detailsPath
                         onCloseRequested: root.detailsPath = ""
+                        onRecolourRequested: { root.recolourPath = root.detailsPath; root.detailsPath = ""; }
                     }
                 }
                 onVisibleChanged: if (visible) popupBack.focusInput(); else stage.forceActiveFocus()
