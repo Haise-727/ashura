@@ -77,7 +77,7 @@ Item {
                 property vector4d cropNew: win.crop(newImg, AshuraWallpapers.isVideo(AshuraWallpapers.newPath))
                 property color ember: AshuraWallpapers.ember
                 property color ink: AshuraWallpapers.ink
-                fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v3.frag.qsb")
+                fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v5.frag.qsb")
             }
 
             ShaderEffect {

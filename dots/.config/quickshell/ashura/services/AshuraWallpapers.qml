@@ -71,8 +71,8 @@ Singleton {
             property string pickerSort: "colour"
             property real pickerVeil: 0.35
             property string transitionStyle: "random"
-            property string transitionPool: "character,iris,crosswarp,glitch,ripple,squares,shatter,dots,push,dust"
-            property int poolVersion: 1          // 2 once migrate() has run
+            property string transitionPool: "character,iris,ripple,shatter,dust,slats,sketch,sand,bloom,cutout"
+            property int poolVersion: 1          // 3 once migrate() has run
             property int transitionMs: 1300
         }
     }
@@ -80,11 +80,11 @@ Singleton {
     // Version 2 of the pool dropped eight changes and added "dust": keep what the
     // user's pool still has and put the new one in; a choice that is gone is "random".
     function migrate() {
-        if (settings.poolVersion < 2) {
-            const keep = settings.transitionPool.split(",").filter(k => root.fxList.some(f => f.key === k));
-            if (keep.indexOf("dust") < 0) keep.push("dust");
-            settings.transitionPool = keep.join(",");
-            settings.poolVersion = 2;
+        if (settings.poolVersion < 3) {
+            // the old pool had eight changes dropped and now gets the v2-style ones; the
+            // plain wipes and flips that were never liked stay out of the default
+            settings.transitionPool = "character,iris,ripple,shatter,dust,slats,sketch,sand,bloom,cutout";
+            settings.poolVersion = 3;
         }
         if (settings.transitionStyle !== "random" && !root.fxList.some(f => f.key === settings.transitionStyle))
             settings.transitionStyle = "random";
@@ -162,8 +162,15 @@ Singleton {
         { key: "iris", name: "Iris" }, { key: "crosswarp", name: "Crosswarp" }, { key: "glitch", name: "Glitch" },
         { key: "ripple", name: "Ripple" }, { key: "squares", name: "Squares" }, { key: "shatter", name: "Shatter" },
         { key: "dots", name: "Dots" }, { key: "push", name: "Push" },
-        { key: "dust", name: "Dust", note: "crumbles to grains; the new picture gathers, the character first" }
+        { key: "dust", name: "Dust", note: "crumbles to grains; the new picture gathers, the character first" },
+        { key: "slats", name: "Spinning slats", note: "vertical slats turn over one after another" },
+        { key: "sketch", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
+        { key: "sand", name: "Sand swirl", note: "a donut of grains; the new picture swirls in, the character first" },
+        { key: "bloom", name: "Bloom", note: "a wavy shape closes round the old picture and opens on the new one" },
+        { key: "cutout", name: "Photo cutout", note: "the character steps out with a white frame, the world follows" }
     ]
+    // which of them read the character map (the rest need only the two pictures)
+    readonly property var mapKeys: ["character", "dust", "sand", "sketch", "cutout"]
     readonly property var poolKeys: root.transitionPool.split(",").filter(k => root.fxList.some(f => f.key === k))
     function inPool(key) { return root.poolKeys.indexOf(key) >= 0; }
     function togglePool(key) {
@@ -258,7 +265,7 @@ Singleton {
         const key = root.pickEffect();
         root.started++;
         root.packKey = key;
-        if (key === "character" || key === "dust") { root.startChoose(path); return; }
+        if (root.mapKeys.indexOf(key) >= 0) { root.startChoose(path); return; }
         if (root.isVideo(path)) {
             framer.forPath = path;
             framer.command = ["python3", root.wallfx, "frame", path];
@@ -312,7 +319,7 @@ Singleton {
                 const p = text.trim().split(/\s+/);
                 if (p.length < 3 || !root.pendingNew) { root.plain(root.pendingNew); return; }
                 // Dust only wants the character map, if there is one (else it is blind to it)
-                if (root.packKey === "dust") {
+                if (root.packKey !== "character") {            // a pack change that wants the character map (if there is one)
                     if (root.isVideo(root.pendingNew) && p.length < 4) { root.plain(root.pendingNew); return; }
                     root.prepare(root.pendingOld, root.pendingNew, "pack", p[0] === "perfil" ? p[1] : "", "", p[3] ?? "");
                     return;
@@ -417,7 +424,7 @@ Singleton {
         root.ink = Appearance.m3colors.m3onSurface;
         root.seed = Math.random() * 100;
         root.phase = "run";
-        run.duration = root.kind === "pack" ? root.transitionMs * (root.packKey === "dust" ? 1.8 : 1) : (root.kind === "perfil" ? root.msOutline : root.msContagion);
+        run.duration = root.kind === "pack" ? root.transitionMs * (({ dust: 1.8, sand: 2.2, sketch: 1.8, cutout: 1.5, slats: 1.2, bloom: 1.3 })[root.packKey] ?? 1) : (root.kind === "perfil" ? root.msOutline : root.msContagion);
         run.restart();
         // Already covering (chained): switch the background underneath right away.
         if (root.fade >= 0.99) Wallpapers.apply(root.newPath);

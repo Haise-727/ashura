@@ -400,7 +400,7 @@ def sc_rapid():
 def sc_chain():
     """Presses in the middle of a running change: each drawn change starts from what was really on the screen."""
     imgs = media("image")
-    for fx in ("glitch", "iris", "dust"):
+    for fx in ("glitch", "iris", "dust", "sand", "sketch", "cutout", "slats"):
         ipc("ashuraWallpapers", "transition", fx)
         ipc("ashuraWallpapers", "apply", imgs[0]); wait_idle(30); time.sleep(1.2)
         ipc("ashuraWallpapers", "trace", "true")
@@ -429,7 +429,7 @@ def sc_transitions():
     """Every change in the pool runs to the end and leaves the right wallpaper."""
     imgs = media("image")
     vids = media("video")
-    keys = ["iris", "crosswarp", "glitch", "ripple", "squares", "shatter", "dots", "push", "dust", "character"]
+    keys = ["iris", "crosswarp", "glitch", "ripple", "squares", "shatter", "dots", "push", "dust", "slats", "sketch", "sand", "bloom", "cutout", "character"]
     a, b = imgs[0], imgs[1]
     ipc("ashuraWallpapers", "apply", a); wait_idle(); time.sleep(1.5)
     sheet = []

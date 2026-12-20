@@ -16,6 +16,12 @@
 //   5 shatter    cells of a broken pane flip at random times
 //   6 dots       round dots grow outwards from the middle
 //   7 push       the new picture pushes the old one off
+//   9 slats      vertical slats turn over one after another (v2's "spinning slats")
+//  10 sketch     the picture's line art is drawn on paper, then the colour fills in
+//  11 sand       the old picture becomes grains that swirl out of the middle (a donut);
+//                the new one swirls in, the character first
+//  12 bloom      a wavy shape shrinks round the old picture, then grows out holding the new one
+//  13 cutout     the character steps out with a white frame, the world follows
 //   8 dust       the old picture crumbles into grains and blows away; the new one
 //                gathers out of grains, the character first (when its cut-out map
 //                is there: fieldTex), then the world around it
@@ -250,6 +256,196 @@ vec3 dust(vec2 uv, float p, float ar, float s) {
     return col;
 }
 
+// ---------------------------------------------------------------- slats
+vec3 slats(vec2 uv, float p, float ar, float s) {
+    const float N = 11.0;
+    float i = floor(uv.x * N);
+    float cx = (i + 0.5) / N;
+    // each slat turns a little after the one before it (from the side the seed picks)
+    float order = s < 0.5 ? i / (N - 1.0) : 1.0 - i / (N - 1.0);
+    float q = clamp((p - order * 0.32) / 0.68, 0.0, 1.0);
+    if (q <= 0.0) return A(uv);        // not turned yet / done: the plain pictures, no gaps
+    if (q >= 1.0) return B(uv);
+    q = q * q * (3.0 - 2.0 * q);
+    float th = 3.14159265 * q;
+    float sc = max(abs(cos(th)), 0.015);
+    float dx = uv.x - cx;
+    float hw = 0.5 / N * 0.94;
+    vec3 backdrop = mix(vec3(0.02), ember.rgb, 0.10);
+    if (abs(dx) > hw * sc) return backdrop;
+    vec2 src = vec2(cx + dx / sc, uv.y);
+    vec3 c = th < 1.5707963 ? A(src) : B(src);
+    float shade = 1.0 - 0.55 * sin(th) * (0.4 + 0.6 * smoothstep(-hw, hw, dx * (cos(th) > 0.0 ? 1.0 : -1.0)));
+    return c * shade;
+}
+
+// ---------------------------------------------------------------- sketch
+float lumaB(vec2 uv) { return dot(B(uv), vec3(0.299, 0.587, 0.114)); }
+float edgeB(vec2 uv) {
+    vec2 px = vec2(1.6 / sw, 1.6 / sh);
+    float tl = lumaB(uv + vec2(-px.x, -px.y)), t = lumaB(uv + vec2(0.0, -px.y)), tr = lumaB(uv + vec2(px.x, -px.y));
+    float l = lumaB(uv + vec2(-px.x, 0.0)), r = lumaB(uv + vec2(px.x, 0.0));
+    float bl = lumaB(uv + vec2(-px.x, px.y)), b = lumaB(uv + vec2(0.0, px.y)), br = lumaB(uv + vec2(px.x, px.y));
+    float gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
+    float gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
+    return length(vec2(gx, gy));
+}
+float charAt(vec2 uv) {
+    if (hasMask < 0.5) return 0.0;
+    return step(texture(fieldTex, cropNew.xy + clamp(uv, 0.0, 1.0) * cropNew.zw).b, 0.5);
+}
+
+vec3 sketch(vec2 uv, float p, float ar, float s) {
+    vec3 paper = mix(vec3(0.93, 0.90, 0.83), ink.rgb, 0.10);
+    vec3 pen = mix(vec3(0.30, 0.26, 0.22), ember.rgb, 0.15);
+    // the old picture fades to paper
+    vec3 col = mix(A(uv), paper, smoothstep(0.0, 0.22, p));
+    // lines appear in a wandering order, the character's first
+    float ch = charAt(uv);
+    float order = mix(0.25 + 0.75 * noise(uv * vec2(ar, 1.0) * 5.0 + s * 20.0), 0.0 + 0.3 * noise(uv * vec2(ar, 1.0) * 9.0), ch);
+    float drawP = clamp((p - 0.10) / 0.42, 0.0, 1.0);
+    float on = smoothstep(order - 0.02, order + 0.02, drawP * 1.05);
+    float e = smoothstep(0.12, 0.34, edgeB(uv));
+    col = mix(col, pen, e * on * 0.85);
+    // the colour fills in as a blot that spreads out from the character (or the middle)
+    vec2 d = (uv - vec2(0.5, 0.5)) * vec2(ar, 1.0);
+    float r = length(d) + 0.07 * (noise(uv * vec2(ar, 1.0) * 4.0 + s * 9.0) - 0.5);
+    r = mix(r, r * 0.30, ch);
+    float maxR = length(vec2(0.5 * ar, 0.5)) * 1.2 + 0.2;
+    float fillP = clamp((p - 0.36) / 0.64, 0.0, 1.0);
+    fillP = fillP * fillP * (3.0 - 2.0 * fillP);
+    float v = 1.0 - smoothstep(fillP * maxR - 0.06, fillP * maxR + 0.02, r);
+    if (p <= 0.0) return A(uv);
+    if (p >= 1.0) return B(uv);
+    return mix(col, B(uv), v);
+}
+
+// ---------------------------------------------------------------- sand (swirl)
+// Like dust, but every grain turns about the middle while it flies: the old picture
+// opens a hole in the middle that widens into a ring of sand, the new one swirls back in.
+// A turn about a point is the same for every grain at one stage of the flight, so the
+// inverse a fragment needs (where did my grain start?) is exact.
+vec2 swirlHome(vec2 P, vec2 C, float ang, float sc) {
+    vec2 d = (P - C) / sc;
+    float c = cos(-ang), sn = sin(-ang);
+    return C + vec2(c * d.x - sn * d.y, sn * d.x + c * d.y);
+}
+float sandQOld(vec2 cell, vec2 C, float maxR, float s) {
+    vec2 pos = (cell + 0.5) * GRAIN;
+    float rn = length(pos - C) / maxR;
+    float d = 0.34 * rn + 0.10 * hash21(cell + s * 50.0);
+    return clamp((t - d) / 0.50, 0.0, 1.0);
+}
+float sandQNew(vec2 cell, vec2 C, float maxR, float s) {
+    vec2 pos = (cell + 0.5) * GRAIN;
+    vec2 uv = pos / vec2(sw, sh);
+    float rn = length(pos - C) / maxR;
+    float h = hash21(cell + s * 90.0 + 13.0);
+    float d = 0.42 + 0.24 * rn + 0.05 * h;
+    float inside = charAt(uv);
+    d = mix(d, 0.22 + 0.12 * rn + 0.05 * h, inside);
+    return clamp((t - d) / 0.30, 0.0, 1.0);
+}
+vec3 sand(vec2 uv, float p, float ar, float s) {
+    float dir = s < 0.5 ? 1.0 : -1.0;
+    vec2 C = vec2(sw, sh) * 0.5;
+    float maxR = length(C);
+    vec2 P = uv * vec2(sw, sh);
+    vec3 voidc = mix(vec3(0.015), ember.rgb, 0.10);
+    vec3 col = voidc;
+    float hit = 0.0;
+    vec3 nc = vec3(0.0);
+    // the new picture, swirling in (from outside, turning back)
+    for (int k = 1; k < NQ && hit < 0.5; k++) {
+        float q = float(k) / float(NQ - 1);
+        for (int mi = 0; mi < NM; mi++) {
+            float f = 1.0 - q;
+            float ang = dir * (1.6 + 0.9 * float(mi)) * f * f * 2.2;
+            float sc = 1.0 + (0.5 + 0.25 * float(mi)) * f;
+            vec2 home = swirlHome(P, C, -ang, 1.0 / sc);
+            vec2 cell = floor(home / GRAIN);
+            if (dustClass(cell, s) != float(mi)) continue;
+            float qc = sandQNew(cell, C, maxR, s);
+            if (qc <= 0.0 || abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
+            nc = mix(voidc, B(home / vec2(sw, sh)), smoothstep(0.0, 0.30, qc));
+            hit = 1.0;
+            break;
+        }
+    }
+    col = mix(col, nc, hit);
+    if (p >= 0.999) return B(uv);
+    // the old picture, spreading out in a spiral
+    for (int k = 0; k < NQ; k++) {
+        float q = float(k) / float(NQ - 1);
+        bool got = false;
+        for (int mi = 0; mi < NM; mi++) {
+            float ang = dir * (1.6 + 0.9 * float(mi)) * q * q * 2.2;
+            float sc = 1.0 + (0.5 + 0.25 * float(mi)) * q;
+            vec2 home = swirlHome(P, C, ang, sc);
+            vec2 cell = floor(home / GRAIN);
+            if (dustClass(cell, s) != float(mi)) continue;
+            float qc = sandQOld(cell, C, maxR, s);
+            if (abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
+            float a = 1.0 - smoothstep(0.55, 1.0, qc);
+            if (a <= 0.0) continue;
+            col = mix(col, A(home / vec2(sw, sh)), a);
+            got = true;
+            break;
+        }
+        if (got) break;
+    }
+    return col;
+}
+
+// ---------------------------------------------------------------- bloom
+float bloomR(float ang, float s) {
+    return 1.0 + 0.09 * cos(ang * 10.0 + s * 6.28318) + 0.045 * cos(ang * 17.0 - s * 9.0);
+}
+vec3 bloom(vec2 uv, float p, float ar, float s) {
+    vec3 bg = mix(mix(ember.rgb, ink.rgb, 0.65), vec3(0.8), 0.25);
+    vec2 d = (uv - 0.5) * vec2(ar, 1.0);
+    float ang = atan(d.y, d.x);
+    float r = length(d) / bloomR(ang, s);
+    float maxR = length(vec2(0.5 * ar, 0.5)) * 1.25;
+    float hold = 0.36;
+    float rs = mix(maxR, 0.30, smoothstep(0.0, hold, p));
+    float rg = mix(0.30, maxR, smoothstep(hold, 1.0, p));
+    float R = p < hold ? rs : rg;
+    float edge = 1.5 / sh;
+    float inside = 1.0 - smoothstep(R - edge, R + edge, r);
+    vec3 a = A(uv), b = B(uv);
+    vec3 ga = vec3(dot(a, vec3(0.299, 0.587, 0.114))), gb = vec3(dot(b, vec3(0.299, 0.587, 0.114)));
+    vec3 pic = p < hold ? mix(a, ga, smoothstep(0.0, hold, p)) : mix(gb, b, smoothstep(hold, 1.0, p));
+    if (p <= 0.0) return a;
+    if (p >= 1.0) return b;
+    return mix(bg, pic, inside);
+}
+
+// ---------------------------------------------------------------- cutout
+vec3 cutout(vec2 uv, float p, float ar, float s) {
+    if (hasMask < 0.5) return bloom(uv, p, ar, s);
+    vec2 cc = vec2(0.5, 0.52);
+    vec3 a = A(uv);
+    vec3 dimA = mix(a, vec3(dot(a, vec3(0.299, 0.587, 0.114))) * 0.55, smoothstep(0.0, 0.28, p));
+    float u = smoothstep(0.10, 0.48, p);
+    vec2 uvc = cc + (uv - cc) / (0.82 + 0.18 * u);
+    vec4 f = texture(fieldTex, cropNew.xy + clamp(uvc, 0.0, 1.0) * cropNew.zw);
+    float inC = (1.0 - smoothstep(0.495, 0.505, f.b)) * u;
+    vec3 col = mix(dimA, B(uvc), inC);
+    // the white frame round the character
+    float frame = (1.0 - smoothstep(0.0, 0.02, abs(f.b - 0.5) - 0.03)) * u * (1.0 - smoothstep(0.62, 0.9, p));
+    col = mix(col, vec3(1.0), frame * 0.95);
+    // then the world follows, outwards from the character
+    vec2 d = (uv - cc) * vec2(ar, 1.0);
+    float maxR = length(vec2(0.5 * ar, 0.5)) * 1.2 + 0.1;
+    float rw = clamp((p - 0.46) / 0.54, 0.0, 1.0);
+    rw = rw * rw * (3.0 - 2.0 * rw) * maxR;
+    float v = 1.0 - smoothstep(rw - 0.08, rw + 0.02, length(d));
+    if (p <= 0.0) return a;
+    if (p >= 1.0) return B(uv);
+    return mix(col, B(uv), v);
+}
+
 void main() {
     vec2 uv = qt_TexCoord0;
     float ar = sw / sh;
@@ -264,6 +460,11 @@ void main() {
     else if (k == 5) c = shatter(uv, t, ar, s);
     else if (k == 6) c = dots(uv, t, ar, s);
     else if (k == 7) c = push(uv, t, ar, s);
-    else c = dust(uv, t, ar, s);
+    else if (k == 8) c = dust(uv, t, ar, s);
+    else if (k == 9) c = slats(uv, t, ar, s);
+    else if (k == 10) c = sketch(uv, t, ar, s);
+    else if (k == 11) c = sand(uv, t, ar, s);
+    else if (k == 12) c = bloom(uv, t, ar, s);
+    else c = cutout(uv, t, ar, s);
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * qt_Opacity;
 }
