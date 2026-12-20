@@ -21,7 +21,9 @@ Item {
 
             // the pack needs only the two pictures; the character change also its maps
             readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
-                && (AshuraWallpapers.kind === "pack" || (fieldImg.status === Image.Ready && lineImg.status === Image.Ready))
+                && (AshuraWallpapers.kind === "pack"
+                    ? (AshuraWallpapers.fieldPath === "" || fieldImg.status === Image.Ready)
+                    : (fieldImg.status === Image.Ready && lineImg.status === Image.Ready))
             onLoadedChanged: if (loaded) AshuraWallpapers.screenReady()
 
             // Decoded whole and at full size, exactly as the background decodes
@@ -38,7 +40,7 @@ Item {
             // The maps hold numbers, not colours: contagion's are read texel by
             // texel (no filtering), the outline's are interpolated on purpose.
             Image { id: fieldImg; visible: false; asynchronous: true; cache: false
-                smooth: AshuraWallpapers.kind === "perfil"
+                smooth: AshuraWallpapers.kind !== "contagio"
                 source: AshuraWallpapers.fieldPath ? "file://" + AshuraWallpapers.fieldPath : "" }
             Image { id: lineImg; visible: false; asynchronous: true; cache: false
                 source: AshuraWallpapers.linePath ? "file://" + AshuraWallpapers.linePath : "" }
@@ -64,16 +66,18 @@ Item {
                 opacity: AshuraWallpapers.fade
                 property var oldTex: oldImg
                 property var newTex: newImg
+                property var fieldTex: fieldImg
                 property real t: AshuraWallpapers.t
                 property real fx: AshuraWallpapers.fxIndex
                 property real sw: win.width
                 property real sh: win.height
                 property real seed: AshuraWallpapers.seed
+                property real hasMask: AshuraWallpapers.fieldPath !== "" ? 1 : 0
                 property vector4d cropOld: win.crop(oldImg, AshuraWallpapers.oldIsVideo)
                 property vector4d cropNew: win.crop(newImg, AshuraWallpapers.isVideo(AshuraWallpapers.newPath))
                 property color ember: AshuraWallpapers.ember
                 property color ink: AshuraWallpapers.ink
-                fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v2.frag.qsb")
+                fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v3.frag.qsb")
             }
 
             ShaderEffect {

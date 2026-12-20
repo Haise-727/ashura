@@ -58,6 +58,7 @@ Singleton {
         path: root.settingsPath
         watchChanges: true
         onFileChanged: reload()
+        onLoaded: root.migrate()
         onAdapterUpdated: writeAdapter()
         onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter(); }
         JsonAdapter {
@@ -70,9 +71,23 @@ Singleton {
             property string pickerSort: "colour"
             property real pickerVeil: 0.35
             property string transitionStyle: "random"
-            property string transitionPool: "character,wipe,iris,crosswarp,pixelate,glitch,ripple,squares,shatter,dissolve,smoke,melt,zoom,dots,push,flash,fadecolor"
+            property string transitionPool: "character,iris,crosswarp,glitch,ripple,squares,shatter,dots,push,dust"
+            property int poolVersion: 1          // 2 once migrate() has run
             property int transitionMs: 1300
         }
+    }
+
+    // Version 2 of the pool dropped eight changes and added "dust": keep what the
+    // user's pool still has and put the new one in; a choice that is gone is "random".
+    function migrate() {
+        if (settings.poolVersion < 2) {
+            const keep = settings.transitionPool.split(",").filter(k => root.fxList.some(f => f.key === k));
+            if (keep.indexOf("dust") < 0) keep.push("dust");
+            settings.transitionPool = keep.join(",");
+            settings.poolVersion = 2;
+        }
+        if (settings.transitionStyle !== "random" && !root.fxList.some(f => f.key === settings.transitionStyle))
+            settings.transitionStyle = "random";
     }
 
     // ---------------------------------------------------------------- lists
@@ -111,13 +126,31 @@ Singleton {
         } }
     }
 
-    function random(live) {
-        const list = WorkSafety.visible(live ? root.lives : root.images); // not a hidden one (WorkSafety)
-        if (list.length === 0) return;
+    // A random wallpaper: from everything the picker lists (pictures, videos and
+    // shader wallpapers; kind "image", "video" or "shader" narrows it), never one
+    // Settings hides (WorkSafety), never the one in use, and not one of the last few
+    // random ones, so pressing it again and again walks through the collection
+    // instead of bouncing between a handful.
+    property var recentRandom: []
+    function random(kind) {
+        const pick = root.pickRandom(kind);
+        if (pick !== "") root.apply(pick);
+    }
+    function pickRandom(kind) {
+        kind = (kind === true) ? "video" : (kind === false ? "image" : (kind ?? ""));
+        let paths = WallIndex.items.length > 0
+            ? WallIndex.items.filter(i => kind === "" || kind === "any" || i.type === kind).map(i => i.path)
+            : (kind === "video" ? root.lives : kind === "image" ? root.images : root.images.concat(root.lives));   // index not ready yet
+        paths = WorkSafety.visible(paths);
         const current = Config.options.background.wallpaperPath;
-        let pick = list[Math.floor(Math.random() * list.length)];
-        if (pick === current && list.length > 1) pick = list[(list.indexOf(pick) + 1) % list.length];
-        root.apply(pick);
+        paths = paths.filter(p => p !== current);
+        if (paths.length === 0) return "";
+        const remember = Math.min(12, Math.floor(paths.length / 2));
+        let fresh = paths.filter(p => root.recentRandom.indexOf(p) < 0);
+        if (fresh.length === 0) fresh = paths;
+        const pick = fresh[Math.floor(Math.random() * fresh.length)];
+        root.recentRandom = root.recentRandom.concat([pick]).slice(-Math.max(1, remember));
+        return pick;
     }
 
     // ---------------------------------------------------------------- which change
@@ -126,12 +159,10 @@ Singleton {
     // the order of its `fx` number.
     readonly property var fxList: [
         { key: "character", name: "Character", note: "the outline of the character, or colonies" },
-        { key: "wipe", name: "Wipe" }, { key: "iris", name: "Iris" }, { key: "crosswarp", name: "Crosswarp" },
-        { key: "pixelate", name: "Pixelate" }, { key: "glitch", name: "Glitch" }, { key: "ripple", name: "Ripple" },
-        { key: "squares", name: "Squares" }, { key: "shatter", name: "Shatter" }, { key: "dissolve", name: "Dissolve" },
-        { key: "smoke", name: "Smoke" }, { key: "melt", name: "Melt" }, { key: "zoom", name: "Zoom" },
-        { key: "dots", name: "Dots" }, { key: "push", name: "Push" }, { key: "flash", name: "Flash" },
-        { key: "fadecolor", name: "Fade through colour" }
+        { key: "iris", name: "Iris" }, { key: "crosswarp", name: "Crosswarp" }, { key: "glitch", name: "Glitch" },
+        { key: "ripple", name: "Ripple" }, { key: "squares", name: "Squares" }, { key: "shatter", name: "Shatter" },
+        { key: "dots", name: "Dots" }, { key: "push", name: "Push" },
+        { key: "dust", name: "Dust", note: "crumbles to grains; the new picture gathers, the character first" }
     ]
     readonly property var poolKeys: root.transitionPool.split(",").filter(k => root.fxList.some(f => f.key === k))
     function inPool(key) { return root.poolKeys.indexOf(key) >= 0; }
@@ -166,25 +197,49 @@ Singleton {
     // and pressing again and again always follows the latest press.
     property string retarget: ""
 
-    function apply(path) {
-        path = FileUtils.trimFileProtocol(path);
-        WallIndex.noteApplied(path);
-        if (choose.running && !root.active) {          // still choosing: it picks up the new one
-            root.pendingNew = path;
-            return;
-        }
-        if (root.active) {
-            if (path === root.newPath) return;
-            root.retarget = path;
+    // Pressing again and again (the random key held down, a script): a change is
+    // not started until the presses stop for a moment, so only the last one is drawn
+    // and nothing flickers through the ones in between. A change already running
+    // is not cut off at once either: it finishes quickly, then the latest follows.
+    property string queued: ""
+    Timer { id: calm; interval: 200; onTriggered: root.start(root.queued) }
+    Timer {
+        id: calmActive
+        interval: 220
+        onTriggered: {
+            if (!root.active || !root.retarget) return;
             if (run.running) {
                 run.stop();
                 rush.from = root.t;
+                rush.duration = Math.max(260, (1 - root.t) * 420);
                 rush.restart();                        // -> chain()
             } else if (!rush.running) {
                 root.chain();
             }
+        }
+    }
+
+    function apply(path) {
+        path = FileUtils.trimFileProtocol(path);
+        if (choose.running && !root.active) {          // still choosing: it picks up the new one
+            WallIndex.noteApplied(path);
+            root.pendingNew = path;
             return;
         }
+        if (root.active) {
+            if (path === root.newPath) { root.retarget = ""; calmActive.stop(); return; }   // back to what is already coming
+            WallIndex.noteApplied(path);
+            root.retarget = path;           // the latest wins; the running change is carried to its end
+            calmActive.restart();           // once the presses stop (a burst makes one hand-over, not many)
+            return;
+        }
+        root.queued = path;
+        calm.restart();
+    }
+    function start(path) {
+        root.queued = "";
+        if (root.active || choose.running || framer.running) { root.apply(path); return; }
+        WallIndex.noteApplied(path);
         const current = Config.options.background.wallpaperPath;
         const oldStill = root.isVideo(current) ? Config.options.background.thumbnailPath : current;
         if (!root.transitions || !root.canFx(path) || !root.isStill(oldStill) || path === current) {
@@ -198,10 +253,12 @@ Singleton {
     }
     // Which change this one gets: the character one asks wallfx for its maps, the
     // pack ones need nothing but the two pictures (a video: its first frame).
+    property int started: 0                   // how many changes were begun (the QA script counts them)
     function begin(path) {
         const key = root.pickEffect();
-        if (key === "character") { root.startChoose(path); return; }
+        root.started++;
         root.packKey = key;
+        if (key === "character" || key === "dust") { root.startChoose(path); return; }
         if (root.isVideo(path)) {
             framer.forPath = path;
             framer.command = ["python3", root.wallfx, "frame", path];
@@ -254,6 +311,12 @@ Singleton {
                 }
                 const p = text.trim().split(/\s+/);
                 if (p.length < 3 || !root.pendingNew) { root.plain(root.pendingNew); return; }
+                // Dust only wants the character map, if there is one (else it is blind to it)
+                if (root.packKey === "dust") {
+                    if (root.isVideo(root.pendingNew) && p.length < 4) { root.plain(root.pendingNew); return; }
+                    root.prepare(root.pendingOld, root.pendingNew, "pack", p[0] === "perfil" ? p[1] : "", "", p[3] ?? "");
+                    return;
+                }
                 // A video: the 4th word is its first frame, which is what gets drawn.
                 if (root.isVideo(root.pendingNew) && p.length < 4) { root.plain(root.pendingNew); return; }
                 root.prepare(root.pendingOld, root.pendingNew, p[0], p[1], p[2], p[3] ?? "");
@@ -282,9 +345,13 @@ Singleton {
         fadeIn.stop(); fadeOut.stop(); settle.stop();
         root.fade = 1;
         root.t = 1;
+        // What is on the screen now: the new picture of the change that was running, or,
+        // when that one has not drawn a frame yet (still loading), its old picture. Taking
+        // the unseen new one as "old" made the screen jump to a picture it never showed.
+        const unseen = root.phase === "loading";
         root.chaining = true;
-        root.pendingOld = root.newStill || root.newPath;   // a video: the frame it showed
-        root.pendingOldVideo = root.isVideo(root.newPath);
+        root.pendingOld = unseen ? root.oldPath : (root.newStill || root.newPath);   // a video: the frame it showed
+        root.pendingOldVideo = unseen ? root.oldIsVideo : root.isVideo(root.newPath);
         root.pendingNew = next;
         if (!root.transitions || !root.canFx(next)) {      // a shader wallpaper: no effect, step aside
             root.chaining = false;
@@ -295,7 +362,7 @@ Singleton {
         watchdog.restart();                           // never stuck covering the screen
         if (!choose.running && !framer.running) root.begin(next);  // else its answer hands over to `next`
     }
-    NumberAnimation { id: rush; target: root; property: "t"; to: 1; duration: 150; easing.type: Easing.OutQuad
+    NumberAnimation { id: rush; target: root; property: "t"; to: 1; duration: 260; easing.type: Easing.InOutQuad
         onFinished: root.chain() }
 
     // ---- the transition's state, read by modules/ashura/wallpaperFx
@@ -350,7 +417,7 @@ Singleton {
         root.ink = Appearance.m3colors.m3onSurface;
         root.seed = Math.random() * 100;
         root.phase = "run";
-        run.duration = root.kind === "pack" ? root.transitionMs : (root.kind === "perfil" ? root.msOutline : root.msContagion);
+        run.duration = root.kind === "pack" ? root.transitionMs * (root.packKey === "dust" ? 1.8 : 1) : (root.kind === "perfil" ? root.msOutline : root.msContagion);
         run.restart();
         // Already covering (chained): switch the background underneath right away.
         if (root.fade >= 0.99) Wallpapers.apply(root.newPath);
@@ -424,15 +491,30 @@ Singleton {
         onExited: (code) => root.prepareLog = code === 0 ? Translation.tr("All wallpapers are ready") : Translation.tr("Stopped (code %1)").arg(code)
     }
 
+    property bool tracing: false
+    property var traceLog: []
+    FrameAnimation {
+        running: root.tracing
+        onTriggered: root.traceLog.push({ ms: Date.now(), phase: root.phase, kind: root.kind, fx: root.fxIndex, t: Math.round(root.t * 1000) / 1000,
+            fade: Math.round(root.fade * 100) / 100, old: root.oldPath.split("/").pop().slice(0, 12), new: root.newPath.split("/").pop().slice(0, 12), swapped: root.swapped })
+    }
     IpcHandler {
         target: "ashuraWallpapers"
-        function random(): void { root.random(false); }
-        function randomLive(): void { root.random(true); }
+        function random(): void { root.random(""); }                 // anything
+        function pickRandom(kind: string): string { return root.pickRandom(kind); }   // chooses, does not apply (QA)
+        function randomImage(): void { root.random("image"); }
+        function randomLive(): void { root.random("video"); }
         function apply(path: string): void { root.apply(path); }
         function transition(name: string): void { root.transitionStyle = name; }     // random, character, or a name from fxList
         function duration(ms: int): void { root.transitionMs = ms; }
         function prepare(): void { root.prepareAll(); }
-        function state(): string { return root.phase; }
+        function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }      // QA: per frame record
+        function traceDump(): string { return JSON.stringify(root.traceLog); }
+        function state(): string {
+            return JSON.stringify({ phase: root.phase, busy: choose.running || framer.running, started: root.started, fx: root.lastFx, kind: root.kind,
+                t: root.t, fade: root.fade, newPath: root.newPath, queued: root.queued,
+                inUse: Config.options.background.wallpaperPath, style: root.transitionStyle });
+        }
         function count(): string { return `${root.images.length} images, ${root.lives.length} live`; }
     }
 }

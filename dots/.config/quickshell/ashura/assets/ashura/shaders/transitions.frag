@@ -1,4 +1,4 @@
-// Ashura: the transition pack. Sixteen ways to change a wallpaper, chosen by `fx`.
+// Ashura: the transition pack. Nine ways to change a wallpaper, chosen by `fx`.
 // The idea and most of the names follow gl-transitions (MIT, github.com/gl-transitions);
 // each is written out again here for the wallpaper layer's inputs. Compiled to
 // transitions.vN.frag.qsb: Qt caches shaders by file name, so bump N on every change
@@ -8,22 +8,17 @@
 // t = 1, so the hand-over with the real background cannot show. Extra work
 // (warps, glows) is scaled by sin(pi t) or built so it vanishes at both ends.
 //
-//   0 wipe       a soft edge sweeps across, at a different angle each time
-//   1 iris       the new picture opens from a point
-//   2 crosswarp  both pictures stretch through each other
-//   3 pixelate   both break into squares and back
-//   4 glitch     rows of colour channels slip apart
-//   5 ripple     a ring spreads out, bending what it crosses
-//   6 squares    random squares flip over
-//   7 shatter    cells of a broken pane flip at random times
-//   8 dissolve   the new picture eats in through noise, with an ember edge
-//   9 smoke      a drifting, warped dissolve
-//  10 melt       the new picture runs down from the top in streaks
-//  11 zoom       a zoom blur pulls from one picture to the other
-//  12 dots       round dots grow outwards from the middle
-//  13 push       the new picture pushes the old one off
-//  14 flash      an overexposed flash hides the change
-//  15 fadecolor  both fade through the palette's colour
+//   0 iris       the new picture opens from a point
+//   1 crosswarp  both pictures stretch through each other
+//   2 glitch     rows of colour channels slip apart
+//   3 ripple     a ring spreads out, bending what it crosses
+//   4 squares    random squares flip over
+//   5 shatter    cells of a broken pane flip at random times
+//   6 dots       round dots grow outwards from the middle
+//   7 push       the new picture pushes the old one off
+//   8 dust       the old picture crumbles into grains and blows away; the new one
+//                gathers out of grains, the character first (when its cut-out map
+//                is there: fieldTex), then the world around it
 #version 440
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -39,6 +34,7 @@ layout(std140, binding = 0) uniform buf {
     float sw;         // screen, px
     float sh;
     float seed;       // a different one every change
+    float hasMask;    // 1: fieldTex holds the new picture's character map (dust)
     vec4 cropOld;     // image uv = xy + screen uv * zw (cover, centred, as the background draws it)
     vec4 cropNew;
     vec4 ember;       // the new palette's most vivid colour
@@ -46,6 +42,7 @@ layout(std140, binding = 0) uniform buf {
 };
 layout(binding = 1) uniform sampler2D oldTex;
 layout(binding = 2) uniform sampler2D newTex;
+layout(binding = 3) uniform sampler2D fieldTex;   // character map in the new picture's space: B < 0.5 inside
 
 const float PI = 3.14159265;
 
@@ -66,16 +63,6 @@ float fbm(vec2 p) {
     return v / 0.9375;
 }
 
-vec3 wipe(vec2 uv, float p, float ar, float s) {
-    float a = s * 2.0 * PI;
-    vec2 dir = vec2(cos(a), sin(a));
-    float q = dot((uv - 0.5) * vec2(ar, 1.0), dir);
-    float extent = 0.5 * (abs(dir.x) * ar + abs(dir.y));
-    float w = 0.10;
-    float m = (p * 2.0 - 1.0) * (extent + w);
-    return mix(A(uv), B(uv), smoothstep(-w, w, m - q));
-}
-
 vec3 iris(vec2 uv, float p, float ar, float s) {
     vec2 c = vec2(0.5) + (vec2(hash11(s * 91.0), hash11(s * 37.0 + 5.0)) - 0.5) * 0.5;
     float d = length((uv - c) * vec2(ar, 1.0));
@@ -90,15 +77,6 @@ vec3 iris(vec2 uv, float p, float ar, float s) {
 vec3 crosswarp(vec2 uv, float p, float ar, float s) {
     float x = smoothstep(0.0, 1.0, p * 2.0 + uv.x - 1.0);
     return mix(A((uv - 0.5) * (1.0 - x) + 0.5), B((uv - 0.5) * x + 0.5), x);
-}
-
-vec3 pixelate(vec2 uv, float p, float ar, float s) {
-    float d = min(p, 1.0 - p);
-    float steps = 50.0;
-    float dist = d > 0.0 ? ceil(d * steps) / steps : 0.0;
-    vec2 size = 2.0 * dist / vec2(26.0 * ar / 1.7778, 26.0);
-    vec2 q = dist > 0.0 ? (floor(uv / size) + 0.5) * size : uv;
-    return mix(A(q), B(q), smoothstep(0.35, 0.65, p));
 }
 
 vec3 glitch(vec2 uv, float p, float ar, float s) {
@@ -161,49 +139,6 @@ vec3 shatter(vec2 uv, float p, float ar, float s) {
     return c * (1.0 - 0.55 * crack * sin(PI * p));
 }
 
-vec3 dissolve(vec2 uv, float p, float ar, float s) {
-    float n = fbm(uv * vec2(ar, 1.0) * 4.5 + s * 30.0);
-    float w = 0.06;
-    float pp = p * (1.0 + 2.0 * w) - w;
-    float v = smoothstep(n - w, n + w, pp);
-    vec3 c = mix(A(uv), B(uv), v);
-    float edge = 1.0 - smoothstep(0.0, w * 1.4, abs(n - pp));
-    return c + ember.rgb * edge * 0.5 * sin(PI * p);
-}
-
-vec3 smoke(vec2 uv, float p, float ar, float s) {
-    vec2 q = uv * vec2(ar, 1.0) * 2.4;
-    float n = fbm(q + fbm(q * 1.3 + p * 0.8 + s * 20.0) * 1.6);
-    float w = 0.2;
-    float pp = p * (1.0 + 2.0 * w) - w;
-    float v = smoothstep(n - w, n + w, pp);
-    return mix(A(uv + vec2(0.0, -0.04 * v)), B(uv), v);
-}
-
-vec3 melt(vec2 uv, float p, float ar, float s) {
-    float col = 0.6 * noise(vec2(uv.x * 14.0, s * 20.0)) + 0.4 * noise(vec2(uv.x * 46.0, s * 7.0));
-    float edge = p * 1.56 - col * 0.5 - 0.04;
-    float v = 1.0 - smoothstep(edge - 0.02, edge + 0.02, uv.y);
-    float k = 1.0 - 0.4 * sin(PI * p);
-    vec3 old = A(vec2(uv.x, edge + (uv.y - edge) * k));
-    // the front glows a little, hot where it is thin
-    float glow = exp(-abs(uv.y - edge) * 28.0) * sin(PI * p);
-    return mix(old, B(uv), v) + ember.rgb * glow * 0.5;
-}
-
-vec3 zoom(vec2 uv, float p, float ar, float s) {
-    vec2 c = vec2(0.5) + (vec2(hash11(s * 23.0), hash11(s * 71.0)) - 0.5) * 0.2;
-    float k = sin(PI * p) * 0.32;
-    vec3 a = vec3(0.0), b = vec3(0.0);
-    for (int i = 0; i < 12; i++) {
-        float f = float(i) / 11.0;
-        vec2 u = c + (uv - c) * (1.0 - k * f);
-        a += A(u);
-        b += B(u);
-    }
-    return mix(a / 12.0, b / 12.0, smoothstep(0.3, 0.7, p));
-}
-
 vec3 dots(vec2 uv, float p, float ar, float s) {
     vec2 q = fract(uv * vec2(ar, 1.0) * 16.0) - 0.5;
     float d = length(q);
@@ -222,16 +157,97 @@ vec3 push(vec2 uv, float p, float ar, float s) {
     return B(uv - d * (e - 1.0));
 }
 
-vec3 flash(vec2 uv, float p, float ar, float s) {
-    vec3 c = mix(A(uv), B(uv), smoothstep(0.38, 0.62, p));
-    float f = pow(sin(PI * p), 5.0);
-    return mix(c, ink.rgb * 1.15, f * 0.85);
+
+// ---------------------------------------------------------------- dust
+// Each picture is a grid of grains (GRAIN px). A grain has its own moment to go (the
+// old picture) or to arrive (the new one), and its own speed; between those moments
+// it flies along the wind with some swirl. A fragment cannot look up "which grain is
+// over me", so it asks the other way round: for each stage of the flight (and each
+// speed) where the grain would have to START to land here now, and keeps the one that
+// really is at that stage. Grains are 5 px, the flight is 12 stages x 3 speeds.
+const float GRAIN = 5.0;
+const int NQ = 12;
+const int NM = 3;
+
+float dustWave(vec2 uv, vec2 wind) { return clamp(dot(uv - 0.5, wind) * 0.8 + 0.5, 0.0, 1.0); }
+
+// where along its flight (0..1) the grain is, for the old / the new picture
+float dustQOld(vec2 cell, vec2 wind, float s) {
+    vec2 uv = (cell + 0.5) * GRAIN / vec2(sw, sh);
+    float d = 0.30 * dustWave(uv, -wind) + 0.12 * hash21(cell + s * 50.0);
+    return clamp((t - d) / 0.50, 0.0, 1.0);
+}
+float dustQNew(vec2 cell, vec2 wind, float s) {
+    vec2 uv = (cell + 0.5) * GRAIN / vec2(sw, sh);
+    float h = hash21(cell + s * 90.0 + 13.0);
+    float inside = 0.0;
+    if (hasMask > 0.5) {
+        vec2 iuv = cropNew.xy + uv * cropNew.zw;
+        inside = step(texture(fieldTex, iuv).b, 0.5);
+    }
+    // the character first, then the world outwards from it
+    float d = mix(0.42 + 0.22 * dustWave(uv, wind) + 0.05 * h, 0.20 + 0.10 * h, inside);
+    return clamp((t - d) / 0.28, 0.0, 1.0);
+}
+float dustClass(vec2 cell, float s) { return floor(hash21(cell + s * 31.0 + 5.0) * float(NM)); }
+
+// how far a grain of speed class m has flown at stage q (px)
+vec2 dustFly(float q, float m, vec2 wind, vec2 p, float s) {
+    float sp = 0.7 + 0.6 * m / float(NM - 1);
+    vec2 side = vec2(-wind.y, wind.x);
+    float sw1 = sin(p.y * 0.011 + s * 40.0) + sin(p.x * 0.007 - s * 20.0);
+    return wind * q * q * 0.26 * sw * sp + side * sw1 * 22.0 * q;
 }
 
-vec3 fadecolor(vec2 uv, float p, float ar, float s) {
-    vec3 mid = mix(ember.rgb, ink.rgb, 0.25) * 0.55;
-    vec3 c = mix(A(uv), mid, smoothstep(0.0, 0.5, p));
-    return mix(c, B(uv), smoothstep(0.5, 1.0, p));
+vec3 dust(vec2 uv, float p, float ar, float s) {
+    float flip = s < 0.5 ? 1.0 : -1.0;
+    vec2 wind = normalize(vec2(flip, -0.40 - 0.25 * fract(s * 7.0)));
+    vec2 P = uv * vec2(sw, sh);
+    vec3 voidc = mix(vec3(0.015), ember.rgb, 0.10);
+    vec3 col = voidc;
+
+    // the new picture, gathering (stage runs 0 to 1: it comes in from downwind)
+    float hit = 0.0;
+    vec3 nc = vec3(0.0);
+    for (int k = 1; k < NQ && hit < 0.5; k++) {
+        float q = float(k) / float(NQ - 1);
+        for (int mi = 0; mi < NM; mi++) {
+            vec2 D = -dustFly(1.0 - q, float(mi), wind, P, s);
+            vec2 src = P - D;
+            vec2 cell = floor(src / GRAIN);
+            if (dustClass(cell, s) != float(mi)) continue;
+            float qc = dustQNew(cell, wind, s);
+            if (qc <= 0.0 || abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
+            nc = B(src / vec2(sw, sh));
+            hit = 1.0;
+            // a grain thickens as it comes in; at the end it is the picture itself
+            nc = mix(voidc, nc, smoothstep(0.0, 0.30, qc));
+            break;
+        }
+    }
+    col = mix(col, nc, hit);
+    if (t >= 0.999) return B(uv);
+
+    // the old picture, leaving (the grain that has flown least is on top)
+    for (int k = 0; k < NQ; k++) {
+        float q = float(k) / float(NQ - 1);
+        bool got = false;
+        for (int mi = 0; mi < NM; mi++) {
+            vec2 D = dustFly(q, float(mi), wind, P, s);
+            vec2 src = P - D;
+            vec2 cell = floor(src / GRAIN);
+            if (dustClass(cell, s) != float(mi)) continue;
+            float qc = dustQOld(cell, wind, s);
+            if (abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
+            float a = 1.0 - smoothstep(0.55, 1.0, qc);
+            if (a <= 0.0) continue;
+            col = mix(col, A(src / vec2(sw, sh)), a);
+            got = true;
+            break;
+        }
+        if (got) break;
+    }
+    return col;
 }
 
 void main() {
@@ -240,21 +256,14 @@ void main() {
     float s = fract(seed * 0.1371);
     int k = int(fx + 0.5);
     vec3 c;
-    if (k == 0) c = wipe(uv, t, ar, s);
-    else if (k == 1) c = iris(uv, t, ar, s);
-    else if (k == 2) c = crosswarp(uv, t, ar, s);
-    else if (k == 3) c = pixelate(uv, t, ar, s);
-    else if (k == 4) c = glitch(uv, t, ar, s);
-    else if (k == 5) c = ripple(uv, t, ar, s);
-    else if (k == 6) c = squares(uv, t, ar, s);
-    else if (k == 7) c = shatter(uv, t, ar, s);
-    else if (k == 8) c = dissolve(uv, t, ar, s);
-    else if (k == 9) c = smoke(uv, t, ar, s);
-    else if (k == 10) c = melt(uv, t, ar, s);
-    else if (k == 11) c = zoom(uv, t, ar, s);
-    else if (k == 12) c = dots(uv, t, ar, s);
-    else if (k == 13) c = push(uv, t, ar, s);
-    else if (k == 14) c = flash(uv, t, ar, s);
-    else c = fadecolor(uv, t, ar, s);
+    if (k == 0) c = iris(uv, t, ar, s);
+    else if (k == 1) c = crosswarp(uv, t, ar, s);
+    else if (k == 2) c = glitch(uv, t, ar, s);
+    else if (k == 3) c = ripple(uv, t, ar, s);
+    else if (k == 4) c = squares(uv, t, ar, s);
+    else if (k == 5) c = shatter(uv, t, ar, s);
+    else if (k == 6) c = dots(uv, t, ar, s);
+    else if (k == 7) c = push(uv, t, ar, s);
+    else c = dust(uv, t, ar, s);
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * qt_Opacity;
 }
