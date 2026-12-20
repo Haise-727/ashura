@@ -1,0 +1,59 @@
+import qs
+import qs.services
+import qs.modules.common
+import QtQuick
+
+// The title change's letters: the wallpaper's first word big on the left, and a few short
+// Chinese and Japanese lines in a column on the right, in the colours of the new palette.
+// It is drawn once into a texture (WallpaperFxLayer's ShaderEffectSource) and the shader
+// turns it to sand; nothing here is ever shown directly.
+Item {
+    id: card
+    property string big: ""
+    property var lines: []
+    property color tint: "white"
+    property color soft: "white"
+
+    Text {
+        id: word
+        text: card.big
+        color: card.tint
+        font.family: Appearance.font.family.title
+        font.weight: Font.Black
+        font.pixelSize: card.height * 0.30
+        fontSizeMode: Text.Fit
+        minimumPixelSize: 40
+        width: card.width * 0.58
+        height: card.height * 0.34
+        x: card.width * 0.07
+        y: card.height * 0.5 - height * 0.62
+        horizontalAlignment: Text.AlignLeft
+        verticalAlignment: Text.AlignVCenter
+        renderType: Text.QtRendering
+    }
+    Rectangle {
+        x: word.x + 4; y: word.y + word.height + 10
+        width: Math.min(card.width * 0.20, 300); height: 3
+        color: card.tint
+    }
+    Column {
+        x: card.width * 0.72
+        y: card.height * 0.5 - height / 2
+        spacing: card.height * 0.018
+        Repeater {
+            model: card.lines
+            delegate: Text {
+                required property string modelData
+                required property int index
+                text: modelData
+                color: card.soft
+                opacity: 1 - index * 0.18
+                font.family: "Noto Serif CJK JP"
+                font.weight: index === 0 ? Font.Bold : Font.Normal
+                font.pixelSize: card.height * (index === 0 ? 0.075 : 0.05)
+                font.letterSpacing: card.height * 0.01
+                renderType: Text.QtRendering
+            }
+        }
+    }
+}

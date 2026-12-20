@@ -23,7 +23,8 @@ reads them. Two kinds:
     wallfx warm [DIR]                      precomputes the outline maps of a folder
                                            (pictures and videos)
     wallfx frame VIDEO                     path to VIDEO's first frame (a still, cached)
-    wallfx elige NEW                       "perfil <map> <line>" or "contagio <map> <smooth>"
+    wallfx elige NEW                       "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
+                                           (<box>: the character's box as x0,y0,x1,y1, fractions 0..1)
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
     wallfx focus WALLPAPER L T R B         cut the character out of that box only
@@ -32,7 +33,7 @@ reads them. Two kinds:
 
 Videos (live wallpapers): their FIRST FRAME stands in for them. It is grabbed
 once and cached by content like the maps, the outline is made from it, and
-`elige VIDEO` adds that frame's path as a 4th word, so the shell can draw the
+`elige VIDEO` adds that frame's path as a last word, so the shell can draw the
 transition onto it and then let the video play from that frame.
 
 The cut-out needs ~/.local/share/wallfx/venv (rembg + onnxruntime + opencv) and
@@ -261,6 +262,31 @@ def _key(img):
 def _old_key(img):
     st = os.stat(img)
     return hashlib.sha1(f"{os.path.realpath(img)}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+
+
+def _bbox(base):
+    """The character's box in the picture as 'x0,y0,x1,y1' (fractions), from its cut-out mask:
+    the biggest piece of it and any piece at least a quarter its size, so a stray speck or a
+    feather far away does not stretch the box. '-' when there is no mask."""
+    try:
+        import cv2
+        import numpy as np
+        from PIL import Image
+        m = np.asarray(Image.open(base + "-mascara.png").convert("L"))
+        h, w = m.shape
+        b = (m > 127).astype(np.uint8)
+        n, _lab, stats, _ = cv2.connectedComponentsWithStats(b, connectivity=8)
+        if n < 2:
+            return "-"
+        areas = stats[1:, cv2.CC_STAT_AREA]
+        keep = np.nonzero(areas >= 0.25 * areas.max())[0] + 1
+        x0 = stats[keep, cv2.CC_STAT_LEFT].min()
+        y0 = stats[keep, cv2.CC_STAT_TOP].min()
+        x1 = (stats[keep, cv2.CC_STAT_LEFT] + stats[keep, cv2.CC_STAT_WIDTH]).max()
+        y1 = (stats[keep, cv2.CC_STAT_TOP] + stats[keep, cv2.CC_STAT_HEIGHT]).max()
+        return "%.4f,%.4f,%.4f,%.4f" % (x0 / w, y0 / h, x1 / w, y1 / h)
+    except Exception:
+        return "-"
 
 
 def _base(img):
@@ -783,11 +809,11 @@ def main(argv):
             try:
                 img = frame(img)
             except Exception:
-                print("contagio", *contagio(img))  # no frame: no still to draw onto
+                print("contagio", *contagio(img), "-")  # no frame: no still to draw onto
                 return 0
             still = [img]
         if os.path.basename(rest[0]) in sin_perfil():
-            print("contagio", *contagio(img), *still)
+            print("contagio", *contagio(img), "-", *still)
             return 0
         base = _base(img)
         try:
@@ -822,9 +848,9 @@ def main(argv):
                 signal.alarm(0)
                 aviso.cancel()
         if r:
-            print("perfil", *r, *still)
+            print("perfil", *r, _bbox(_base(img)), *still)
         else:
-            print("contagio", *contagio(img), *still)
+            print("contagio", *contagio(img), "-", *still)
         return 0
     if cmd == "mascara":
         # Ashura: the character's cut-out mask for IMG (for the desktop

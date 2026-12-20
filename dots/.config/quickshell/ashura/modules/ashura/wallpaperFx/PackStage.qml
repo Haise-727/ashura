@@ -1,0 +1,123 @@
+import qs
+import qs.services
+import qs.modules.common
+import QtQuick
+import Quickshell
+
+// The shader pack's change, drawn at the size of this item: the two pictures through
+// assets/ashura/shaders/transitions.frag, the title's letters, the photo cutout's box. It
+// knows nothing of the wallpaper service, only what it is given, so the same stage draws the
+// real change over the desktop (WallpaperFxLayer) and a small preview in Settings.
+Item {
+    id: stage
+    // the pictures and what elige measured about the new one
+    property string oldPath: ""
+    property string newPath: ""
+    property string newStill: ""            // what is drawn for newPath (its first frame for a video)
+    property bool oldIsVideo: false
+    property bool newIsVideo: false
+    property string fieldPath: ""           // the new picture's character map, "" when it has none
+    property var charBox: []                // [x0, y0, x1, y1] in the new picture's fractions, [] when none
+    property string titleBig: ""
+    property var titleLines: []
+    property string titleName: ""
+    // the change
+    property string packKey: ""
+    property real fx: 0
+    property real t: 0
+    property real seed: 0
+    property color ember: "orange"
+    property color ink: "white"
+    // where the picture sits (0-1 of the room its zoom leaves) and how much it is zoomed
+    property real fracX: 0.5
+    property real fracY: 0.5
+    property real zoom: 1
+    property real margin: 22                // the cutout's box stays this far inside
+    property real topInset: 36              // and clear of the bar
+
+    readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
+        && (stage.fieldPath === "" || fieldImg.status === Image.Ready)
+
+    // Decoded whole and at full size, exactly as the background decodes the wallpaper
+    // (see WallpaperFxLayer): crop() needs the picture's real shape.
+    Image { id: oldImg; visible: false; asynchronous: true; cache: true
+        source: stage.oldPath ? "file://" + stage.oldPath : ""; smooth: true; mipmap: true }
+    Image { id: newImg; visible: false; asynchronous: true; cache: true
+        source: stage.newStill ? "file://" + stage.newStill : ""; smooth: true; mipmap: true }
+    Image { id: fieldImg; visible: false; asynchronous: true; cache: false; smooth: true
+        source: stage.fieldPath ? "file://" + stage.fieldPath : "" }
+
+    function crop(img, video) {
+        const iw = Math.max(img.implicitWidth, 1), ih = Math.max(img.implicitHeight, 1);
+        const s = Math.max(stage.width / iw, stage.height / ih) * (video ? 1 : stage.zoom);
+        const w = stage.width / (iw * s), h = stage.height / (ih * s);
+        const fx = video ? 0.5 : stage.fracX, fy = video ? 0.5 : stage.fracY;
+        return Qt.vector4d(fx * (1 - w), fy * (1 - h), w, h);
+    }
+
+    // The title change's letters, drawn once into a texture for the shader
+    TitleCard {
+        id: titleCard
+        width: stage.width; height: stage.height
+        big: stage.titleBig
+        lines: stage.titleLines
+        tint: stage.ember
+        soft: stage.ink
+        onBigChanged: titleSrc.scheduleUpdate()
+        onLinesChanged: titleSrc.scheduleUpdate()
+        onTintChanged: titleSrc.scheduleUpdate()
+        onWidthChanged: titleSrc.scheduleUpdate()
+    }
+    ShaderEffectSource {
+        id: titleSrc
+        sourceItem: titleCard
+        hideSource: true
+        live: false
+        format: ShaderEffectSource.RGBA8
+    }
+
+    // The character's box in this item's uv (x0, y0, x1, y1): the box elige measured, which is in
+    // the new picture's fractions, taken through the same crop the picture is drawn with.
+    readonly property bool hasBox: stage.charBox.length === 4
+    readonly property vector4d boxUv: {
+        const b = stage.charBox, c = stage.crop(newImg, stage.newIsVideo);
+        if (b.length !== 4) return Qt.vector4d(0.25, 0.1, 0.75, 0.9);
+        const m = (v, o, z) => Math.max(0, Math.min(1, (v - o) / z));
+        return Qt.vector4d(m(b[0], c.x, c.z), m(b[1], c.y, c.w), m(b[2], c.x, c.z), m(b[3], c.y, c.w));
+    }
+
+    ShaderEffect {
+        anchors.fill: parent
+        visible: stage.loaded
+        property var oldTex: oldImg
+        property var newTex: newImg
+        property var fieldTex: fieldImg
+        property var titleTex: titleSrc
+        property real t: stage.t
+        property real fx: stage.fx
+        property real sw: stage.width
+        property real sh: stage.height
+        property real seed: stage.seed
+        property real hasMask: stage.fieldPath !== "" && stage.hasBox ? 1 : 0
+        property real hasTitle: stage.titleBig !== "" ? 1 : 0
+        property vector4d cropOld: stage.crop(oldImg, stage.oldIsVideo)
+        property vector4d cropNew: stage.crop(newImg, stage.newIsVideo)
+        property color ember: stage.ember
+        property color ink: stage.ink
+        property vector4d charBox: stage.boxUv
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v7.frag.qsb")
+    }
+    // the photo cutout's box, over the shader
+    CutoutBox {
+        anchors.fill: parent
+        visible: stage.packKey === "cutout" && stage.hasBox && stage.loaded
+        t: stage.t
+        base: stage.ember
+        label: stage.titleName
+        // kept a little inside, so a character that bleeds off the picture still gets a box you can see
+        readonly property real x0: Math.max(stage.margin, stage.boxUv.x * stage.width)
+        readonly property real y0: Math.max(stage.margin + stage.topInset, stage.boxUv.y * stage.height)
+        target: Qt.rect(x0, y0, Math.min(stage.width - stage.margin, stage.boxUv.z * stage.width) - x0,
+            Math.min(stage.height - stage.margin, stage.boxUv.w * stage.height) - y0)
+    }
+}

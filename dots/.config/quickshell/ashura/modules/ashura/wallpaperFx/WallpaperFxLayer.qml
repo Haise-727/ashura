@@ -20,11 +20,11 @@ Item {
     property real fracY: 0.5
 
             // the pack needs only the two pictures; the character change also its maps
+            // the outline and the colonies need both pictures and both maps; the pack's stage
+            // reports for itself (PackStage)
             readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
-                && (AshuraWallpapers.kind === "pack"
-                    ? (AshuraWallpapers.fieldPath === "" || fieldImg.status === Image.Ready)
-                    : (fieldImg.status === Image.Ready && lineImg.status === Image.Ready))
-            onLoadedChanged: if (loaded) AshuraWallpapers.screenReady()
+                && fieldImg.status === Image.Ready && lineImg.status === Image.Ready
+            onLoadedChanged: if (loaded && AshuraWallpapers.kind !== "pack") AshuraWallpapers.screenReady()
 
             // Decoded whole and at full size, exactly as the background decodes
             // the wallpaper: crop() needs the picture's real shape (decoded
@@ -59,25 +59,31 @@ Item {
                 return Qt.vector4d(fx * (1 - w), fy * (1 - h), w, h);
             }
 
-            // The shader pack (assets/ashura/shaders/transitions.frag)
-            ShaderEffect {
+            // The shader pack's changes (everything but the outline and the colonies)
+            PackStage {
+                id: packStage
                 anchors.fill: parent
-                visible: win.loaded && AshuraWallpapers.active && AshuraWallpapers.kind === "pack"
+                visible: AshuraWallpapers.active && AshuraWallpapers.kind === "pack" && loaded
                 opacity: AshuraWallpapers.fade
-                property var oldTex: oldImg
-                property var newTex: newImg
-                property var fieldTex: fieldImg
-                property real t: AshuraWallpapers.t
-                property real fx: AshuraWallpapers.fxIndex
-                property real sw: win.width
-                property real sh: win.height
-                property real seed: AshuraWallpapers.seed
-                property real hasMask: AshuraWallpapers.fieldPath !== "" ? 1 : 0
-                property vector4d cropOld: win.crop(oldImg, AshuraWallpapers.oldIsVideo)
-                property vector4d cropNew: win.crop(newImg, AshuraWallpapers.isVideo(AshuraWallpapers.newPath))
-                property color ember: AshuraWallpapers.ember
-                property color ink: AshuraWallpapers.ink
-                fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v5.frag.qsb")
+                oldPath: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.oldPath : ""
+                newPath: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.newPath : ""
+                newStill: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.newStill : ""
+                oldIsVideo: AshuraWallpapers.oldIsVideo
+                newIsVideo: AshuraWallpapers.isVideo(AshuraWallpapers.newPath)
+                fieldPath: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.fieldPath : ""
+                charBox: AshuraWallpapers.charBox
+                titleBig: AshuraWallpapers.titleBig
+                titleLines: AshuraWallpapers.titleLines
+                titleName: AshuraWallpapers.titleName
+                packKey: AshuraWallpapers.packKey
+                fx: AshuraWallpapers.fxIndex
+                t: AshuraWallpapers.t
+                seed: AshuraWallpapers.seed
+                ember: AshuraWallpapers.ember
+                ink: AshuraWallpapers.ink
+                fracX: win.fracX; fracY: win.fracY
+                zoom: win.zoom
+                onLoadedChanged: if (loaded && AshuraWallpapers.kind === "pack") AshuraWallpapers.screenReady()
             }
 
             ShaderEffect {

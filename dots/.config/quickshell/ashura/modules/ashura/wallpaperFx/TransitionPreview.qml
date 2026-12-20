@@ -1,0 +1,112 @@
+import qs
+import qs.services
+import qs.modules.common
+import qs.modules.common.widgets
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// A small stage in Settings that plays one of the shader changes on two of your wallpapers
+// (the one in use, and another), so you can see what a change does before you tick it.
+// It is the same stage that draws the real change (PackStage), at preview size.
+Item {
+    id: pv
+    property string fx: ""
+    readonly property bool busy: elige.running || anim.running
+    property string status: ""
+    property string pickedNew: ""
+    property string pickedOld: ""
+
+    implicitWidth: 480
+    implicitHeight: 270
+
+    Rectangle {
+        anchors.fill: parent
+        radius: 14
+        color: Appearance.colors.colLayer1
+        border.width: 1; border.color: Appearance.colors.colLayer0Border
+        StyledText {
+            anchors.centerIn: parent
+            visible: pv.fx === ""
+            text: Translation.tr("Pick a change above to see it")
+            color: Appearance.colors.colSubtext
+        }
+    }
+    // Clipped to round corners with a mask-free trick: the stage is inset by the border radius
+    PackStage {
+        id: stage
+        anchors.fill: parent
+        anchors.margins: 1
+        visible: pv.fx !== "" && loaded
+        margin: 8; topInset: 0
+        ember: AshuraWallpapers.lifted(Appearance.colors.colPrimary)
+        ink: Appearance.m3colors.m3onSurface
+    }
+    StyledText {
+        anchors { left: parent.left; bottom: parent.bottom; margins: 10 }
+        visible: pv.status !== ""
+        text: pv.status
+        color: "white"
+        style: Text.Outline; styleColor: "#99000000"
+    }
+
+    function still(p) { return Config.options.background.wallpaperPath === p ? Config.options.background.thumbnailPath : p; }
+    function isImage(p) { return AshuraWallpapers.isStill(p); }
+
+    function play(key) {
+        if (pv.busy) return;
+        pv.fx = key;
+        const current = Config.options.background.wallpaperPath;
+        const old = AshuraWallpapers.isVideo(current) ? Config.options.background.thumbnailPath : current;
+        // another picture: any still the index knows that is not the one in use
+        const others = WallIndex.items.filter(i => i.type === "image" && i.path !== old).map(i => i.path);
+        if (!AshuraWallpapers.isStill(old) || others.length === 0) { pv.status = Translation.tr("Needs a picture as the wallpaper, and another in the folder"); return; }
+        pv.pickedOld = old;
+        pv.pickedNew = others[Math.floor(Math.random() * others.length)];
+        stage.t = 0;
+        stage.oldPath = pv.pickedOld; stage.newPath = pv.pickedNew; stage.newStill = pv.pickedNew;
+        stage.packKey = key;
+        stage.fx = Math.max(0, AshuraWallpapers.fxList.findIndex(f => f.key === key) - 1);
+        stage.seed = Math.random() * 100;
+        const t = AshuraWallpapers.titleFor(pv.pickedNew);
+        stage.titleBig = t.big; stage.titleLines = t.lines; stage.titleName = t.name;
+        stage.fieldPath = ""; stage.charBox = [];
+        if (AshuraWallpapers.mapKeys.indexOf(key) >= 0) {
+            pv.status = Translation.tr("Reading the character…");      // a new picture can take ~10 s the first time
+            elige.command = ["python3", AshuraWallpapers.wallfx, "elige", pv.pickedNew];
+            elige.running = true;
+        } else {
+            pv.start();
+        }
+    }
+    function start() {
+        pv.status = "";
+        if (!stage.loaded) { waitLoad.restart(); return; }
+        anim.duration = AshuraWallpapers.lengthFor(pv.fx);
+        anim.restart();
+    }
+    Timer { id: waitLoad; interval: 80; repeat: true; running: false
+        onTriggered: if (stage.loaded) { running = false; pv.start(); } }
+
+    Process {
+        id: elige
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim().split(/\s+/);
+                // "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
+                if (p.length >= 4 && p[0] === "perfil") {
+                    stage.fieldPath = p[1];
+                    stage.charBox = p[3] === "-" ? [] : p[3].split(",").map(Number);
+                }
+                pv.start();
+            }
+        }
+    }
+    SequentialAnimation {
+        id: anim
+        property real duration: 1800
+        NumberAnimation { target: stage; property: "t"; from: 0; to: 1; duration: anim.duration; easing.type: Easing.Linear }
+        PauseAnimation { duration: 900 }
+        ScriptAction { script: { stage.t = 0; } }          // back to the first picture, ready to play again
+    }
+}
