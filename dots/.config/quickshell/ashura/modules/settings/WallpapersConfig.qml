@@ -10,6 +10,7 @@ import qs.modules.common.widgets
 // ~/.config/ashura/wallpapers.json (services/AshuraWallpapers).
 ContentPage {
     forceWidth: true
+    Component.onCompleted: WallIndex.scan()       // the counts in the Picker section
 
     // Ashura's folder picker (FolderChooser, drawn in this window).
     function choose(which, start) {
@@ -62,6 +63,73 @@ ContentPage {
             label: Translation.tr("Live wallpapers (videos, shaders)")
             folder: AshuraWallpapers.liveFolder
             count: Translation.tr("%1 live wallpapers").arg(AshuraWallpapers.lives.length)
+        }
+    }
+
+    ContentSection {
+        icon: "view_carousel"
+        title: Translation.tr("Picker")
+
+        ContentSubsection {
+            title: Translation.tr("Look")
+            ConfigSelectionArray {
+                currentValue: AshuraWallpapers.pickerStyle
+                onSelected: newValue => AshuraWallpapers.pickerStyle = newValue
+                options: [
+                    { displayName: Translation.tr("Slices"), icon: "view_carousel", value: "slices" },
+                    { displayName: Translation.tr("Grid"), icon: "grid_view", value: "grid" },
+                    { displayName: Translation.tr("Hexagons"), icon: "hexagon", value: "hex" }
+                ]
+            }
+        }
+        ContentSubsection {
+            title: Translation.tr("Order")
+            ConfigSelectionArray {
+                currentValue: AshuraWallpapers.pickerSort
+                onSelected: newValue => AshuraWallpapers.pickerSort = newValue
+                options: [
+                    { displayName: Translation.tr("Colour"), icon: "palette", value: "colour" },
+                    { displayName: Translation.tr("Newest"), icon: "schedule", value: "recent" },
+                    { displayName: Translation.tr("Name"), icon: "sort_by_alpha", value: "name" },
+                    { displayName: Translation.tr("Most used"), icon: "trending_up", value: "used" }
+                ]
+            }
+        }
+        ConfigSlider {
+            text: Translation.tr("Backdrop")
+            buttonIcon: "contrast"
+            from: 0; to: 100; stopIndicatorValues: []
+            value: Math.round(AshuraWallpapers.pickerVeil * 100)
+            onValueChanged: AshuraWallpapers.pickerVeil = value / 100
+        }
+        StyledText {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.topMargin: 6
+            wrapMode: Text.Wrap
+            color: Appearance.colors.colSubtext
+            font.pixelSize: Appearance.font.pixelSize.small
+            text: Translation.tr("Super+Shift+W opens it. Tags, favourites and use counts are in ~/.config/ashura/wallindex.json and follow a wallpaper when you move or rename it. Thumbnails and colours are made once, when a wallpaper first shows up, and kept in ~/.cache/ashura/wallindex.")
+        }
+        RowLayout {
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.bottomMargin: 4
+            spacing: 10
+            RippleButtonWithIcon {
+                materialIcon: WallIndex.scanning ? "hourglass_top" : "refresh"
+                mainText: WallIndex.scanning ? Translation.tr("Scanning…") : Translation.tr("Scan the folders now")
+                enabled: !WallIndex.scanning
+                onClicked: WallIndex.scan()
+            }
+            StyledText {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                color: Appearance.colors.colSubtext
+                text: Translation.tr("%1 wallpapers, %2 favourites, %3 tags").arg(WallIndex.items.length)
+                    .arg(WallIndex.items.filter(i => i.fav).length).arg(WallIndex.allTags.length)
+            }
         }
     }
 

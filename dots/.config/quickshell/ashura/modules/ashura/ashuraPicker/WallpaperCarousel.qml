@@ -10,74 +10,75 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
-// Ashura wallpaper picker (Super+Shift+W): a coverflow of skewed cards floating
-// over the desktop. The card engine is pocket-dots' WallpaperPicker.qml (GPL-3.0,
-// github.com/diegoMalagrida/pocket-dots), itself after ilyamiro's coverflow:
-// fixed-width slots, each card animated only with scale and opacity by its
-// distance to the centre, a fixed inner image that always covers the
-// parallelogram.
+// Ashura wallpaper picker (Super+Shift+W): wallpapers over the desktop in one of
+// three looks (slanted slices, a grid, hexagons), with filters by kind, colour,
+// folder, favourites, tags and a search box. The list is services/WallIndex.
 //
-// It lists every wallpaper in the chosen folder AND its subfolders
-// (AshuraWallpapers). The chip on top switches between Normal (images) and Live
-// (videos and shader wallpapers). Choosing one goes through the drawn transition.
+// The slices' card engine is pocket-dots' WallpaperPicker.qml (GPL-3.0,
+// github.com/diegoMalagrida/pocket-dots), itself after ilyamiro's coverflow. The
+// looks, the filter bar and the details card follow skwd-wall (MIT,
+// github.com/liixini/skwd-wall); see licenses/. Choosing a wallpaper goes through
+// the drawn transition (AshuraWallpapers.apply).
 //
-// Keys: Left/Right or the wheel to move, Enter or a click on the middle card to
-// apply, a click on a side card to bring it to the middle, Tab for Normal/Live,
-// Esc or a click on empty space to close.
+// Keys: arrows move (up and down too in the grid and the hexagons), Enter applies,
+// Tab changes the kind (Shift+Tab back), Shift+Left/Right the colour, Shift+Down the
+// tag strip, / search, F favourite, I or a right click the details, 1 2 3 the look,
+// Esc closes (first the search, the tags, the details).
 Scope {
     id: root
     property bool open: false
-    property bool live: Wallpapers.liveMode
-    // Without hidden pictures (Settings, System, Hidden pictures: WorkSafety)
-    readonly property var list: WorkSafety.visible(live ? AshuraWallpapers.lives : AshuraWallpapers.images)
-    readonly property string thumbScript: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/thumbnails/ashura-video-thumbs.sh`
-    property int thumbsGen: 0                  // bumps when new thumbnails exist
+    readonly property string style: AshuraWallpapers.pickerStyle
+    readonly property var list: WallIndex.filteredPaths
+    readonly property var view: style === "grid" ? gridLoader.item : style === "hex" ? hexLoader.item : sliceLoader.item
+    property string detailsPath: ""
+    property bool needCenter: false
+
+    onListChanged: if (root.view) root.view.setItems(root.list)
 
     function apply(path) {
         root.open = false;
         AshuraWallpapers.apply(path);
     }
-    function setLive(on) {
-        root.live = on;
-        Wallpapers.setLiveMode(on);            // the same choice the grid picker remembers
+    function setStyle(name) {
+        if (["slices", "grid", "hex"].indexOf(name) < 0) return;
+        AshuraWallpapers.pickerStyle = name;
+        Qt.callLater(root.center);
     }
-
-    // The card image: the file itself for images; for videos the freedesktop
-    // thumbnail (same name rule as ThumbnailImage); for shader wallpapers
-    // their shipped preview.
-    function thumbOf(path) {
-        if (/\.ashura$/i.test(path)) {
-            const name = path.split("/").pop().replace(/\.ashura$/i, "");
-            return Quickshell.shellPath(`assets/ashura/shaders/${name}.png`);
-        }
-        if (/\.(mp4|webm|mkv|mov|avi)$/i.test(path)) {
-            const uri = "file://" + path.split("/").map(encodeURIComponent).join("/");
-            return `file://${FileUtils.trimFileProtocol(Directories.home)}/.cache/thumbnails/xx-large/${Qt.md5(uri)}.png?${root.thumbsGen}`;
-        }
-        return "file://" + path;
-    }
-
-    Process {
-        id: thumbsProc
-        command: ["bash", "-c", `find -L '${StringUtils.shellSingleQuoteEscape(AshuraWallpapers.liveFolder)}' -type d | while read -r d; do bash '${root.thumbScript}' "$d" xx-large >/dev/null; done`]
-        onExited: root.thumbsGen++
+    // The chosen one is the wallpaper in use, when the list has it; else the first.
+    function center() {
+        if (!root.view) return;
+        root.view.toIndex(Config.options.background.wallpaperPath);
     }
 
     onOpenChanged: {
-        if (!open) return;
-        AshuraWallpapers.rescan();
+        if (!open) { root.detailsPath = ""; return; }
+        WallIndex.scan();
         PaperMusic.refreshLinks();            // the note badges
-        if (root.live && !thumbsProc.running) thumbsProc.running = true;
-        // Bring the current wallpaper to the middle.
-        const i = root.list.indexOf(Config.options.background.wallpaperPath);
-        carousel.currentIndex = i >= 0 ? i : 0;
-        carousel.positionViewAtIndex(carousel.currentIndex, ListView.Center);
+        root.needCenter = true;
+        Qt.callLater(root.center);
     }
-    onLiveChanged: if (open && live && !thumbsProc.running) thumbsProc.running = true
+    // Items arrive while the first scan runs: centre once they are there.
+    Connections {
+        target: WallIndex
+        function onFilteredPathsChanged() {
+            if (root.open && root.needCenter && WallIndex.filteredPaths.length > 0) {
+                root.needCenter = false;
+                Qt.callLater(root.center);
+            }
+        }
+        // Another filter or sorting: back to the wallpaper in use, or the start.
+        function onTypeFilterChanged() { Qt.callLater(root.center); }
+        function onColorFilterChanged() { Qt.callLater(root.center); }
+        function onFolderFilterChanged() { Qt.callLater(root.center); }
+        function onFavOnlyChanged() { Qt.callLater(root.center); }
+        function onSearchChanged() { Qt.callLater(root.center); }
+        function onTagFilterChanged() { Qt.callLater(root.center); }
+        function onSortModeChanged() { Qt.callLater(root.center); }
+    }
 
     GlobalShortcut {
         name: "ashuraWallpaperPicker"
-        description: "Ashura wallpaper picker (coverflow)"
+        description: "Ashura wallpaper picker"
         onPressed: root.open = !root.open
     }
     GlobalShortcut {
@@ -88,6 +89,9 @@ Scope {
     IpcHandler {
         target: "ashuraPicker"
         function toggle(): void { root.open = !root.open; }
+        function show(): void { root.open = true; }
+        function hide(): void { root.open = false; }
+        function style(name: string): void { root.setStyle(name); }
     }
     HyprlandFocusGrab { windows: [win]; active: root.open; onCleared: root.open = false }
 
@@ -111,202 +115,153 @@ Scope {
             onVisibleChanged: if (visible) forceActiveFocus()
             Connections { target: root; function onOpenChanged() { if (root.open) stage.forceActiveFocus(); } }
 
-            Keys.onEscapePressed: root.open = false
-            Keys.onLeftPressed: carousel.step(-1)
-            Keys.onRightPressed: carousel.step(1)
-            Keys.onReturnPressed: carousel.applyCurrent()
-            Keys.onEnterPressed: carousel.applyCurrent()
-            Keys.onTabPressed: root.setLive(!root.live)
-            WheelHandler {
-                onWheel: e => {
-                    carousel.step(e.angleDelta.y > 0 || e.angleDelta.x > 0 ? -1 : 1);
-                }
+            function move(dx, dy) {
+                if (root.view) root.view.step(dx, dy);
+            }
+            function applyCurrent() {
+                const p = root.view?.currentPath ?? "";
+                if (p !== "") root.apply(p);
+            }
+            function showDetails() {
+                if (!root.view || root.view.currentPath === "") return;
+                if (root.style === "slices") root.view.flip();
+                else root.detailsPath = root.view.currentPath;
+            }
+            function back() {
+                if (root.detailsPath !== "") { root.detailsPath = ""; return; }
+                if (root.style === "slices" && root.view?.flipped) { root.view.flipped = false; return; }
+                if (filterBar.tagsOpen) { filterBar.tagsOpen = false; return; }
+                if (WallIndex.search !== "") { WallIndex.search = ""; filterBar.searchField.text = ""; return; }
+                root.open = false;
             }
 
-            // A light veil so the cards read over any desktop; a click closes.
-            Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.35 }
+            Keys.onEscapePressed: back()
+            Keys.onLeftPressed: e => { if (e.modifiers & Qt.ShiftModifier) WallIndex.stepColour(-1); else move(-1, 0); }
+            Keys.onRightPressed: e => { if (e.modifiers & Qt.ShiftModifier) WallIndex.stepColour(1); else move(1, 0); }
+            Keys.onUpPressed: e => move(0, -1)
+            Keys.onDownPressed: e => { if (e.modifiers & Qt.ShiftModifier) filterBar.tagsOpen = !filterBar.tagsOpen; else move(0, 1); }
+            Keys.onReturnPressed: applyCurrent()
+            Keys.onEnterPressed: applyCurrent()
+            Keys.onTabPressed: WallIndex.stepType(1)
+            Keys.onBacktabPressed: WallIndex.stepType(-1)
+            Keys.onPressed: e => {
+                if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return;
+                switch (e.key) {
+                case Qt.Key_Slash: filterBar.searchField.forceActiveFocus(); e.accepted = true; break;
+                case Qt.Key_F: if (root.view?.currentPath) WallIndex.toggleFav(root.view.currentPath); e.accepted = true; break;
+                case Qt.Key_I: case Qt.Key_Space: showDetails(); e.accepted = true; break;
+                case Qt.Key_1: root.setStyle("slices"); e.accepted = true; break;
+                case Qt.Key_2: root.setStyle("grid"); e.accepted = true; break;
+                case Qt.Key_3: root.setStyle("hex"); e.accepted = true; break;
+                }
+            }
+            WheelHandler {
+                onWheel: e => stage.move(e.angleDelta.y > 0 || e.angleDelta.x > 0 ? -1 : 1, 0)
+            }
+
+            // A veil so the cards read over any desktop; a click on it closes.
+            Rectangle { anchors.fill: parent; color: "#000000"; opacity: AshuraWallpapers.pickerVeil }
             MouseArea { anchors.fill: parent; onClicked: root.open = false }
 
-            // Normal / Live
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.top
-                anchors.topMargin: Appearance.sizes.barHeight + 60
-                spacing: 6
-                Repeater {
-                    model: [{ live: false, name: Translation.tr("Normal"), icon: "image" }, { live: true, name: Translation.tr("Live"), icon: "animated_images" }]
-                    delegate: RippleButton {
-                        required property var modelData
-                        readonly property bool on: root.live === modelData.live
-                        implicitHeight: 40
-                        implicitWidth: chipRow.implicitWidth + 28
-                        buttonRadius: 20
-                        toggled: on
-                        colBackground: Appearance.colors.colLayer0
-                        colBackgroundToggled: Appearance.colors.colPrimary
-                        onClicked: root.setLive(modelData.live)
-                        contentItem: Row {
-                            id: chipRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            MaterialSymbol { anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; iconSize: Appearance.font.pixelSize.larger
-                                color: on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0 }
-                            StyledText { anchors.verticalCenter: parent.verticalCenter; text: modelData.name
-                                color: on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0 }
-                        }
-                    }
-                }
+            PickerFilterBar {
+                id: filterBar
+                anchors { top: parent.top; topMargin: Appearance.sizes.barHeight + 26; horizontalCenter: parent.horizontalCenter }
+                style: root.style
+                shown: root.list.length
+                onStyleChosen: name => root.setStyle(name)
+                searchField.onActiveFocusChanged: if (!searchField.activeFocus) stage.forceActiveFocus()
             }
 
-            ListView {
-                id: carousel
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: 12 }
-                height: 560
-                orientation: ListView.Horizontal
-                model: root.list
-                property real iw: 720
-                property real ih: 406
-                property real skew: -0.35
-                property real bw: 3
-                property real slotW: 360
-                property real sideBase: 0.56
-                readonly property real imgW: iw + ih * Math.abs(skew) + 12
-                spacing: 0; clip: false; cacheBuffer: 2500
-                highlightRangeMode: ListView.StrictlyEnforceRange
-                preferredHighlightBegin: (width - slotW) / 2
-                preferredHighlightEnd: (width + slotW) / 2
-                // While jumping round from one end to the other: no sweep across the list
-                property bool jumping: false
-                highlightMoveDuration: jumping ? 0 : 420
-                highlightMoveVelocity: jumping ? -1 : 3000
-                snapMode: ListView.SnapToItem
-                boundsBehavior: Flickable.StopAtBounds
-                maximumFlickVelocity: 6000
-
-                // One card left or right. Past either end it loops round to the
-                // other end, jumping straight there instead of sliding past every card.
-                function step(dir) {
-                    if (count < 2) return;
-                    const next = currentIndex + dir;
-                    if (next >= 0 && next < count) {
-                        currentIndex = next;
-                        return;
-                    }
-                    const target = (next + count) % count;
-                    jumping = true;
-                    currentIndex = target;
-                    positionViewAtIndex(target, ListView.Center);
-                    Qt.callLater(() => jumping = false);
+            // The three looks; only the chosen one is loaded.
+            Item {
+                id: body
+                anchors {
+                    top: filterBar.bottom; topMargin: 18
+                    bottom: parent.bottom; bottomMargin: 56
+                    left: parent.left; right: parent.right
                 }
-
-                function applyCurrent() {
-                    if (currentIndex < 0 || currentIndex >= root.list.length) return;
-                    root.apply(root.list[currentIndex]);
+                Loader {
+                    id: sliceLoader
+                    anchors.fill: parent
+                    active: root.style === "slices"
+                    sourceComponent: SliceView { Component.onCompleted: setItems(root.list); onApplyRequested: path => root.apply(path) }
                 }
-
-                delegate: Item {
-                    id: slot
-                    required property string modelData
-                    required property int index
-                    width: carousel.slotW
-                    height: carousel.height
-                    readonly property real d: (x + width / 2 - (carousel.contentX + carousel.width / 2)) / carousel.slotW
-                    readonly property real ad: Math.abs(d)
-                    readonly property real sc: ad <= 1
-                        ? carousel.sideBase + (1 - carousel.sideBase) * Math.pow(1 - ad, 1.35)
-                        : carousel.sideBase * Math.pow(0.86, ad - 1)
-                    z: Math.round(100 - ad * 10)
-                    opacity: Math.max(0, Math.min(1, 1.15 - 0.34 * ad))
-
-                    Item {
-                        id: card
-                        anchors.centerIn: parent
-                        width: carousel.iw
-                        height: carousel.ih
-                        scale: slot.sc
-                        transformOrigin: Item.Center
-                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, carousel.skew, 0, -carousel.skew * carousel.ih / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            color: Appearance.colors.colLayer0
-                            border.width: slot.ad < 0.5 ? 2 : 1
-                            border.color: slot.ad < 0.5 ? Appearance.colors.colPrimary : Appearance.colors.colLayer0Border
-                        }
-                        Item {
-                            anchors.fill: parent; anchors.margins: carousel.bw; clip: true
-                            MaterialSymbol {
-                                anchors.centerIn: parent
-                                visible: cardImg.status !== Image.Ready
-                                text: /\.(mp4|webm|mkv|mov|avi)$/i.test(slot.modelData) ? "movie" : "image"
-                                iconSize: 64
-                                color: Appearance.colors.colSubtext
-                            }
-                            Image {
-                                id: cardImg
-                                anchors.centerIn: parent
-                                width: carousel.imgW
-                                height: carousel.ih
-                                fillMode: Image.PreserveAspectCrop
-                                source: root.thumbOf(slot.modelData)
-                                asynchronous: true; cache: true; mipmap: true
-                                sourceSize: Qt.size(carousel.imgW, carousel.ih)
-                                transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -carousel.skew, 0, carousel.skew * carousel.ih / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
-                            }
-                        }
-                        // Ashura: this wallpaper has a song (PaperMusic, the wallsong tool)
-                        Rectangle {
-                            visible: PaperMusic.links[slot.modelData] !== undefined
-                            anchors { top: parent.top; right: parent.right; margins: carousel.bw + 10 }
-                            implicitWidth: 34; implicitHeight: 34; radius: 17
-                            color: Appearance.colors.colPrimary
-                            MaterialSymbol { anchors.centerIn: parent; text: "music_note"; iconSize: 20; color: Appearance.colors.colOnPrimary }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: slot.ad < 0.5 ? carousel.applyCurrent() : (carousel.currentIndex = slot.index)
-                        }
+                Loader {
+                    id: gridLoader
+                    anchors { fill: parent; leftMargin: 90; rightMargin: 90 }
+                    active: root.style === "grid"
+                    sourceComponent: WallGrid {
+                        Component.onCompleted: setItems(root.list)
+                        onApplyRequested: path => root.apply(path)
+                        onDetailsRequested: path => root.detailsPath = path
                     }
                 }
+                Loader {
+                    id: hexLoader
+                    anchors.fill: parent
+                    active: root.style === "hex"
+                    sourceComponent: HexView {
+                        Component.onCompleted: setItems(root.list)
+                        onApplyRequested: path => root.apply(path)
+                        onDetailsRequested: path => root.detailsPath = path
+                    }
+                }
+                onVisibleChanged: if (visible) Qt.callLater(root.center)
+            }
+            // The slices' card turning back over takes the text field with it:
+            // the keys go back to the picker.
+            Connections {
+                target: root.view
+                ignoreUnknownSignals: true
+                function onFlippedChanged() { if (!root.view.flipped) stage.forceActiveFocus(); }
+            }
+            // a style change loads a new view: centre it once it exists
+            Connections {
+                target: root
+                function onStyleChanged() { Qt.callLater(root.center); }
             }
 
-            // The middle card's name, under the carousel
+            // What the keys are, small, at the bottom
             StyledText {
-                id: cardName
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: carousel.bottom
-                anchors.topMargin: -40
-                text: (root.list[carousel.currentIndex] ?? "").split("/").pop()
-                color: "white"
-                font.pixelSize: Appearance.font.pixelSize.large
-                layer.enabled: true
-                layer.effect: MultiEffect { shadowEnabled: true; shadowColor: "#000000"; shadowBlur: 1.0; blurMax: 16 }
-            }
-
-            // ...and its song, if it has one
-            Row {
-                readonly property string song: PaperMusic.links[root.list[carousel.currentIndex] ?? ""] ?? ""
-                visible: song !== ""
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: cardName.bottom
-                anchors.topMargin: 4
-                spacing: 6
-                layer.enabled: true
-                layer.effect: MultiEffect { shadowEnabled: true; shadowColor: "#000000"; shadowBlur: 1.0; blurMax: 16 }
-                MaterialSymbol { anchors.verticalCenter: parent.verticalCenter; text: "music_note"; iconSize: Appearance.font.pixelSize.larger; color: "white" }
-                StyledText { anchors.verticalCenter: parent.verticalCenter; text: parent.song; color: "white"; font.pixelSize: Appearance.font.pixelSize.normal }
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
+                color: "white"; opacity: 0.7
+                font.pixelSize: Appearance.font.pixelSize.small
+                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   1 2 3 look")
             }
 
             StyledText {
                 anchors.centerIn: parent
-                visible: root.list.length === 0
-                text: (root.live ? AshuraWallpapers.lives : AshuraWallpapers.images).length > 0
-                    ? Translation.tr("All of them are hidden (Settings, System, Hidden pictures)")
-                    : root.live ? Translation.tr("No live wallpapers in %1").arg(AshuraWallpapers.liveFolder)
-                                : Translation.tr("No wallpapers in %1").arg(AshuraWallpapers.normalFolder)
+                visible: root.list.length === 0 && !WallIndex.scanning
+                text: WallIndex.items.length > 0
+                    ? Translation.tr("Nothing matches (the filters, or Settings, System, Hidden pictures)")
+                    : Translation.tr("No wallpapers in %1").arg(AshuraWallpapers.normalFolder)
                 color: "white"
                 font.pixelSize: Appearance.font.pixelSize.huge
+            }
+
+            // The details of one wallpaper, for the grid and the hexagons
+            // (the slices turn the card over instead).
+            Item {
+                anchors.fill: parent
+                visible: root.detailsPath !== ""
+                Rectangle { anchors.fill: parent; color: "#99000000" }
+                MouseArea { anchors.fill: parent; onClicked: root.detailsPath = "" }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 640; height: 520
+                    radius: 24
+                    color: Appearance.colors.colLayer0
+                    border.width: 1; border.color: Appearance.colors.colLayer0Border
+                    clip: true
+                    MouseArea { anchors.fill: parent }
+                    CardBack {
+                        id: popupBack
+                        anchors.fill: parent
+                        path: root.detailsPath
+                        onCloseRequested: root.detailsPath = ""
+                    }
+                }
+                onVisibleChanged: if (visible) popupBack.focusInput(); else stage.forceActiveFocus()
             }
         }
     }

@@ -42,6 +42,11 @@ Singleton {
     // For wallpapers without a character: "ink" (a soft bleed) or "pixels"
     // (pocket-dots' pixel colonies).
     property alias spreadStyle: settings.spreadStyle
+    // The picker (modules/ashura/ashuraPicker): "slices", "grid" or "hex"; its sorting
+    // ("colour", "recent", "name" or "used"); how dark the veil behind it is (0 to 1).
+    property alias pickerStyle: settings.pickerStyle
+    property alias pickerSort: settings.pickerSort
+    property alias pickerVeil: settings.pickerVeil
 
     FileView {
         id: settingsFile
@@ -56,6 +61,9 @@ Singleton {
             property string liveFolder: `${FileUtils.trimFileProtocol(Directories.home)}/Pictures/Wallpapers/Live`
             property bool transitions: true
             property string spreadStyle: "ink"
+            property string pickerStyle: "slices"
+            property string pickerSort: "colour"
+            property real pickerVeil: 0.35
         }
     }
 
@@ -119,6 +127,7 @@ Singleton {
 
     function apply(path) {
         path = FileUtils.trimFileProtocol(path);
+        WallIndex.noteApplied(path);
         if (choose.running && !root.active) {          // still choosing: it picks up the new one
             root.pendingNew = path;
             return;
