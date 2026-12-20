@@ -42,14 +42,18 @@ Singleton {
     // For wallpapers without a character: "ink" (a soft bleed) or "pixels"
     // (pocket-dots' pixel colonies).
     property alias spreadStyle: settings.spreadStyle
-    // The picker (modules/ashura/ashuraPicker): "slices", "grid" or "hex"; its sorting
-    // ("colour", "recent", "name" or "used"); how dark the veil behind it is (0 to 1).
+    // The picker (modules/ashura/ashuraPicker): the look it was last left on, and the
+    // looks that are switched on (a comma list of lookList keys); its sorting ("colour",
+    // "recent", "name" or "used"); how dark the veil behind it is (0 to 1); where the fan's
+    // hub sits; whether the chosen slice plays its video.
     property alias pickerStyle: settings.pickerStyle
+    property alias pickerLooks: settings.pickerLooks
+    property alias fanHub: settings.fanHub
+    property alias videoPreview: settings.videoPreview
     property alias pickerSort: settings.pickerSort
     property alias pickerVeil: settings.pickerVeil
-    // Which drawn change: "random" (one of the pool, each time), "character" (the outline,
-    // or colonies for a wallpaper without one) or a name from fxList.
-    property alias transitionStyle: settings.transitionStyle
+    // The drawn changes that are switched on (names from fxList): one fixes it, several are
+    // taken in turn at random (never the same twice in a row).
     property alias transitionPool: settings.transitionPool      // comma separated names
     property alias transitionMs: settings.transitionMs
 
@@ -68,26 +72,28 @@ Singleton {
             property bool transitions: true
             property string spreadStyle: "ink"
             property string pickerStyle: "slices"
+            property string pickerLooks: "slices,hex,depth,wall,fan"
+            property string fanHub: "right"
+            property bool videoPreview: false
             property string pickerSort: "colour"
-            property real pickerVeil: 0.35
-            property string transitionStyle: "random"
-            property string transitionPool: "character,iris,ripple,shatter,dust,slats,sketch,sand,bloom,cutout"
-            property int poolVersion: 1          // 3 once migrate() has run
-            property int transitionMs: 1300
+            property real pickerVeil: 0
+            property string transitionPool: "character,ripple,shatter,dust,sketch,sand,cutout,layers,title"
+            property int poolVersion: 1          // 4 once migrate() has run
+            property int transitionMs: 1800
         }
     }
 
-    // Version 2 of the pool dropped eight changes and added "dust": keep what the
-    // user's pool still has and put the new one in; a choice that is gone is "random".
     function migrate() {
-        if (settings.poolVersion < 3) {
-            // the old pool had eight changes dropped and now gets the v2-style ones; the
-            // plain wipes and flips that were never liked stay out of the default
-            settings.transitionPool = "character,iris,ripple,shatter,dust,slats,sketch,sand,bloom,cutout";
-            settings.poolVersion = 3;
+        if (settings.poolVersion < 4) {
+            // v4: some changes dropped, tick-lists for the pool and the looks, no dimming
+            const fresh = ["character", "ripple", "shatter", "dust", "sketch", "sand", "cutout", "layers", "title"];
+            settings.transitionPool = fresh.join(",");
+            settings.pickerVeil = 0;
+            settings.transitionMs = 1800;
+            settings.pickerStyle = ({ grid: "wall", hand: "slices" })[settings.pickerStyle] ?? settings.pickerStyle;
+            if (!root.lookList.some(l => l.key === settings.pickerStyle)) settings.pickerStyle = "slices";
+            settings.poolVersion = 4;
         }
-        if (settings.transitionStyle !== "random" && !root.fxList.some(f => f.key === settings.transitionStyle))
-            settings.transitionStyle = "random";
     }
 
     // ---------------------------------------------------------------- lists
@@ -158,19 +164,35 @@ Singleton {
     // the rest are the shader pack (assets/ashura/shaders/transitions.frag), in
     // the order of its `fx` number.
     readonly property var fxList: [
-        { key: "character", name: "Character", note: "the outline of the character, or colonies" },
-        { key: "iris", name: "Iris" }, { key: "crosswarp", name: "Crosswarp" }, { key: "glitch", name: "Glitch" },
+        { key: "character", name: "Outline", note: "the outline of the character, or colonies" },
+        { key: "crosswarp", name: "Crosswarp" }, { key: "glitch", name: "Glitch" },
         { key: "ripple", name: "Ripple" }, { key: "squares", name: "Squares" }, { key: "shatter", name: "Shatter" },
-        { key: "dots", name: "Dots" }, { key: "push", name: "Push" },
-        { key: "dust", name: "Dust", note: "crumbles to grains; the new picture gathers, the character first" },
-        { key: "slats", name: "Spinning slats", note: "vertical slats turn over one after another" },
+        { key: "dust", name: "Dust", note: "the pixels blow away as a swarm, then the character lands alone, then the background" },
         { key: "sketch", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
-        { key: "sand", name: "Sand swirl", note: "a donut of grains; the new picture swirls in, the character first" },
-        { key: "bloom", name: "Bloom", note: "a wavy shape closes round the old picture and opens on the new one" },
-        { key: "cutout", name: "Photo cutout", note: "the character steps out with a white frame, the world follows" }
+        { key: "sand", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
+        { key: "cutout", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
+        { key: "layers", name: "Layered outline", note: "the outline, then several render styles over it, overlapping, then the whole picture" },
+        { key: "title", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
+    // The picker's looks, in the order of its bar and keys 1 to 5
+    readonly property var lookList: [
+        { key: "slices", name: "Slices", icon: "view_carousel" },
+        { key: "hex", name: "Hexagons", icon: "hexagon" },
+        { key: "depth", name: "Depth", icon: "layers" },
+        { key: "wall", name: "Wall", icon: "dashboard" },
+        { key: "fan", name: "Fan", icon: "radar" }
+    ]
+    readonly property var looksOn: lookList.filter(l => pickerLooks.split(",").indexOf(l.key) >= 0)
+    function lookOn(key) { return root.looksOn.some(l => l.key === key); }
+    function toggleLook(key) {
+        const on = root.looksOn.map(l => l.key);
+        const next = root.lookOn(key) ? on.filter(k => k !== key) : on.concat([key]);
+        if (next.length > 0) root.pickerLooks = root.lookList.filter(l => next.indexOf(l.key) >= 0).map(l => l.key).join(",");
+    }
+    // Where the fan's hub can sit (a key to step through them in the picker)
+    readonly property var hubList: ["right", "left", "top", "bottom", "top-right", "top-left", "bottom-right", "bottom-left"]
     // which of them read the character map (the rest need only the two pictures)
-    readonly property var mapKeys: ["character", "dust", "sand", "sketch", "cutout"]
+    readonly property var mapKeys: ["character", "dust", "sand", "sketch", "cutout", "layers", "title"]
     readonly property var poolKeys: root.transitionPool.split(",").filter(k => root.fxList.some(f => f.key === k))
     function inPool(key) { return root.poolKeys.indexOf(key) >= 0; }
     function togglePool(key) {
@@ -179,9 +201,10 @@ Singleton {
     }
     // Not the same one twice in a row.
     property string lastFx: ""
+    property string forcedFx: ""          // set by `ipc transition NAME` (a test, a preview); "" = the pool
     function pickEffect() {
-        let key = root.transitionStyle;
-        if (key === "random" || !root.fxList.some(f => f.key === key)) {
+        let key = root.forcedFx;
+        if (!root.fxList.some(f => f.key === key)) {
             const pool = root.poolKeys.length > 0 ? root.poolKeys : ["character"];
             const other = pool.filter(k => k !== root.lastFx);
             const from = other.length > 0 ? other : pool;
@@ -190,6 +213,45 @@ Singleton {
         root.lastFx = key;
         return key;
     }
+
+    // ---------------------------------------------------------------- the title card
+    // The title change writes the wallpaper's name in big letters: its first word (for a
+    // character, her first name is enough), and a few short Chinese and Japanese lines in the
+    // wallpaper's mood, picked by its colour.
+    readonly property var quotes: ({
+        warm: ["烈火燎原", "夕焼け小焼け", "灼熱の夢", "炎のように", "烽火连天", "朱夏の候", "日出江花红胜火"],
+        leaf: ["森羅万象", "山清水秀", "新緑の風", "万物生长", "木漏れ日", "青山不改", "草木皆兵"],
+        sea: ["碧海蓝天", "雨過天青", "星河滚烫", "蒼き空", "潮騒", "静水深流", "海内存知己"],
+        bloom: ["花落知多少", "夢幻泡影", "桜吹雪", "月下独酌", "紫電清霜", "朧月夜", "一花一世界"],
+        ash: ["一期一会", "月影", "寂静之间", "無常", "影は光の裏", "空山不见人", "沈黙は金"]
+    })
+    property string titleBig: ""
+    property var titleLines: []
+    property string titleName: ""             // the whole name, for the cutout's label
+    function titleFor(path) {
+        const it = WallIndex.byPath[path];
+        const file = path.split("/").pop().replace(/\.[^.]+$/, "");
+        const words = file.split(/[\s_\-.]+/).filter(w => w.length > 0);
+        const skip = ["the", "a", "an", "of", "and"];
+        const first = words.find(w => skip.indexOf(w.toLowerCase()) < 0) ?? words[0] ?? file;
+        const hue = it ? it.hue : 99;
+        const mood = hue === 99 ? "ash" : hue <= 2 ? "warm" : hue <= 5 ? "leaf" : hue <= 8 ? "sea" : "bloom";
+        let h = 7;
+        for (const ch of file) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        const pool = root.quotes[mood], out = [];
+        for (let i = 0; out.length < 3 && i < 12; i++) {
+            const q = pool[(h + i * 3) % pool.length];
+            if (out.indexOf(q) < 0) out.push(q);
+        }
+        return { big: first.toUpperCase(), lines: out, name: file };
+    }
+    function setTitle(path) {
+        const t = root.titleFor(path);
+        root.titleName = t.name; root.titleBig = t.big; root.titleLines = t.lines;
+    }
+    // how long each change runs: the same base length, a little more for the rich ones
+    readonly property var lengthScale: ({ dust: 1.15, sand: 1.25, sketch: 1.1, cutout: 1.15, layers: 1.25, title: 1.3 })
+    function lengthFor(key) { return root.transitionMs * (root.lengthScale[key] ?? 1); }
 
     // ---------------------------------------------------------------- change
     readonly property string wallfx: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/wallfx`
@@ -302,13 +364,14 @@ Singleton {
         choose.running = true;
         chooseWatchdog.restart();
     }
+    property string pendingBox: ""            // the new picture's character box, as elige gave it ("x0,y0,x1,y1")
+    property var charBox: []                  // the same as numbers (fractions of the picture), [] when there is none
     property string pendingOld: ""
     property bool pendingOldVideo: false      // the old one is a video (drawn as mpvpaper frames it)
     property string pendingNew: ""
     Process {
         id: choose
         property string forPath: ""
-        // "perfil <map> <line>" or "contagio <map> <smooth>"
         stdout: StdioCollector {
             onStreamFinished: {
                 chooseWatchdog.stop();
@@ -316,17 +379,16 @@ Singleton {
                     Qt.callLater(() => root.startChoose(root.pendingNew));
                     return;
                 }
+                // "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
                 const p = text.trim().split(/\s+/);
-                if (p.length < 3 || !root.pendingNew) { root.plain(root.pendingNew); return; }
-                // Dust only wants the character map, if there is one (else it is blind to it)
-                if (root.packKey !== "character") {            // a pack change that wants the character map (if there is one)
-                    if (root.isVideo(root.pendingNew) && p.length < 4) { root.plain(root.pendingNew); return; }
-                    root.prepare(root.pendingOld, root.pendingNew, "pack", p[0] === "perfil" ? p[1] : "", "", p[3] ?? "");
-                    return;
-                }
-                // A video: the 4th word is its first frame, which is what gets drawn.
-                if (root.isVideo(root.pendingNew) && p.length < 4) { root.plain(root.pendingNew); return; }
-                root.prepare(root.pendingOld, root.pendingNew, p[0], p[1], p[2], p[3] ?? "");
+                if (p.length < 4 || !root.pendingNew) { root.plain(root.pendingNew); return; }
+                const still = p[4] ?? "";
+                // A video: the last word is its first frame, which is what gets drawn.
+                if (root.isVideo(root.pendingNew) && still === "") { root.plain(root.pendingNew); return; }
+                root.pendingBox = p[0] === "perfil" ? p[3] : "";
+                // A pack change that wants the character map takes it if there is one (else it is blind to it)
+                if (root.packKey !== "character") root.prepare(root.pendingOld, root.pendingNew, "pack", p[0] === "perfil" ? p[1] : "", "", still);
+                else root.prepare(root.pendingOld, root.pendingNew, p[0], p[1], p[2], still);
             }
         }
     }
@@ -394,6 +456,7 @@ Singleton {
     property int screensReady: 0
 
     function prepare(o, n, k, f, l, still) {
+        run.stop(); rush.stop(); calmActive.stop();      // nothing left running from the change this replaces
         const chained = root.chaining;
         root.chaining = false;
         if (root.active && !chained) root.finish();
@@ -402,6 +465,9 @@ Singleton {
         root.kind = k === "perfil" ? "perfil" : (k === "pack" ? "pack" : "contagio");
         root.fxIndex = Math.max(0, root.fxList.findIndex(f => f.key === root.packKey) - 1);   // "character" is not in the shader
         root.fieldPath = f; root.linePath = l || f;
+        root.charBox = root.pendingBox === "" || root.pendingBox === "-" ? [] : root.pendingBox.split(",").map(Number);
+        root.pendingBox = "";
+        if (root.packKey === "title" || root.packKey === "cutout") root.setTitle(n);
         root.t = 0; root.swapped = false; root.screensReady = 0;
         if (!chained) root.fade = 0;              // chained: the effect keeps covering
         root.phase = "loading";
@@ -410,6 +476,9 @@ Singleton {
     // Each screen's layer reports when its four images have loaded.
     function screenReady() {
         if (root.phase !== "loading") return;
+        // A press chained a newer wallpaper while this one was loading: this change is stale
+        // and must not start (it would draw while the next is being prepared).
+        if (root.chaining || (root.pendingNew !== "" && root.pendingNew !== root.newPath)) return;
         root.screensReady++;
         if (root.screensReady < Quickshell.screens.length) return;
         watchdog.stop();
@@ -424,7 +493,7 @@ Singleton {
         root.ink = Appearance.m3colors.m3onSurface;
         root.seed = Math.random() * 100;
         root.phase = "run";
-        run.duration = root.kind === "pack" ? root.transitionMs * (({ dust: 1.8, sand: 2.2, sketch: 1.8, cutout: 1.5, slats: 1.2, bloom: 1.3 })[root.packKey] ?? 1) : (root.kind === "perfil" ? root.msOutline : root.msContagion);
+        run.duration = root.kind === "pack" ? root.lengthFor(root.packKey) : (root.kind === "perfil" ? root.msOutline : root.msContagion);
         run.restart();
         // Already covering (chained): switch the background underneath right away.
         if (root.fade >= 0.99) Wallpapers.apply(root.newPath);
@@ -503,7 +572,8 @@ Singleton {
     FrameAnimation {
         running: root.tracing
         onTriggered: root.traceLog.push({ ms: Date.now(), phase: root.phase, kind: root.kind, fx: root.fxIndex, t: Math.round(root.t * 1000) / 1000,
-            fade: Math.round(root.fade * 100) / 100, old: root.oldPath.split("/").pop().slice(0, 12), new: root.newPath.split("/").pop().slice(0, 12), swapped: root.swapped })
+            fade: Math.round(root.fade * 100) / 100, old: root.oldPath.split("/").pop().slice(0, 12), new: root.newPath.split("/").pop().slice(0, 12), swapped: root.swapped,
+            pOld: root.pendingOld.split("/").pop().slice(0, 12), pNew: root.pendingNew.split("/").pop().slice(0, 12), retarget: root.retarget.split("/").pop().slice(0, 12), choosing: choose.running, chaining: root.chaining })
     }
     IpcHandler {
         target: "ashuraWallpapers"
@@ -512,7 +582,7 @@ Singleton {
         function randomImage(): void { root.random("image"); }
         function randomLive(): void { root.random("video"); }
         function apply(path: string): void { root.apply(path); }
-        function transition(name: string): void { root.transitionStyle = name; }     // random, character, or a name from fxList
+        function transition(name: string): void { root.forcedFx = name === "random" ? "" : name; }     // a name from fxList forces it for now; "random" goes back to the pool
         function duration(ms: int): void { root.transitionMs = ms; }
         function prepare(): void { root.prepareAll(); }
         function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }      // QA: per frame record
@@ -520,7 +590,7 @@ Singleton {
         function state(): string {
             return JSON.stringify({ phase: root.phase, busy: choose.running || framer.running, started: root.started, fx: root.lastFx, kind: root.kind,
                 t: root.t, fade: root.fade, newPath: root.newPath, queued: root.queued,
-                inUse: Config.options.background.wallpaperPath, style: root.transitionStyle });
+                inUse: Config.options.background.wallpaperPath, style: root.forcedFx });
         }
         function count(): string { return `${root.images.length} images, ${root.lives.length} live`; }
     }

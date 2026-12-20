@@ -117,13 +117,13 @@ def log_errors(since):
 # ----------------------------------------------------------------------------- scenarios
 def sc_open():
     """Each look opens on the wallpaper in use, centred, with plenty of items shown."""
-    for style in ("slices", "grid", "hex", "depth", "hand", "wall"):
+    for style in ("slices", "hex", "depth", "wall", "fan"):
         open_picker(style)
         s = picker()
         v = s["view"] or {}
         check(f"{style}: opens", s["open"] and s["style"] == style, f"count={s['count']}")
         check(f"{style}: the wallpaper in use is the chosen one", s["current"] == s["inUse"], f"{os.path.basename(s['current'])} vs {os.path.basename(s['inUse'])}")
-        if style not in ("grid", "wall"):
+        if style not in ("wall", "fan"):
             off = abs(v.get("cx", -9999) - s["screenW"] / 2)
             check(f"{style}: it stands in the middle", off < 6, f"off by {off:.1f}px")
         else:
@@ -173,7 +173,7 @@ def style_is_hex():
 
 def sc_motion():
     """Going right and going left move the same way (slices, hexagons)."""
-    for style in ("slices", "hex", "depth", "hand"):
+    for style in ("slices", "hex", "depth", "fan"):
         open_picker(style)
         s = picker()
         to_middle()
@@ -199,7 +199,7 @@ def sc_motion():
 def sc_wheel():
     """The wheel and a sideways swipe move the row; the grid scrolls by rows."""
     # the scroll unit of wlrctl: find how many 'clicks' make a notch by trying
-    for style in ("slices", "hex", "depth", "hand"):
+    for style in ("slices", "hex", "depth", "fan"):
         open_picker(style)
         to_middle()
         move_mouse(960, 600)
@@ -225,7 +225,7 @@ def sc_wheel():
         check(f"{style}: a sideways touchpad swipe moves too", i5 != i4, f"{i4} -> {i5}")
     close_picker()
     # a long burst of notches: at rest soon after the last one (no slow glide on)
-    for style in ("slices", "hex", "depth", "hand"):
+    for style in ("slices", "hex", "depth", "fan"):
         open_picker(style)
         move_mouse(960, 600)
         n = picker()["count"]
@@ -238,13 +238,12 @@ def sc_wheel():
             time.sleep(0.04)
         check(f"{style}: after 14 quick notches it is at rest within 0.6 s", rest is not None and rest < 0.6, f"rest after {rest if rest is None else round(rest, 2)} s, index {picker()['view']['index']}")
         close_picker()
-    for style in ("grid", "wall"):
-        open_picker(style)
-        i0 = picker()["view"]["index"]
-        scroll(dy=1); time.sleep(0.8)
-        i1 = picker()["view"]["index"]
-        check(f"{style}: the wheel moves by a row", i1 - i0 >= 2 or (style == "wall" and i1 != i0), f"{i0} -> {i1}")
-        close_picker()
+    open_picker("wall")
+    i0 = picker()["view"]["index"]
+    scroll(dy=1); time.sleep(0.8)
+    i1 = picker()["view"]["index"]
+    check("wall: the wheel moves by a row", i1 != i0, f"{i0} -> {i1}")
+    close_picker()
 
 
 def sc_keys_and_clicks():
@@ -275,6 +274,44 @@ def sc_keys_and_clicks():
     close_picker()
 
 
+def sc_bar_and_looks():
+    """The filter bar comes down only near the top; keys 1-5 pick the ticked looks; H moves the fan's hub."""
+    open_picker("slices")
+    time.sleep(3.0)                                   # past the first moment, when it shows itself
+    check("bar: hidden once the picker has been up a while", picker()["bar"] is False)
+    move_mouse(960, 500)
+    check("bar: still hidden with the pointer in the middle", picker()["bar"] is False)
+    move_mouse(900, 12); time.sleep(0.8)
+    check("bar: comes down with the pointer at the top", picker()["bar"] is True)
+    move_mouse(900, 600); time.sleep(0.8)
+    check("bar: goes away again", picker()["bar"] is False)
+    key("slash"); time.sleep(0.5)
+    check("bar: shown while searching", picker()["bar"] is True)
+    key("Escape"); time.sleep(0.6)
+    # the looks
+    looks = picker()["looks"]
+    check("looks: the ticked ones are listed", len(looks) >= 2, str(looks))
+    for i, name in enumerate(looks[:5]):
+        run("wtype", "-k", str(i + 1)); time.sleep(0.9)
+        check(f"looks: key {i + 1} gives {name}", picker()["style"] == name, picker()["style"])
+    run("wtype", "-k", str(len(looks) + 1)); time.sleep(0.5)          # a key past the last: nothing changes
+    check("looks: a key with no look behind it changes nothing", picker()["style"] == looks[-1])
+    # the fan's hub
+    if "fan" in looks:
+        run("wtype", "-k", str(looks.index("fan") + 1)); time.sleep(1.0)
+        h0 = picker()["view"]["hub"]
+        seen = {h0}
+        for _ in range(8):
+            key("h"); time.sleep(0.9)
+            v = picker()["view"]
+            seen.add(v["hub"])
+        check("fan: H steps through eight hub places", len(seen) == 8, str(sorted(seen)))
+        shot("fan-hub")
+        s = picker()["view"]
+        check("fan: the chosen wedge stays on the screen", 0 < s["cx"] < 1920 and 0 < s["cy"] < 1080, f"{s['cx']:.0f},{s['cy']:.0f}")
+    close_picker()
+
+
 def sc_random():
     """Random picks everything the picker lists: pictures AND videos, not hidden, not the one in use, not the same few."""
     kinds, picks, bad = {}, [], 0
@@ -283,7 +320,7 @@ def sc_random():
         r = ipc("ashuraWallpapers", "pickRandom", "")
         picks.append(r)
     st = wp()
-    open_picker("grid"); allp = picker(); close_picker()
+    open_picker("wall"); allp = picker(); close_picker()
     # what each pick is: ask the index through the picker's filters is overkill; use the extension
     vid = sum(1 for p in picks if re.search(r"\.(mp4|webm|mkv|mov|avi)$", p, re.I))
     img = sum(1 for p in picks if re.search(r"\.(jpe?g|png|webp|bmp|avif)$", p, re.I))
@@ -321,7 +358,7 @@ def frames_of(video):
     # the recorder repeats frames when nothing new was drawn: keep only the ones that differ
     out = fr[:1]
     for f in fr[1:]:
-        if sum(abs(x - y) for x, y in zip(out[-1], f)) / n > 0.05:
+        if sum(abs(x - y) for x, y in zip(out[-1], f)) / n > 0.3:
             out.append(f)
     return out
 
@@ -359,7 +396,7 @@ def sc_rapid():
     imgs = media("image")
     if len(imgs) < 8:
         check("enough wallpapers for the rapid test", False, f"{len(imgs)}"); return
-    ipc("ashuraWallpapers", "transition", "iris")       # a smooth one: a flash then means a bad hand-over, not the effect
+    ipc("ashuraWallpapers", "transition", "ripple")       # a smooth one: a flash then means a bad hand-over, not the effect
     wait_idle()
     ipc("ashuraWallpapers", "apply", imgs[0]); wait_idle(20); time.sleep(1.5)
     # a single change, for what a calm one looks like in numbers
@@ -400,7 +437,7 @@ def sc_rapid():
 def sc_chain():
     """Presses in the middle of a running change: each drawn change starts from what was really on the screen."""
     imgs = media("image")
-    for fx in ("glitch", "iris", "dust", "sand", "sketch", "cutout", "slats"):
+    for fx in (os.environ.get("FX_ONLY", "glitch,ripple,dust,sand,sketch,cutout,layers,title")).split(","):
         ipc("ashuraWallpapers", "transition", fx)
         ipc("ashuraWallpapers", "apply", imgs[0]); wait_idle(30); time.sleep(1.2)
         ipc("ashuraWallpapers", "trace", "true")
@@ -414,12 +451,14 @@ def sc_chain():
         for r in tr:
             if r["phase"] != "run": continue
             if runs and runs[-1]["old"] == r["old"] and runs[-1]["new"] == r["new"]:
-                runs[-1]["t_end"] = r["t"]
+                runs[-1]["t_end"] = r["t"]; runs[-1]["t_max"] = max(runs[-1]["t_max"], r["t"])
             else:
-                runs.append({"old": r["old"], "new": r["new"], "t_end": r["t"]})
+                runs.append({"old": r["old"], "new": r["new"], "t_end": r["t"], "t_max": r["t"]})
+        # a change that was replaced before it drew its first frames (t still ~0) was never seen
+        runs = [r for r in runs if r["t_max"] > 0.03]
         jumps = [(a["new"], b["old"]) for a, b in zip(runs, runs[1:]) if a["new"] != b["old"]]
         short = [a["new"] for a in runs[:-1] if a["t_end"] < 0.95]
-        check(f"{fx}: settles", ok and wp()["inUse"] == imgs[5], f"{len(runs)} drawn changes")
+        check(f"{fx}: settles", ok and wp()["inUse"] == imgs[5], f"{[(r['old'], r['new'], round(r['t_end'], 2)) for r in runs]}")
         check(f"{fx}: every change starts from the picture that was on screen", not jumps, f"{jumps}")
         check(f"{fx}: an interrupted change is carried to its end first", not short, f"{short}")
     ipc("ashuraWallpapers", "transition", "random")
@@ -429,7 +468,7 @@ def sc_transitions():
     """Every change in the pool runs to the end and leaves the right wallpaper."""
     imgs = media("image")
     vids = media("video")
-    keys = ["iris", "crosswarp", "glitch", "ripple", "squares", "shatter", "dots", "push", "dust", "slats", "sketch", "sand", "bloom", "cutout", "character"]
+    keys = ["crosswarp", "glitch", "ripple", "squares", "shatter", "dust", "sketch", "sand", "cutout", "layers", "title", "character"]
     a, b = imgs[0], imgs[1]
     ipc("ashuraWallpapers", "apply", a); wait_idle(); time.sleep(1.5)
     sheet = []
@@ -444,7 +483,7 @@ def sc_transitions():
         check(f"{k}: finishes with the new wallpaper", ok and s["inUse"] == target, f"phase={s['phase']}")
     ipc("ashuraWallpapers", "transition", "random")
     if vids:
-        for k in ("dust", "iris"):
+        for k in ("dust", "ripple"):
             ipc("ashuraWallpapers", "transition", k)
             ipc("ashuraWallpapers", "apply", vids[0]); ok = wait_idle(30); time.sleep(1.5)
             check(f"{k}: still to video", ok and wp()["inUse"] == vids[0])
@@ -453,7 +492,7 @@ def sc_transitions():
     ipc("ashuraWallpapers", "transition", "random")
 
 
-SCENARIOS = {"open": sc_open, "motion": sc_motion, "wheel": sc_wheel, "keys": sc_keys_and_clicks,
+SCENARIOS = {"bar": sc_bar_and_looks, "open": sc_open, "motion": sc_motion, "wheel": sc_wheel, "keys": sc_keys_and_clicks,
              "random": sc_random, "rapid": sc_rapid, "chain": sc_chain, "transitions": sc_transitions}
 
 if __name__ == "__main__":
@@ -464,6 +503,7 @@ if __name__ == "__main__":
     if not run("true", timeout=10) and subprocess.run([f"{RL}/in.sh", "true"], capture_output=True).returncode:
         print("the sandbox is not running (~/ricelab/start.sh)"); sys.exit(99)
     mark = log_mark()
+    ipc("ashuraWallpapers", "duration", "1800")
     for k in want:
         print(f"\n== {k}: {SCENARIOS[k].__doc__}", flush=True)
         try:

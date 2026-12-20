@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.ashura.wallpaperFx
 
 // Ashura: where wallpapers come from and how they change. Saved in
 // ~/.config/ashura/wallpapers.json (services/AshuraWallpapers).
@@ -71,18 +72,40 @@ ContentPage {
         title: Translation.tr("Picker")
 
         ContentSubsection {
-            title: Translation.tr("Look")
-            ConfigSelectionArray {
-                currentValue: AshuraWallpapers.pickerStyle
-                onSelected: newValue => AshuraWallpapers.pickerStyle = newValue
-                options: [
-                    { displayName: Translation.tr("Slices"), icon: "view_carousel", value: "slices" },
-                    { displayName: Translation.tr("Grid"), icon: "grid_view", value: "grid" },
-                    { displayName: Translation.tr("Hexagons"), icon: "hexagon", value: "hex" },
-                    { displayName: Translation.tr("Depth"), icon: "layers", value: "depth" },
-                    { displayName: Translation.tr("Hand"), icon: "style", value: "hand" },
-                    { displayName: Translation.tr("Wall"), icon: "dashboard", value: "wall" }
-                ]
+            title: Translation.tr("Looks")
+            // Tick the looks you want: the picker's bar and the keys 1 to 5 cover only these.
+            Flow {
+                Layout.fillWidth: true
+                spacing: 2
+                Repeater {
+                    model: AshuraWallpapers.lookList
+                    delegate: SelectionGroupButton {
+                        required property var modelData
+                        leftmost: true; rightmost: true
+                        buttonIcon: modelData.icon
+                        buttonText: Translation.tr(modelData.name)
+                        toggled: AshuraWallpapers.lookOn(modelData.key)
+                        onClicked: AshuraWallpapers.toggleLook(modelData.key)
+                    }
+                }
+            }
+        }
+        ContentSubsection {
+            visible: AshuraWallpapers.lookOn("fan")
+            title: Translation.tr("Fan: where the hub sits")
+            Flow {
+                Layout.fillWidth: true
+                spacing: 2
+                Repeater {
+                    model: AshuraWallpapers.hubList
+                    delegate: SelectionGroupButton {
+                        required property string modelData
+                        leftmost: true; rightmost: true
+                        buttonText: Translation.tr(modelData.replace("-", " "))
+                        toggled: AshuraWallpapers.fanHub === modelData
+                        onClicked: AshuraWallpapers.fanHub = modelData
+                    }
+                }
             }
         }
         ContentSubsection {
@@ -104,6 +127,12 @@ ContentPage {
             from: 0; to: 100; stopIndicatorValues: []
             value: Math.round(AshuraWallpapers.pickerVeil * 100)
             onValueChanged: AshuraWallpapers.pickerVeil = value / 100
+        }
+        ConfigSwitch {
+            buttonIcon: "play_circle"
+            text: Translation.tr("The chosen slice plays its video (heavier; off by default)")
+            checked: AshuraWallpapers.videoPreview
+            onCheckedChanged: AshuraWallpapers.videoPreview = checked
         }
         StyledText {
             Layout.fillWidth: true
@@ -147,17 +176,8 @@ ContentPage {
             onCheckedChanged: AshuraWallpapers.transitions = checked
         }
         ContentSubsection {
-            title: Translation.tr("Which change")
-            ConfigSelectionArray {
-                currentValue: AshuraWallpapers.transitionStyle
-                onSelected: newValue => AshuraWallpapers.transitionStyle = newValue
-                options: [{ displayName: Translation.tr("Random"), icon: "shuffle", value: "random" }]
-                    .concat(AshuraWallpapers.fxList.map(f => ({ displayName: f.name, icon: f.key === "character" ? "person" : "", value: f.key })))
-            }
-        }
-        ContentSubsection {
-            visible: AshuraWallpapers.transitionStyle === "random"
-            title: Translation.tr("Random picks from")
+            title: Translation.tr("Changes to use")
+            // One ticked: always that one. Several: one of them each time, never the same twice in a row.
             Flow {
                 Layout.fillWidth: true
                 spacing: 2
@@ -166,11 +186,39 @@ ContentPage {
                     delegate: SelectionGroupButton {
                         required property var modelData
                         leftmost: true; rightmost: true
-                        buttonText: modelData.name
+                        buttonText: Translation.tr(modelData.name)
                         toggled: AshuraWallpapers.inPool(modelData.key)
                         onClicked: AshuraWallpapers.togglePool(modelData.key)
                     }
                 }
+            }
+        }
+        ContentSubsection {
+            title: Translation.tr("Preview")
+            // Plays the change on the wallpaper in use and another of yours. The outline
+            // (which draws the character's contour on the real wallpaper) cannot be shown here.
+            Flow {
+                Layout.fillWidth: true
+                spacing: 2
+                Repeater {
+                    model: AshuraWallpapers.fxList.filter(f => f.key !== "character")
+                    delegate: SelectionGroupButton {
+                        required property var modelData
+                        leftmost: true; rightmost: true
+                        buttonIcon: "play_arrow"
+                        buttonText: Translation.tr(modelData.name)
+                        toggled: preview.fx === modelData.key
+                        enabled: !preview.busy
+                        onClicked: preview.play(modelData.key)
+                    }
+                }
+            }
+            TransitionPreview {
+                id: preview
+                Layout.alignment: Qt.AlignLeft
+                Layout.leftMargin: 8
+                Layout.topMargin: 6
+                implicitWidth: 480; implicitHeight: 270
             }
         }
         ConfigSlider {
