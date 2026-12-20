@@ -66,6 +66,9 @@ def providers():
 
 BIREFNET = os.path.join(VENV, "models", "birefnet_fp16.onnx")
 BIREFNET_URL = "https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/main/onnx/model_fp16.onnx"
+# wallfx's outlines use ToonOut (BiRefNet fine tuned on anime art, MIT) when it is here; installed with the rest.
+TOONOUT = os.path.join(VENV, "models", "birefnet_toonout_fp16.onnx")
+TOONOUT_URL = "https://huggingface.co/sprited/birefnet-toonout-onnx/resolve/main/birefnet-toonout-fp16.onnx"
 
 _cut = None
 def cutout(im):
@@ -173,7 +176,7 @@ def main(argv):
     if cmd == "install":
         import urllib.request
         os.makedirs(os.path.dirname(LAMA), exist_ok=True)
-        for path, url in ((LAMA, LAMA_URL), (BIREFNET, BIREFNET_URL)):
+        for path, url in ((LAMA, LAMA_URL), (BIREFNET, BIREFNET_URL), (TOONOUT, TOONOUT_URL)):
             if not os.path.exists(path):
                 urllib.request.urlretrieve(url, path + ".part")
                 os.rename(path + ".part", path)

@@ -65,7 +65,7 @@ queue.</sub></td>
 | **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking (the top edge when the bar is at the bottom). Each edge can be switched in Settings, Desktop and edges. |
 | **Music** | The music bar opens into a full player: YouTube and Spotify playlists and search, local files, SoundCloud and internet radio, liked songs and a queue you can reorder. While something plays: a wave round the focused window, thin bars along the bottom edge, synced lyrics on the desktop ([LRCLIB](https://lrclib.net)) as a karaoke line (a bouncing note in instrumental parts) or as stickers, and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. The player's Settings tab (the gear at the bottom of its list) sets the bars' height and thickness and the lyrics, with a live preview. |
 | **Who plays first** | A video, a game or a call comes first: it pauses Spotify and the player with a short fade, and they fade back in a few seconds after it goes quiet. Wallpaper music fades under both. Within each kind, one player plays at a time. A button on the music bar turns the coming back off. |
-| **Wallpapers** | Super+W picks a random one, Super+Shift+W opens a coverflow picker with Normal and Live modes. Changes are drawn: the new wallpaper's character is outlined first, or it spreads in as pixel colonies. Live mode plays videos and shader wallpapers that react to music and the mouse. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
+| **Wallpapers** | Super+W picks a random one, Super+Shift+W opens the picker: slanted slices, a grid or hexagons, with filters for kind, colour, folder, favourites and tags, a search box and a details card where you add tags. Changes are drawn, one of 16 shader transitions or the outline of the new wallpaper's character, chosen at random or by you. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
 | **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. It fades to silence when any other app makes sound, pauses on the lock screen, and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
 | **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, cockpits, lock and battery, and the system, with a search over every option. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
@@ -86,7 +86,7 @@ queue.</sub></td>
 | Ctrl+Super+D | Close the repo on stage |
 | Ctrl+Super+Shift+D | Send a window to the same slot in the other space (3 and 103) |
 | Super+W | Random wallpaper |
-| Super+Shift+W | Wallpaper picker (Normal or Live) |
+| Super+Shift+W | Wallpaper picker |
 | Ctrl+Super+T | Grid wallpaper picker (any folder) |
 | Super+Backspace | Close a window |
 | Super+Shift+D | Maximize |
@@ -191,6 +191,27 @@ get an outline (the model finds a building or a field) goes in
 `~/.config/wallfx/sin-perfil`, one file name per line; it then spreads in
 instead.
 
+## Wallpaper picker
+
+Super+Shift+W opens it over the desktop. Arrow keys move, Enter applies, Esc closes.
+
+| Key | What it does |
+|---|---|
+| Tab, Shift+Tab | Kind: all, images, videos, shaders |
+| Shift+Left, Shift+Right | Colour: the 12 hue groups, then grey |
+| / | Search names, folders and tags |
+| F | Favourite or not |
+| I, Space, right click | Details: file, size, tags (type one and press Enter) |
+| Shift+Down | The tag strip (click tags to filter) |
+| C | Recolour the picture (needs [gowall](https://github.com/Achno/gowall)) |
+| 1, 2, 3 | Slices, grid, hexagons |
+
+Thumbnails and colours are made once for each wallpaper and kept in
+`~/.cache/ashura/wallindex`. Favourites, tags and use counts are in
+`~/.config/ashura/wallindex.json` and follow a wallpaper when it is moved or
+renamed. Settings, Wallpapers has the look, the order and the transitions
+(which ones, and how long they take).
+
 ## Known issues
 
 See [ashura/ISSUES.md](ashura/ISSUES.md).
@@ -209,6 +230,10 @@ Code and art from other projects, credited in the files that use them:
 
 - [caelestia-dots/shell](https://github.com/caelestia-dots/shell) (GPL-3.0): parts of the network, brightness and icon services, the edge sliders, the kurukuru gif and the bongo cat.
 - [diegoMalagrida/pocket-dots](https://github.com/diegoMalagrida/pocket-dots) (GPL-3.0): the wallpaper transitions and the coverflow picker.
+- [liixini/skwd-wall](https://github.com/liixini/skwd-wall) (MIT): the picker's looks, filter bar and details card.
+- [gl-transitions](https://github.com/gl-transitions/gl-transitions) (MIT): the idea and names of the shader transitions.
+- [gowall](https://github.com/Achno/gowall) (MIT): the palettes for recolouring.
+- [ToonOut](https://huggingface.co/joelseytre/toonout) (MIT): the model that cuts characters out of wallpapers.
 - [Darkkal44/qylock](https://github.com/Darkkal44/qylock): the SDDM login themes and their previews.
 
 ## Licence
