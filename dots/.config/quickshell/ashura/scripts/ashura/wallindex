@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""wallindex: the list behind Ashura's wallpaper selector.
+
+  wallindex scan NORMAL_DIR LIVE_DIR     one JSON object per line: every wallpaper
+                                          (what is cached first, then each one that
+                                          needed work, then {"done": true})
+  wallindex fav PATH [on|off|toggle]     favourite or not (default: toggle)
+  wallindex tag PATH add|remove TAG      add or remove a tag
+  wallindex applied PATH                 count one more use of this wallpaper
+  wallindex forget                       drop cache entries of files that are gone
+
+What it keeps:
+  ~/.config/ashura/wallindex.json        favourites, tags, use counts (yours)
+  ~/.cache/ashura/wallindex/             size, colours and thumbnails (can be deleted)
+
+Both are keyed by the file's content (size plus its first and last MB), not its
+path, so moving or renaming a wallpaper keeps its tags. Shader wallpapers
+(.ashura) are keyed by path.
+
+Colour groups: 0 to 11 are hue bins of 30 degrees (0 red, 1 orange, 2 yellow,
+3 lime, 4 green, 5 teal, 6 cyan, 7 sky, 8 blue, 9 indigo, 10 violet, 11 pink),
+99 is a picture with no dominant colour.
+
+Colour grouping and the 13 groups follow skwd-wall (MIT, github.com/liixini/skwd-wall).
+"""
+import fcntl
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = os.path.expanduser("~")
+USER_FILE = os.path.join(HOME, ".config", "ashura", "wallindex.json")
+CACHE = os.path.join(HOME, ".cache", "ashura", "wallindex")
+THUMBS = os.path.join(CACHE, "thumbs")
+META_FILE = os.path.join(CACHE, "meta.json")      # fingerprint -> size and colours
+PATHS_FILE = os.path.join(CACHE, "paths.json")    # path -> size, mtime, fingerprint
+
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp")
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".avi")
+SHADER_EXTS = (".ashura",)
+THUMB_W = 960
+THUMB_VERSION = 1
+
+
+# ------------------------------------------------------------------ small files
+
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError):
+        # A damaged file is moved aside, never overwritten silently.
+        try:
+            os.replace(path, path + ".bad")
+        except OSError:
+            pass
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+class Locked:
+    """The user file, read and written under a lock, so two commands at once
+    (a tag and a use count) both land."""
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(USER_FILE), exist_ok=True)
+        self.lock = open(USER_FILE + ".lock", "w")
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        self.data = read_json(USER_FILE, {"version": 1, "items": {}})
+        self.data.setdefault("items", {})
+        return self.data
+
+    def __exit__(self, kind, value, trace):
+        if kind is None:
+            write_json(USER_FILE, self.data)
+        self.lock.close()
+
+
+# ------------------------------------------------------------------ fingerprints
+
+def fingerprint(path):
+    if path.lower().endswith(SHADER_EXTS):
+        return hashlib.sha1(path.encode()).hexdigest()[:16]
+    st = os.stat(path)
+    h = hashlib.sha1(str(st.st_size).encode())
+    with open(path, "rb") as f:
+        h.update(f.read(1 << 20))
+        if st.st_size > 2 << 20:
+            f.seek(-(1 << 20), os.SEEK_END)
+            h.update(f.read(1 << 20))
+    return h.hexdigest()[:16]
+
+
+def kind_of(path):
+    p = path.lower()
+    if p.endswith(SHADER_EXTS):
+        return "shader"
+    if p.endswith(VIDEO_EXTS):
+        return "video"
+    return "image"
+
+
+# ------------------------------------------------------------------ analysis
+
+def colour_group(img):
+    """(group, saturation) of a PIL image: the strongest hue among the pixels
+    that have a visible colour, or 99 when too few do."""
+    small = img.convert("RGB")
+    small.thumbnail((96, 96))
+    hsv = small.convert("HSV")
+    bins = [0.0] * 36
+    colourful = 0
+    sat_sum = 0.0
+    total = 0
+    pixels = hsv.get_flattened_data() if hasattr(hsv, "get_flattened_data") else hsv.getdata()
+    for h, s, v in pixels:
+        total += 1
+        sat_sum += s / 255
+        if s > 40 and v > 50:
+            colourful += 1
+            bins[int(h / 256 * 36) % 36] += (s / 255) * (v / 255)
+    sat = sat_sum / max(total, 1)
+    if total == 0 or colourful / total < 0.18:
+        return 99, round(sat, 3)
+    # Smooth the circle a little so one noisy bin does not win.
+    smooth = [bins[i - 1] + 2 * bins[i] + bins[(i + 1) % 36] for i in range(36)]
+    peak = max(range(36), key=lambda i: smooth[i])
+    return int(peak * 10 / 30) % 12, round(sat, 3)
+
+
+def probe_video(path):
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+             "-of", "csv=p=0", path], capture_output=True, text=True, timeout=20).stdout.strip()
+        w, h = out.split(",")[:2]
+        return int(w), int(h)
+    except Exception:
+        return 0, 0
+
+
+def video_frame(path, out_png):
+    """A frame from the first seconds (not the very first: often black)."""
+    for at in ("1", "0"):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", path, "-frames:v", "1",
+                        "-vf", f"scale={THUMB_W}:-2", out_png], capture_output=True, timeout=60)
+        if os.path.exists(out_png) and os.path.getsize(out_png) > 0:
+            return True
+    return False
+
+
+def analyse(path, fp):
+    """Make the thumbnail and measure the picture. Returns the meta dict."""
+    from PIL import Image, ImageOps
+    os.makedirs(THUMBS, exist_ok=True)
+    thumb = os.path.join(THUMBS, f"{fp}.jpg")
+    kind = kind_of(path)
+    meta = {"v": THUMB_VERSION, "w": 0, "h": 0, "hue": 99, "sat": 0.0}
+    if kind == "shader":
+        return meta
+    src = path
+    tmp = None
+    if kind == "video":
+        meta["w"], meta["h"] = probe_video(path)
+        tmp = os.path.join(THUMBS, f"{fp}.frame.png")
+        if not video_frame(path, tmp):
+            return meta
+        src = tmp
+    try:
+        with Image.open(src) as im:
+            im = ImageOps.exif_transpose(im)
+            if kind == "image":
+                meta["w"], meta["h"] = im.size
+            rgb = im.convert("RGB")
+            meta["hue"], meta["sat"] = colour_group(rgb)
+            if rgb.width > THUMB_W:
+                rgb = rgb.resize((THUMB_W, max(1, round(rgb.height * THUMB_W / rgb.width))), Image.LANCZOS)
+            rgb.save(thumb, "JPEG", quality=86)
+    except Exception:
+        pass
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.remove(tmp)
+    return meta
+
+
+# ------------------------------------------------------------------ scan
+
+def walk(folder, exts, skip=None):
+    found = []
+    if not folder or not os.path.isdir(folder):
+        return found
+    for root, dirs, files in os.walk(folder, followlinks=True):
+        # Originals kept by ashura-upscale are not wallpapers.
+        dirs[:] = [d for d in dirs if d != "low res"]
+        if skip and os.path.abspath(root) == os.path.abspath(skip):
+            dirs[:] = []
+            continue
+        for name in files:
+            if name.lower().endswith(exts):
+                found.append(os.path.join(root, name))
+    return sorted(found)
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def item_line(path, base, fp, meta, user, size, mtime):
+    u = user.get(fp, {}) if fp else {}
+    rel = os.path.relpath(path, base)
+    folder = rel.split(os.sep)[0] if os.sep in rel else ""
+    thumb = os.path.join(THUMBS, f"{fp}.jpg") if fp and os.path.exists(os.path.join(THUMBS, f"{fp}.jpg")) else ""
+    return {
+        "path": path, "name": os.path.basename(path), "type": kind_of(path), "folder": folder,
+        "fp": fp or "", "size": size, "mtime": mtime,
+        "w": meta.get("w", 0), "h": meta.get("h", 0),
+        "hue": meta.get("hue", 99), "sat": meta.get("sat", 0.0),
+        "thumb": thumb, "ready": bool(meta) and (thumb != "" or kind_of(path) == "shader"),
+        "fav": bool(u.get("fav")), "tags": u.get("tags", []),
+        "applied": u.get("applied", 0), "last": u.get("last", 0),
+    }
+
+
+def scan(normal, live):
+    paths = read_json(PATHS_FILE, {})
+    metas = read_json(META_FILE, {})
+    user = read_json(USER_FILE, {"items": {}}).get("items", {})
+    files = [(p, normal) for p in walk(normal, IMAGE_EXTS, skip=live)]
+    files += [(p, live) for p in walk(live, VIDEO_EXTS + SHADER_EXTS)]
+
+    todo = []
+    for path, base in files:
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        cached = paths.get(path)
+        fp = cached["fp"] if cached and cached["size"] == st.st_size and cached["mtime"] == st.st_mtime_ns else None
+        meta = metas.get(fp) if fp else None
+        have = meta is not None and meta.get("v") == THUMB_VERSION and (
+            os.path.exists(os.path.join(THUMBS, f"{fp}.jpg")) or kind_of(path) == "shader")
+        emit(item_line(path, base, fp, meta if have else {}, user, st.st_size, int(st.st_mtime)))
+        if not have:
+            todo.append((path, base, st))
+
+    changed = False
+    for n, (path, base, st) in enumerate(todo):
+        try:
+            fp = fingerprint(path)
+            meta = analyse(path, fp)
+        except Exception:
+            continue
+        paths[path] = {"size": st.st_size, "mtime": st.st_mtime_ns, "fp": fp}
+        metas[fp] = meta
+        changed = True
+        emit(item_line(path, base, fp, meta, user, st.st_size, int(st.st_mtime)))
+        if n % 20 == 19:
+            write_json(PATHS_FILE, paths)
+            write_json(META_FILE, metas)
+    if changed:
+        write_json(PATHS_FILE, paths)
+        write_json(META_FILE, metas)
+    emit({"done": True, "count": len(files), "new": len(todo)})
+
+
+# ------------------------------------------------------------------ your data
+
+def fp_of(path):
+    path = os.path.abspath(path)
+    paths = read_json(PATHS_FILE, {})
+    st = os.stat(path)
+    c = paths.get(path)
+    if c and c["size"] == st.st_size and c["mtime"] == st.st_mtime_ns:
+        return c["fp"]
+    return fingerprint(path)
+
+
+def entry(data, fp):
+    e = data["items"].setdefault(fp, {})
+    return e
+
+
+def cmd_fav(path, how="toggle"):
+    fp = fp_of(path)
+    with Locked() as data:
+        e = entry(data, fp)
+        e["fav"] = (not e.get("fav")) if how == "toggle" else how == "on"
+        print("on" if e["fav"] else "off")
+
+
+def cmd_tag(path, action, tag):
+    tag = tag.strip().lower()
+    if not tag:
+        return
+    fp = fp_of(path)
+    with Locked() as data:
+        tags = entry(data, fp).setdefault("tags", [])
+        if action == "add" and tag not in tags:
+            tags.append(tag)
+        elif action == "remove" and tag in tags:
+            tags.remove(tag)
+
+
+def cmd_applied(path):
+    fp = fp_of(path)
+    with Locked() as data:
+        e = entry(data, fp)
+        e["applied"] = e.get("applied", 0) + 1
+        e["last"] = int(time.time())
+
+
+def cmd_forget():
+    paths = read_json(PATHS_FILE, {})
+    keep = {p: v for p, v in paths.items() if os.path.exists(p)}
+    live_fp = {v["fp"] for v in keep.values()}
+    metas = read_json(META_FILE, {})
+    metas = {k: v for k, v in metas.items() if k in live_fp}
+    write_json(PATHS_FILE, keep)
+    write_json(META_FILE, metas)
+    if os.path.isdir(THUMBS):
+        for name in os.listdir(THUMBS):
+            if name.split(".")[0] not in live_fp:
+                os.remove(os.path.join(THUMBS, name))
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 2
+    cmd, args = argv[1], argv[2:]
+    if cmd == "scan" and len(args) == 2:
+        scan(*args)
+    elif cmd == "fav" and args:
+        cmd_fav(args[0], args[1] if len(args) > 1 else "toggle")
+    elif cmd == "tag" and len(args) == 3:
+        cmd_tag(*args)
+    elif cmd == "applied" and args:
+        cmd_applied(args[0])
+    elif cmd == "forget":
+        cmd_forget()
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
