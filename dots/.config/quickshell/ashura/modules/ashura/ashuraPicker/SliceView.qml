@@ -4,6 +4,7 @@ import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Effects
+import QtMultimedia
 
 // Slanted slices side by side; the chosen one widens to show its picture (after
 // skwd-wall's slice carousel, MIT, github.com/liixini/skwd-wall, whose geometry
@@ -112,6 +113,11 @@ Item {
             height: list.height
             z: 200 - Math.abs(dist)
 
+            // true once the chosen slice has stood still for a moment (for the video)
+            property bool rested: false
+            Timer { interval: 450; running: d.near > 0.99 && d.cur; onTriggered: d.rested = true }
+            onNearChanged: if (near < 0.99) rested = false
+
             // the flip: squeeze to nothing, swap the face, open again
             property real turn: 1
             property bool showBack: false
@@ -166,12 +172,29 @@ Item {
                         // keep the picture upright inside the slanted frame
                         transform: Matrix4x4 { matrix: Qt.matrix4x4(1, view.k, 0, -view.k * view.sliceH / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
                     }
-                    // dim the ones that are not chosen
-                    Rectangle {
-                        anchors.fill: parent; color: "black"
+                    // The chosen slice plays its video (Settings: off by default). It waits until the
+                    // strip has come to rest, so nothing is decoded while you scroll past.
+                    Item {
+                        id: vidHolder
                         visible: !d.showBack
-                        opacity: (1 - d.near) * (hover.containsMouse ? 0.12 : 0.38)
-                        Behavior on opacity { NumberAnimation { duration: 160 } }
+                        anchors.centerIn: parent
+                        width: pic.width; height: pic.height
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1, view.k, 0, -view.k * view.sliceH / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                        Loader {
+                            anchors.fill: parent
+                            active: AshuraWallpapers.videoPreview && d.near > 0.99 && d.item.type === "video" && d.rested && !d.showBack
+                            sourceComponent: Item {
+                                MediaPlayer {
+                                    id: player
+                                    source: "file://" + d.modelData
+                                    videoOutput: out
+                                    loops: MediaPlayer.Infinite
+                                    audioOutput: AudioOutput { muted: true; volume: 0 }
+                                    Component.onCompleted: play()
+                                }
+                                VideoOutput { id: out; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectCrop }
+                            }
+                        }
                     }
                     // name and facts along the bottom of the chosen one
                     Rectangle {

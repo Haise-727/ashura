@@ -128,7 +128,7 @@ Item {
                     radius: 10
                     chosen: d.cur
                     showName: d.cur || hover.containsMouse
-                    dim: d.cur ? 0 : (hover.containsMouse ? 0.05 : 0.22)
+                    dim: 0
                     badgeSize: 20
                 }
                 MouseArea {

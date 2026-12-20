@@ -14,6 +14,7 @@ Column {
     property string style: "slices"
     property bool tagsOpen: false
     property alias searchField: searchField
+    readonly property bool menuOpen: folderBox.popup.visible
     property int shown: 0
     signal styleChosen(string style)
 
@@ -27,20 +28,13 @@ Column {
         Row {
             spacing: 4
             Repeater {
-                model: [
-                    { key: "slices", icon: "view_carousel", tip: "Slices" },
-                    { key: "grid", icon: "grid_view", tip: "Grid" },
-                    { key: "hex", icon: "hexagon", tip: "Hexagons" },
-                    { key: "depth", icon: "layers", tip: "Depth" },
-                    { key: "hand", icon: "style", tip: "Hand" },
-                    { key: "wall", icon: "dashboard", tip: "Wall" }
-                ]
+                model: AshuraWallpapers.looksOn
                 delegate: PickerChip {
                     required property var modelData
                     sym: modelData.icon
                     toggled: bar.style === modelData.key
                     onClicked: bar.styleChosen(modelData.key)
-                    StyledToolTip { text: modelData.tip }
+                    StyledToolTip { text: Translation.tr(modelData.name) }
                 }
             }
         }

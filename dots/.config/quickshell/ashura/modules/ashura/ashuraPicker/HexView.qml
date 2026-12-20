@@ -155,8 +155,6 @@ Item {
                             asynchronous: true; cache: true
                             sourceSize: Qt.size(Math.ceil(view.hexW * 1.3), Math.ceil(view.hexH * 1.3))
                         }
-                        Rectangle { anchors.fill: parent; color: "black"; opacity: cell.cur ? 0 : (hover.containsMouse ? 0.05 : 0.25)
-                            Behavior on opacity { NumberAnimation { duration: 140 } } }
                     }
                     Shape {
                         anchors.fill: parent

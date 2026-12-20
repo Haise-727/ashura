@@ -22,14 +22,16 @@ import Quickshell.Hyprland
 //
 // Keys: arrows move (up and down too in the grid and the hexagons), Enter applies,
 // Tab changes the kind (Shift+Tab back), Shift+Left/Right the colour, Shift+Down the
-// tag strip, / search, F favourite, I or a right click the details, 1-6 the look,
-// Esc closes (first the search, the tags, the details).
+// tag strip, / search, F favourite, I or a right click the details, 1-5 the looks that are on (H moves the fan's hub),
+// Esc closes (first the search, the tags, the details). The filter bar slides down when the
+// pointer is near the top of the screen, or while you search.
 Scope {
     id: root
     property bool open: false
-    readonly property string style: AshuraWallpapers.pickerStyle
+    // the look in use: the one it was last left on, if that is still switched on
+    readonly property string style: AshuraWallpapers.lookOn(AshuraWallpapers.pickerStyle) ? AshuraWallpapers.pickerStyle : (AshuraWallpapers.looksOn[0]?.key ?? "slices")
     readonly property var list: WallIndex.filteredPaths
-    readonly property var view: ({ grid: gridLoader, hex: hexLoader, depth: depthLoader, hand: handLoader, wall: wallLoader })[style]?.item ?? sliceLoader.item
+    readonly property var view: ({ hex: hexLoader, depth: depthLoader, wall: wallLoader, fan: fanLoader })[style]?.item ?? sliceLoader.item
     property string detailsPath: ""
     property string recolourPath: ""
     property bool needCenter: false
@@ -41,7 +43,7 @@ Scope {
         AshuraWallpapers.apply(path);
     }
     function setStyle(name) {
-        if (["slices", "grid", "hex", "depth", "hand", "wall"].indexOf(name) < 0) return;
+        if (!AshuraWallpapers.lookOn(name)) return;
         AshuraWallpapers.pickerStyle = name;
         Qt.callLater(root.center);
     }
@@ -100,7 +102,7 @@ Scope {
                 current: root.view?.currentPath ?? "", inUse: Config.options.background.wallpaperPath,
                 screenW: win.width, screenH: win.height, view: root.view?.probe() ?? null,
                 detail: root.detailsPath !== "", recolour: root.recolourPath !== "",
-                flipped: root.view?.flipped ?? false,
+                flipped: root.view?.flipped ?? false, bar: stage.barOpen, looks: AshuraWallpapers.looksOn.map(l => l.key),
                 type: WallIndex.typeFilter, colour: WallIndex.colorFilter, search: WallIndex.search });
         }
         function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }
@@ -177,12 +179,10 @@ Scope {
                     if (it && it.type === "image") root.recolourPath = it.path;
                     e.accepted = true; break;
                 }
-                case Qt.Key_1: root.setStyle("slices"); e.accepted = true; break;
-                case Qt.Key_2: root.setStyle("grid"); e.accepted = true; break;
-                case Qt.Key_3: root.setStyle("hex"); e.accepted = true; break;
-                case Qt.Key_4: root.setStyle("depth"); e.accepted = true; break;
-                case Qt.Key_5: root.setStyle("hand"); e.accepted = true; break;
-                case Qt.Key_6: root.setStyle("wall"); e.accepted = true; break;
+                // 1 to 5: the looks that are switched on, in the bar's order
+                case Qt.Key_1: case Qt.Key_2: case Qt.Key_3: case Qt.Key_4: case Qt.Key_5:
+                    root.setStyle(AshuraWallpapers.looksOn[e.key - Qt.Key_1]?.key ?? ""); e.accepted = true; break;
+                case Qt.Key_H: AshuraWallpapers.fanHub = AshuraWallpapers.hubList[(AshuraWallpapers.hubList.indexOf(AshuraWallpapers.fanHub) + 1) % AshuraWallpapers.hubList.length]; e.accepted = true; break;
                 }
             }
             // Wheel and touchpad. A mouse notch is 120 and a touchpad sends many small
@@ -194,7 +194,7 @@ Scope {
             Timer { id: wheelIdle; interval: 220; onTriggered: stage.wheelAcc = 0 }
             function scroll(ax, ay, pad) {
                 if (root.recolourPath !== "" || root.detailsPath !== "") return;
-                const grid = root.style === "grid" || root.style === "wall";
+                const grid = root.style === "wall";
                 const d = grid ? ay : (Math.abs(ax) > Math.abs(ay) ? ax : ay);
                 if (d === 0) return;
                 wheelIdle.restart();
@@ -222,9 +222,34 @@ Scope {
                 onWheel: e => { stage.scroll(e.angleDelta.x, e.angleDelta.y, e.phase !== Qt.NoScrollPhase || Math.max(Math.abs(e.angleDelta.x), Math.abs(e.angleDelta.y)) < 60); e.accepted = true }
             }
 
+        Loader {
+            id: fanLoader
+            anchors.fill: parent    // the whole screen: the hub sits on its edge
+            active: root.style === "fan"
+            sourceComponent: FanView {
+                Component.onCompleted: setItems(root.list)
+                onApplyRequested: path => root.apply(path)
+                onDetailsRequested: path => root.detailsPath = path
+            }
+        }
+
+            // The filter bar is out of the way until the pointer goes near the top (as the
+            // dashboard does), or while you search, the tag strip is open or a menu of it is.
+            HoverHandler { id: topHover; target: stage }
+            property bool barPeek: false
+            Timer { id: introPeek; interval: 2200; onTriggered: stage.barPeek = false }
+            Connections { target: root; function onOpenChanged() { if (root.open) { stage.barPeek = true; introPeek.restart(); } } }
+            readonly property bool barOpen: barPeek || filterBar.searchField.activeFocus || filterBar.tagsOpen || filterBar.menuOpen
+                || (topHover.hovered && topHover.point.position.y < (filterBar.opacity > 0.5 ? filterBar.y + filterBar.height + 40 : 70))
+
             PickerFilterBar {
                 id: filterBar
-                anchors { top: parent.top; topMargin: Appearance.sizes.barHeight + 26; horizontalCenter: parent.horizontalCenter }
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: stage.barOpen ? Appearance.sizes.barHeight + 26 : -height - 20
+                opacity: stage.barOpen ? 1 : 0
+                visible: opacity > 0.01
+                Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 200 } }
                 style: root.style
                 shown: root.list.length
                 onStyleChosen: name => root.setStyle(name)
@@ -235,7 +260,7 @@ Scope {
             Item {
                 id: body
                 anchors {
-                    top: filterBar.bottom; topMargin: 18
+                    top: parent.top; topMargin: Appearance.sizes.barHeight + 36
                     bottom: parent.bottom; bottomMargin: 56
                     left: parent.left; right: parent.right
                 }
@@ -250,30 +275,10 @@ Scope {
                     }
                 }
                 Loader {
-                    id: gridLoader
-                    anchors { fill: parent; leftMargin: 90; rightMargin: 90 }
-                    active: root.style === "grid"
-                    sourceComponent: WallGrid {
-                        Component.onCompleted: setItems(root.list)
-                        onApplyRequested: path => root.apply(path)
-                        onDetailsRequested: path => root.detailsPath = path
-                    }
-                }
-                Loader {
                     id: depthLoader
                     anchors.fill: parent
                     active: root.style === "depth"
                     sourceComponent: DepthView {
-                        Component.onCompleted: setItems(root.list)
-                        onApplyRequested: path => root.apply(path)
-                        onDetailsRequested: path => root.detailsPath = path
-                    }
-                }
-                Loader {
-                    id: handLoader
-                    anchors.fill: parent
-                    active: root.style === "hand"
-                    sourceComponent: HandView {
                         Component.onCompleted: setItems(root.list)
                         onApplyRequested: path => root.apply(path)
                         onDetailsRequested: path => root.detailsPath = path
@@ -319,7 +324,7 @@ Scope {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
                 color: "white"; opacity: 0.7
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   C recolour   ·   1-6 look")
+                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   C recolour   ·   1-5 look   ·   H fan hub")
             }
 
             StyledText {

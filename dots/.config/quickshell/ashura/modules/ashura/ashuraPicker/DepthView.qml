@@ -5,7 +5,7 @@ import qs.modules.common.widgets
 import QtQuick
 
 // Cards receding into the distance on both sides of the chosen one, each smaller,
-// dimmer and closer to its neighbour than the last (after skwd-wall v2's Depth look, MIT,
+// smaller and closer to its neighbour than the last (after skwd-wall v2's Depth look, MIT,
 // github.com/liixini/skwd-wall: the spacing falls off with a logarithm, so far cards bunch up).
 // Left and right move one; the spring carries the whole stack.
 Item {
@@ -88,7 +88,7 @@ Item {
                     radius: 18
                     chosen: d.a < 0.5
                     showName: d.a < 0.5
-                    dim: Math.min(0.6, d.a * 0.22)
+                    dim: 0
                 }
                 MouseArea {
                     anchors.fill: parent
