@@ -52,6 +52,13 @@ import sys
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".cache", "wallfx")
 VENV = os.path.join(HOME, ".local", "share", "wallfx")
+# The cut-out model: ToonOut (BiRefNet fine-tuned on anime art, MIT, joelseytre/toonout;
+# sprited/birefnet-toonout-onnx has the fp16 ONNX export). The plain BiRefNet is the
+# fallback when it is not downloaded. Masks of the two models are cached apart.
+TOONOUT = os.path.join(VENV, "models", "birefnet_toonout_fp16.onnx")
+BIREFNET = os.path.join(VENV, "models", "birefnet_fp16.onnx")
+MODEL = TOONOUT if os.path.exists(TOONOUT) else BIREFNET
+MASKS = "perfil-toonout" if MODEL == TOONOUT else "perfil"
 VENV_PY = os.path.join(VENV, "venv", "bin", "python")
 WALLS = os.path.join(HOME, "Pictures", "Wallpapers")
 
@@ -260,7 +267,7 @@ def _base(img):
     """Where IMG's maps live. Maps made before the content key (keyed by
     path) are renamed to the new key on first use, so nothing is cut out
     twice."""
-    d = os.path.join(CACHE, "perfil")
+    d = os.path.join(CACHE, MASKS)
     base = os.path.join(d, _key(img))
     if not os.path.exists(base + ".json"):
         old = os.path.join(d, _old_key(img))
@@ -338,7 +345,7 @@ def _session_for(cpu=False):
     have = ort.get_available_providers()
     cuda = ("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested",
                                       "cudnn_conv_algo_search": "HEURISTIC", "gpu_mem_limit": 6 * 1024 ** 3})
-    model = os.path.join(VENV, "models", "birefnet_fp16.onnx")
+    model = MODEL
     gpu = [cuda] if ("CUDAExecutionProvider" in have and not cpu) else []
     return ort.InferenceSession(model, providers=gpu + ["CPUExecutionProvider"])
 
@@ -366,7 +373,7 @@ def _cutout_plain(im):
 
 def perfil(img, force=False):
     """(map, line) for IMG, or None when it has no clear character."""
-    os.makedirs(os.path.join(CACHE, "perfil"), exist_ok=True)
+    os.makedirs(os.path.join(CACHE, MASKS), exist_ok=True)
     base = _base(img)
     meta_path = base + ".json"
     if not force and os.path.exists(meta_path):
@@ -521,7 +528,7 @@ def _model_present():
     """Ashura: without the downloaded model, cutting out would try (and maybe
     fail) to download it in the middle of a wallpaper change. Contagion then."""
     import glob
-    return os.path.exists(os.path.join(VENV, "models", "birefnet_fp16.onnx"))
+    return os.path.exists(MODEL)
 
 
 def sin_perfil():
@@ -536,7 +543,7 @@ def sin_perfil():
         return set()
 
 
-BANNER_V = 3        # bump when the banner's pictures change, so old ones are remade
+BANNER_V = 4        # bump when the banner's pictures change, so old ones are remade
 CHAR_MAX = 1400     # long side of the cut-out character (shown ~450 px wide, kept sharp)
 
 
