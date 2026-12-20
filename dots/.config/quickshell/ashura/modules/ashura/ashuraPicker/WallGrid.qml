@@ -25,6 +25,13 @@ Item {
         grid.currentIndex = i;
         grid.positionViewAtIndex(i, GridView.Contain);
     }
+    // For the QA script (scripts/qa): where the chosen tile really is, on the screen
+    function probe() {
+        const it = grid.itemAtIndex(grid.currentIndex);
+        if (!it) return { ok: false, index: grid.currentIndex, rowsHidden: true };
+        const c = it.mapToItem(null, it.width / 2, it.height / 2);
+        return { ok: true, index: grid.currentIndex, cx: c.x, cy: c.y, w: it.width, top: grid.contentY };
+    }
     function setItems(arr) {
         const keep = view.currentPath;
         view.items = arr;
@@ -46,6 +53,7 @@ Item {
         cacheBuffer: 900
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        interactive: false          // the host turns the wheel into row steps
         highlightMoveDuration: 0
         // wheel: three rows a notch, smooth
         flickDeceleration: 4000

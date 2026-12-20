@@ -13,7 +13,7 @@ Item {
     id: view
     property var items: []
     property int currentIndex: 0
-    readonly property string currentPath: items[currentIndex] ?? "" ?? ""
+    readonly property string currentPath: items[currentIndex] ?? ""
     signal applyRequested(string path)
     signal detailsRequested(string path)
 
@@ -26,26 +26,56 @@ Item {
     readonly property real stepY: hexH + gap
     readonly property int colCount: Math.ceil(items.length / rows)
 
+    // As in the slices: one number, `colPos` (the column in the middle, fractional
+    // while it moves), lays everything out; the keys only move the aim.
+    property real colPos: 0
+    property bool animated: true
+    Behavior on colPos {
+        enabled: view.animated
+        SmoothedAnimation { velocity: Math.max(3.6, Math.abs(Math.floor(view.currentIndex / view.rows) - view.colPos) * 2.6); maximumEasingTime: 240 }
+    }
+
+    // The row you were on is kept when you go left or right through a short last column
+    property int wantRow: 0
+    function _aim(i) {
+        view.currentIndex = i;
+        view.wantRow = i % view.rows;
+        view.colPos = Math.floor(i / view.rows);
+    }
     function step(dx, dy) {
         const n = view.items.length;
         if (n === 0) return;
         let col = Math.floor(view.currentIndex / rows), row = view.currentIndex % rows;
         col = Math.max(0, Math.min(colCount - 1, col + dx));
-        row = Math.max(0, Math.min(rows - 1, row + dy));
-        view.currentIndex = Math.min(n - 1, col * rows + row);
+        const inCol = Math.min(rows, n - col * rows);
+        row = dy !== 0 ? Math.max(0, Math.min(inCol - 1, row + dy)) : Math.min(view.wantRow, inCol - 1);
+        const i = col * rows + row;
+        const want = view.wantRow;
+        if (Math.abs(col - view.colPos) > 12) view.jumpTo(i); else view._aim(i);
+        if (dy === 0) view.wantRow = want;
+    }
+    // For the QA script (scripts/qa): where the chosen hexagon really is, on the screen
+    function probe() {
+        const col = cols.itemAtIndex(Math.floor(view.currentIndex / view.rows));
+        if (!col) return { ok: false, pos: view.colPos, index: view.currentIndex };
+        const c = col.mapToItem(null, view.hexW / 2, 0);
+        return { ok: true, pos: view.colPos, index: view.currentIndex, cx: c.x, w: view.hexW };
+    }
+    function jumpTo(i) {
+        view.animated = false;
+        view._aim(i);
+        Qt.callLater(() => view.animated = true);
     }
     function setItems(arr) {
         const keep = view.currentPath;
         view.items = arr;
         const i = keep !== "" ? arr.indexOf(keep) : -1;
-        view.currentIndex = i >= 0 ? i : Math.min(view.currentIndex, Math.max(0, arr.length - 1));
+        view.jumpTo(i >= 0 ? i : Math.min(view.currentIndex, Math.max(0, arr.length - 1)));
     }
     function toIndex(path) {
         const i = view.items.indexOf(path);
-        view.currentIndex = i >= 0 ? i : 0;
-        cols.positionViewAtIndex(Math.floor(view.currentIndex / rows), ListView.Center);
+        view.jumpTo(i >= 0 ? i : 0);
     }
-    onCurrentIndexChanged: cols.currentIndex = Math.floor(currentIndex / rows)
 
     // one mask for every hexagon
     Shape {
@@ -70,15 +100,13 @@ Item {
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
         height: (view.rows - 1) * view.stepY + view.hexH + view.hexH / 2 + 40
         orientation: ListView.Horizontal
+        interactive: false
         model: view.colCount
-        cacheBuffer: 900
+        cacheBuffer: 1600
         clip: false
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        preferredHighlightBegin: (width - view.stepX) / 2
-        preferredHighlightEnd: (width + view.stepX) / 2
-        highlightMoveDuration: 320
-        boundsBehavior: Flickable.StopAtBounds
-        onCurrentIndexChanged: view.currentIndex = Math.min(view.items.length - 1, currentIndex * view.rows + view.currentIndex % view.rows)
+        // room on both sides, so the first and the last can stand in the middle
+        leftMargin: width; rightMargin: width
+        contentX: view.colPos * view.stepX + view.hexW / 2 - width / 2
 
         delegate: Item {
             id: col
@@ -86,7 +114,7 @@ Item {
             width: view.stepX
             height: cols.height
             // how far this column is from the middle, -1 to 1 at the edges
-            readonly property real away: ((x + width / 2 - cols.contentX) - cols.width / 2) / (cols.width / 2)
+            readonly property real away: (col.index - view.colPos) * view.stepX / (cols.width / 2)
             readonly property real lift: Math.pow(Math.abs(away), 2) * 46
 
             Repeater {
@@ -151,7 +179,7 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: e => {
-                            view.currentIndex = cell.flat;
+                            view._aim(cell.flat);
                             if (e.button === Qt.RightButton) view.detailsRequested(cell.entryPath);
                             else view.applyRequested(cell.entryPath);
                         }

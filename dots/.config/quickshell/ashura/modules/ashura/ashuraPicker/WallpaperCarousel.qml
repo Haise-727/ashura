@@ -84,8 +84,8 @@ Scope {
     }
     GlobalShortcut {
         name: "ashuraWallpaperRandom"
-        description: "Random wallpaper (with the drawn transition)"
-        onPressed: AshuraWallpapers.random(Wallpapers.liveMode)
+        description: "Random wallpaper: a picture, a video or a shader (with the drawn transition)"
+        onPressed: AshuraWallpapers.random("")
     }
     IpcHandler {
         target: "ashuraPicker"
@@ -93,6 +93,24 @@ Scope {
         function show(): void { root.open = true; }
         function hide(): void { root.open = false; }
         function style(name: string): void { root.setStyle(name); }
+        // For the QA script (scripts/qa): what the picker is showing, as JSON, and a
+        // per-frame record of where the chosen item is while it moves.
+        function state(): string {
+            return JSON.stringify({ open: root.open, style: root.style, count: root.list.length,
+                current: root.view?.currentPath ?? "", inUse: Config.options.background.wallpaperPath,
+                screenW: win.width, screenH: win.height, view: root.view?.probe() ?? null,
+                detail: root.detailsPath !== "", recolour: root.recolourPath !== "",
+                flipped: root.view?.flipped ?? false,
+                type: WallIndex.typeFilter, colour: WallIndex.colorFilter, search: WallIndex.search });
+        }
+        function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }
+        function traceDump(): string { return JSON.stringify(root.traceLog); }
+    }
+    property bool tracing: false
+    property var traceLog: []
+    FrameAnimation {
+        running: root.tracing
+        onTriggered: { const p = root.view?.probe(); if (p) { p.ms = Date.now(); root.traceLog.push(p); } }
     }
     HyprlandFocusGrab { windows: [win]; active: root.open; onCleared: root.open = false }
 
@@ -164,13 +182,42 @@ Scope {
                 case Qt.Key_3: root.setStyle("hex"); e.accepted = true; break;
                 }
             }
-            WheelHandler {
-                onWheel: e => stage.move(e.angleDelta.y > 0 || e.angleDelta.x > 0 ? -1 : 1, 0)
+            // Wheel and touchpad. A mouse notch is 120 and a touchpad sends many small
+            // ones, so the movement is added up and a step is taken per ~100: the
+            // touchpad does not fly through the list. Both directions work: the
+            // slices and hexagons are a row, so a sideways swipe moves them as well
+            // as the wheel; the grid scrolls by rows (the wheel) and ignores sideways.
+            property real wheelAcc: 0
+            Timer { id: wheelIdle; interval: 220; onTriggered: stage.wheelAcc = 0 }
+            function scroll(ax, ay, pad) {
+                if (root.recolourPath !== "" || root.detailsPath !== "") return;
+                const grid = root.style === "grid";
+                const d = grid ? ay : (Math.abs(ax) > Math.abs(ay) ? ax : ay);
+                if (d === 0) return;
+                wheelIdle.restart();
+                // reversing the direction starts over
+                if (stage.wheelAcc * d < 0) stage.wheelAcc = 0;
+                stage.wheelAcc += d;
+                let n = 0;
+                // a wheel notch (120) is a step; a touchpad swipe needs a longer drag per step
+                const per = pad ? 300 : 100;
+                while (Math.abs(stage.wheelAcc) >= per && n < 3) {     // at most 3 a event
+                    const dir = stage.wheelAcc > 0 ? -1 : 1;           // wheel up / swipe right: back
+                    stage.wheelAcc -= (stage.wheelAcc > 0 ? per : -per);
+                    if (grid) move(0, dir); else move(dir, 0);
+                    n++;
+                }
             }
 
             // A veil so the cards read over any desktop; a click on it closes.
             Rectangle { anchors.fill: parent; color: "#000000"; opacity: AshuraWallpapers.pickerVeil }
-            MouseArea { anchors.fill: parent; onClicked: root.open = false }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.open = false
+                // The wheel and the touchpad: the whole screen is this area (nothing
+                // on top of it takes the wheel), and it gets both directions at once.
+                onWheel: e => { stage.scroll(e.angleDelta.x, e.angleDelta.y, e.phase !== Qt.NoScrollPhase || Math.max(Math.abs(e.angleDelta.x), Math.abs(e.angleDelta.y)) < 60); e.accepted = true }
+            }
 
             PickerFilterBar {
                 id: filterBar

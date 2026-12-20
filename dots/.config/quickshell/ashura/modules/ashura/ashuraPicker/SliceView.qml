@@ -12,8 +12,6 @@ import QtQuick.Effects
 Item {
     id: view
     property var items: []
-    property alias currentIndex: list.currentIndex
-    readonly property string currentPath: items[list.currentIndex] ?? "" ?? ""
     property bool flipped: false
     signal applyRequested(string path)
     signal recolourRequested(string path)
@@ -23,26 +21,56 @@ Item {
     readonly property real expandedW: Math.min(width * 0.48, 880)
     readonly property real slant: 36                     // how far the top leans over the bottom
     readonly property real k: slant / sliceH
+    readonly property real stepW: sliceW - slant + 4     // one slice to the next (they overlap by the slant)
+    readonly property real grow: expandedW - sliceW
 
+    // The strip is laid out from ONE number, `pos`: where the focus is, in items
+    // (2.0 = the third slice, 2.5 = halfway to the fourth). Every slice's place and
+    // width follow from it, so going right and going left are the same motion, and
+    // a new key press only moves the aim: the movement carries on, no jolt.
+    property int currentIndex: 0
+    property real pos: 0
+    property bool animated: true
+    readonly property int count: items.length
+    readonly property string currentPath: items[currentIndex] ?? ""
+    Behavior on pos {
+        enabled: view.animated
+        SmoothedAnimation { velocity: Math.max(3.6, Math.abs(view.currentIndex - view.pos) * 2.6); maximumEasingTime: 240 }
+    }
+
+    function go(i) {
+        i = Math.max(0, Math.min(view.count - 1, i));
+        view.currentIndex = i;
+        // a long way: straight there, without sliding past everything between
+        if (Math.abs(i - view.pos) > 14) view.jump(i); else view.pos = i;
+    }
     function step(dx, dy) {
-        if (list.count < 2) return;
+        if (view.count < 2) return;
         view.flipped = false;
-        const next = list.currentIndex + dx;
-        if (next >= 0 && next < list.count) { list.currentIndex = next; return; }
-        // Past either end: round to the other end, straight there.
-        view.jump((next + list.count) % list.count);
+        const next = view.currentIndex + dx;
+        if (next >= 0 && next < view.count) { view.go(next); return; }
+        view.jump((next + view.count) % view.count);   // past either end: round to the other end
     }
-    // Straight to an item, without sliding past the ones between.
+    // Straight to an item, without sliding.
     function jump(i) {
-        list.jumping = true;
-        list.currentIndex = i;
-        Qt.callLater(() => list.jumping = false);
+        view.animated = false;
+        view.currentIndex = Math.max(0, Math.min(view.count - 1, i));
+        view.pos = view.currentIndex;
+        Qt.callLater(() => view.animated = true);
     }
-    function flip() { if (list.count > 0) view.flipped = !view.flipped; }
+    // For the QA script (scripts/qa): where the chosen card really is, on the screen
+    function probe() {
+        const d = list.itemAtIndex(view.currentIndex);
+        if (!d) return { ok: false, pos: view.pos, index: view.currentIndex };
+        const c = d.cardRef.mapToItem(null, d.cardRef.width / 2, d.cardRef.height / 2);
+        return { ok: true, pos: view.pos, index: view.currentIndex, cx: c.x, cy: c.y, w: d.cardRef.width };
+    }
+    function flip() { if (view.count > 0) view.flipped = !view.flipped; }
     function toIndex(path) {
         const i = view.items.indexOf(path);
         view.jump(i >= 0 ? i : 0);
     }
+    onCurrentIndexChanged: view.flipped = false
 
     // A new list (a filter, a thumbnail that arrived): the same wallpaper stays chosen.
     function setItems(arr) {
@@ -51,7 +79,7 @@ Item {
         list.model = arr;
         view.flipped = false;
         const i = keep !== "" ? arr.indexOf(keep) : -1;
-        if (i >= 0) view.jump(i);
+        view.jump(i >= 0 ? i : Math.min(view.currentIndex, Math.max(0, arr.length - 1)));
     }
 
     ListView {
@@ -59,30 +87,26 @@ Item {
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
         height: view.sliceH
         orientation: ListView.Horizontal
-        spacing: -view.slant + 4
-        cacheBuffer: 1800
+        interactive: false
+        cacheBuffer: 2400
         clip: false
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        preferredHighlightBegin: (width - view.expandedW) / 2
-        preferredHighlightEnd: (width + view.expandedW) / 2
-        property bool jumping: false
-        highlightMoveDuration: jumping ? 0 : 360
-        highlightMoveVelocity: jumping ? -1 : 4000
-        snapMode: ListView.SnapToItem
-        boundsBehavior: Flickable.StopAtBounds
-
-        onCurrentIndexChanged: view.flipped = false
+        // room on both sides, so the first and the last can stand in the middle
+        leftMargin: width; rightMargin: width
+        // every cell is the same width; the card inside it moves and widens by `pos`
+        contentX: view.pos * view.stepW + view.expandedW / 2 - width / 2
 
         delegate: Item {
             id: d
             required property string modelData
             required property int index
             readonly property var item: WallIndex.byPath[modelData] ?? WallIndex.blank
-            readonly property bool cur: ListView.isCurrentItem
-            width: cur ? view.expandedW : view.sliceW
+            readonly property real dist: index - view.pos
+            readonly property real near: Math.max(0, 1 - Math.abs(dist))      // 1 = the focus is on it
+            readonly property bool cur: index === view.currentIndex
+            readonly property real cardW: view.sliceW + view.grow * near
+            width: view.stepW
             height: list.height
-            z: cur ? 100 : 50 - Math.min(Math.abs(index - list.currentIndex), 50)
-            Behavior on width { NumberAnimation { duration: list.jumping ? 0 : 340; easing.type: Easing.OutCubic } }
+            z: 200 - Math.abs(dist)
 
             // the flip: squeeze to nothing, swap the face, open again
             property real turn: 1
@@ -99,16 +123,19 @@ Item {
             }
             onCurChanged: if (!cur) { showBack = false; turn = 1; }
 
+            property alias cardRef: card
             Item {
                 id: card
-                anchors.fill: parent
+                x: view.grow * Math.max(0, Math.min(1, d.dist))
+                width: d.cardW
+                height: parent.height
                 transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -view.k, 0, view.k * d.height / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
 
                 Rectangle {
                     anchors.fill: parent
                     color: Appearance.colors.colLayer0
-                    border.width: d.cur ? 3 : 1
-                    border.color: d.cur ? Appearance.colors.colPrimary : Appearance.colors.colLayer0Border
+                    border.width: d.near > 0.5 ? 3 : 1
+                    border.color: d.near > 0.5 ? Appearance.colors.colPrimary : Appearance.colors.colLayer0Border
                 }
                 Item {
                     id: face
@@ -126,7 +153,7 @@ Item {
                         id: pic
                         visible: !d.showBack
                         anchors.centerIn: parent
-                        width: d.width + view.slant + 12
+                        width: d.cardW + view.slant + 12
                         height: face.height
                         fillMode: Image.PreserveAspectCrop
                         source: WallIndex.thumbOf(d.item)
@@ -139,7 +166,7 @@ Item {
                     Rectangle {
                         anchors.fill: parent; color: "black"
                         visible: !d.showBack
-                        opacity: d.cur ? 0 : (hover.containsMouse ? 0.12 : 0.38)
+                        opacity: (1 - d.near) * (hover.containsMouse ? 0.12 : 0.38)
                         Behavior on opacity { NumberAnimation { duration: 160 } }
                     }
                     // name and facts along the bottom of the chosen one
@@ -198,8 +225,8 @@ Item {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: e => {
-                        if (e.button === Qt.RightButton) { list.currentIndex = d.index; view.flipped = true; return; }
-                        if (d.cur) view.applyRequested(d.modelData); else list.currentIndex = d.index;
+                        if (e.button === Qt.RightButton) { view.go(d.index); view.flipped = true; return; }
+                        if (d.cur) view.applyRequested(d.modelData); else view.go(d.index);
                     }
                 }
             }
