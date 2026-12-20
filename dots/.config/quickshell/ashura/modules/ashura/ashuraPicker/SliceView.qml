@@ -33,16 +33,22 @@ Item {
     property bool animated: true
     readonly property int count: items.length
     readonly property string currentPath: items[currentIndex] ?? ""
-    Behavior on pos {
-        enabled: view.animated
-        SmoothedAnimation { velocity: Math.max(3.6, Math.abs(view.currentIndex - view.pos) * 2.6); maximumEasingTime: 240 }
+    // pos follows the aim by closing a fixed share of the gap every frame, so it
+    // settles in about a quarter of a second whether the aim is one item away or
+    // thirty (a speed limit made a long scroll keep gliding after the wheel stopped).
+    FrameAnimation {
+        running: view.animated && view.pos !== view.currentIndex
+        onTriggered: {
+            const d = view.currentIndex - view.pos;
+            view.pos = Math.abs(d) < 0.002 ? view.currentIndex : view.pos + d * (1 - Math.exp(-frameTime / 0.065));
+        }
     }
 
     function go(i) {
         i = Math.max(0, Math.min(view.count - 1, i));
         view.currentIndex = i;
-        // a long way: straight there, without sliding past everything between
-        if (Math.abs(i - view.pos) > 14) view.jump(i); else view.pos = i;
+        // a very long way: straight there, without sliding past everything between
+        if (Math.abs(i - view.pos) > 30) view.jump(i);
     }
     function step(dx, dy) {
         if (view.count < 2) return;
@@ -53,10 +59,8 @@ Item {
     }
     // Straight to an item, without sliding.
     function jump(i) {
-        view.animated = false;
         view.currentIndex = Math.max(0, Math.min(view.count - 1, i));
         view.pos = view.currentIndex;
-        Qt.callLater(() => view.animated = true);
     }
     // For the QA script (scripts/qa): where the chosen card really is, on the screen
     function probe() {
@@ -93,7 +97,17 @@ Item {
         // room on both sides, so the first and the last can stand in the middle
         leftMargin: width; rightMargin: width
         // every cell is the same width; the card inside it moves and widens by `pos`
-        contentX: view.pos * view.stepW + view.expandedW / 2 - width / 2
+        contentX: originX + view.pos * view.stepW + view.expandedW / 2 - width / 2
+        // see HexView: put the binding back if the list's own bounds handling overwrote it
+        function anchorView() { list.contentX = Qt.binding(() => list.originX + view.pos * view.stepW + view.expandedW / 2 - list.width / 2); }
+        onContentWidthChanged: anchorView()
+        onOriginXChanged: anchorView()      // the list moves its origin while it makes delegates
+        // changing a margin makes the Flickable shift contentX by itself, after the fact
+        onLeftMarginChanged: Qt.callLater(anchorView)
+        onRightMarginChanged: Qt.callLater(anchorView)
+        onWidthChanged: Qt.callLater(anchorView)
+        onCountChanged: anchorView()
+        Component.onCompleted: anchorView()
 
         delegate: Item {
             id: d

@@ -154,14 +154,29 @@ def analyse(tr, centre):
     return {"settle_ms": None if settle is None else settle - xs[start][0], "peak_px_ms": round(max(sp), 2), "away_steps": away, "frames": len(xs)}
 
 
+def to_middle():
+    """walk to the middle item, so both directions exist"""
+    for _ in range(60):
+        v = picker()["view"]; n = picker()["count"]
+        mid = n // 2
+        idx = v["index"]
+        if style_is_hex():
+            idx //= 3; mid //= 3
+        if idx == mid: break
+        key("Right" if idx < mid else "Left"); time.sleep(0.25)
+    time.sleep(0.6)
+
+
+def style_is_hex():
+    return picker()["style"] == "hex"
+
+
 def sc_motion():
     """Going right and going left move the same way (slices, hexagons)."""
     for style in ("slices", "hex"):
         open_picker(style)
         s = picker()
-        # in the middle of the list, so both ways exist
-        for _ in range(4): key("Right"); time.sleep(0.35)
-        time.sleep(0.6)
+        to_middle()
         c = picker()["screenW"] / 2
         r = analyse(trace_move("Right"), c)
         time.sleep(0.4)
@@ -186,8 +201,7 @@ def sc_wheel():
     # the scroll unit of wlrctl: find how many 'clicks' make a notch by trying
     for style in ("slices", "hex"):
         open_picker(style)
-        for _ in range(3): key("Right"); time.sleep(0.3)
-        time.sleep(0.5)
+        to_middle()
         move_mouse(960, 600)
         i0 = picker()["view"]["index"]
         scroll(dy=1); time.sleep(0.8)
@@ -210,6 +224,20 @@ def sc_wheel():
         i5 = picker()["view"]["index"]
         check(f"{style}: a sideways touchpad swipe moves too", i5 != i4, f"{i4} -> {i5}")
     close_picker()
+    # a long burst of notches: at rest soon after the last one (no slow glide on)
+    for style in ("slices", "hex"):
+        open_picker(style)
+        move_mouse(960, 600)
+        n = picker()["count"]
+        scroll(dy=1, count=14, gap=25)
+        t0 = time.time(); rest = None
+        while time.time() - t0 < 2.0:
+            v = picker()["view"]
+            if abs(v["pos"] - (v["index"] if style == "slices" else v["index"] // 3)) < 0.01:
+                rest = time.time() - t0; break
+            time.sleep(0.04)
+        check(f"{style}: after 14 quick notches it is at rest within 0.6 s", rest is not None and rest < 0.6, f"rest after {rest if rest is None else round(rest, 2)} s, index {picker()['view']['index']}")
+        close_picker()
     open_picker("grid")
     i0 = picker()["view"]["index"]
     scroll(dy=1); time.sleep(0.8)

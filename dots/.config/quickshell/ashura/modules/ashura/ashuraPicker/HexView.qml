@@ -30,9 +30,14 @@ Item {
     // while it moves), lays everything out; the keys only move the aim.
     property real colPos: 0
     property bool animated: true
-    Behavior on colPos {
-        enabled: view.animated
-        SmoothedAnimation { velocity: Math.max(3.6, Math.abs(Math.floor(view.currentIndex / view.rows) - view.colPos) * 2.6); maximumEasingTime: 240 }
+    readonly property int aimCol: Math.floor(currentIndex / rows)
+    // closes a fixed share of the gap each frame (see SliceView)
+    FrameAnimation {
+        running: view.animated && view.colPos !== view.aimCol
+        onTriggered: {
+            const d = view.aimCol - view.colPos;
+            view.colPos = Math.abs(d) < 0.002 ? view.aimCol : view.colPos + d * (1 - Math.exp(-frameTime / 0.065));
+        }
     }
 
     // The row you were on is kept when you go left or right through a short last column
@@ -40,7 +45,6 @@ Item {
     function _aim(i) {
         view.currentIndex = i;
         view.wantRow = i % view.rows;
-        view.colPos = Math.floor(i / view.rows);
     }
     function step(dx, dy) {
         const n = view.items.length;
@@ -51,7 +55,7 @@ Item {
         row = dy !== 0 ? Math.max(0, Math.min(inCol - 1, row + dy)) : Math.min(view.wantRow, inCol - 1);
         const i = col * rows + row;
         const want = view.wantRow;
-        if (Math.abs(col - view.colPos) > 12) view.jumpTo(i); else view._aim(i);
+        if (Math.abs(col - view.colPos) > 30) view.jumpTo(i); else view._aim(i);
         if (dy === 0) view.wantRow = want;
     }
     // For the QA script (scripts/qa): where the chosen hexagon really is, on the screen
@@ -62,9 +66,8 @@ Item {
         return { ok: true, pos: view.colPos, index: view.currentIndex, cx: c.x, w: view.hexW };
     }
     function jumpTo(i) {
-        view.animated = false;
         view._aim(i);
-        Qt.callLater(() => view.animated = true);
+        view.colPos = view.aimCol;
     }
     function setItems(arr) {
         const keep = view.currentPath;
@@ -106,7 +109,18 @@ Item {
         clip: false
         // room on both sides, so the first and the last can stand in the middle
         leftMargin: width; rightMargin: width
-        contentX: view.colPos * view.stepX + view.hexW / 2 - width / 2
+        contentX: originX + view.colPos * view.stepX + view.hexW / 2 - width / 2
+        // The list's own bounds handling can overwrite contentX (and with it the binding)
+        // while delegates are still being made; put the binding back whenever that can happen.
+        function anchorView() { cols.contentX = Qt.binding(() => cols.originX + view.colPos * view.stepX + view.hexW / 2 - cols.width / 2); }
+        onContentWidthChanged: anchorView()
+        onOriginXChanged: anchorView()      // the list moves its origin while it makes delegates
+        // changing a margin makes the Flickable shift contentX by itself, after the fact
+        onLeftMarginChanged: Qt.callLater(anchorView)
+        onRightMarginChanged: Qt.callLater(anchorView)
+        onWidthChanged: Qt.callLater(anchorView)
+        onCountChanged: anchorView()
+        Component.onCompleted: anchorView()
 
         delegate: Item {
             id: col
