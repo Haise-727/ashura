@@ -19,8 +19,9 @@ Item {
     property real fracX: 0.5
     property real fracY: 0.5
 
+            // the pack needs only the two pictures; the character change also its maps
             readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
-                && fieldImg.status === Image.Ready && lineImg.status === Image.Ready
+                && (AshuraWallpapers.kind === "pack" || (fieldImg.status === Image.Ready && lineImg.status === Image.Ready))
             onLoadedChanged: if (loaded) AshuraWallpapers.screenReady()
 
             // Decoded whole and at full size, exactly as the background decodes
@@ -56,9 +57,28 @@ Item {
                 return Qt.vector4d(fx * (1 - w), fy * (1 - h), w, h);
             }
 
+            // The shader pack (assets/ashura/shaders/transitions.frag)
             ShaderEffect {
                 anchors.fill: parent
-                visible: win.loaded && AshuraWallpapers.active
+                visible: win.loaded && AshuraWallpapers.active && AshuraWallpapers.kind === "pack"
+                opacity: AshuraWallpapers.fade
+                property var oldTex: oldImg
+                property var newTex: newImg
+                property real t: AshuraWallpapers.t
+                property real fx: AshuraWallpapers.fxIndex
+                property real sw: win.width
+                property real sh: win.height
+                property real seed: AshuraWallpapers.seed
+                property vector4d cropOld: win.crop(oldImg, AshuraWallpapers.oldIsVideo)
+                property vector4d cropNew: win.crop(newImg, AshuraWallpapers.isVideo(AshuraWallpapers.newPath))
+                property color ember: AshuraWallpapers.ember
+                property color ink: AshuraWallpapers.ink
+                fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v2.frag.qsb")
+            }
+
+            ShaderEffect {
+                anchors.fill: parent
+                visible: win.loaded && AshuraWallpapers.active && AshuraWallpapers.kind !== "pack"
                 opacity: AshuraWallpapers.fade
                 property var oldTex: oldImg
                 property var newTex: newImg

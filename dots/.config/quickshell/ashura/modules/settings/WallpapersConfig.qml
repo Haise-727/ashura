@@ -139,13 +139,57 @@ ContentPage {
 
         ConfigSwitch {
             buttonIcon: "animation"
-            text: Translation.tr("Draw the change (outline of the character, or pixel colonies)")
+            text: Translation.tr("Draw a change when the wallpaper changes (otherwise it just switches)")
             checked: AshuraWallpapers.transitions
             onCheckedChanged: AshuraWallpapers.transitions = checked
         }
+        ContentSubsection {
+            title: Translation.tr("Which change")
+            ConfigSelectionArray {
+                currentValue: AshuraWallpapers.transitionStyle
+                onSelected: newValue => AshuraWallpapers.transitionStyle = newValue
+                options: [{ displayName: Translation.tr("Random"), icon: "shuffle", value: "random" }]
+                    .concat(AshuraWallpapers.fxList.map(f => ({ displayName: f.name, icon: f.key === "character" ? "person" : "", value: f.key })))
+            }
+        }
+        ContentSubsection {
+            visible: AshuraWallpapers.transitionStyle === "random"
+            title: Translation.tr("Random picks from")
+            Flow {
+                Layout.fillWidth: true
+                spacing: 2
+                Repeater {
+                    model: AshuraWallpapers.fxList
+                    delegate: SelectionGroupButton {
+                        required property var modelData
+                        leftmost: true; rightmost: true
+                        buttonText: modelData.name
+                        toggled: AshuraWallpapers.inPool(modelData.key)
+                        onClicked: AshuraWallpapers.togglePool(modelData.key)
+                    }
+                }
+            }
+        }
+        ConfigSlider {
+            text: Translation.tr("Length (ms)")
+            buttonIcon: "timer"
+            from: 500; to: 3000; stopIndicatorValues: []
+            usePercentTooltip: false
+            value: AshuraWallpapers.transitionMs
+            onValueChanged: AshuraWallpapers.transitionMs = Math.round(value / 50) * 50
+        }
+        RowLayout {
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            RippleButtonWithIcon {
+                materialIcon: "shuffle"
+                mainText: Translation.tr("Try it: a random wallpaper")
+                onClicked: Quickshell.execDetached(["qs", "-c", "ashura", "ipc", "call", "ashuraWallpapers", "random"])
+            }
+        }
         ConfigSwitch {
             buttonIcon: "grid_on"
-            text: Translation.tr("Pixel colonies instead of ink for wallpapers without a character")
+            text: Translation.tr("Character change: pixel colonies instead of ink, for wallpapers without a character")
             checked: AshuraWallpapers.spreadStyle === "pixels"
             onCheckedChanged: AshuraWallpapers.spreadStyle = checked ? "pixels" : "ink"
         }

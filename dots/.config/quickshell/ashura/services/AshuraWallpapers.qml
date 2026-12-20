@@ -47,6 +47,11 @@ Singleton {
     property alias pickerStyle: settings.pickerStyle
     property alias pickerSort: settings.pickerSort
     property alias pickerVeil: settings.pickerVeil
+    // Which drawn change: "random" (one of the pool, each time), "character" (the outline,
+    // or colonies for a wallpaper without one) or a name from fxList.
+    property alias transitionStyle: settings.transitionStyle
+    property alias transitionPool: settings.transitionPool      // comma separated names
+    property alias transitionMs: settings.transitionMs
 
     FileView {
         id: settingsFile
@@ -64,6 +69,9 @@ Singleton {
             property string pickerStyle: "slices"
             property string pickerSort: "colour"
             property real pickerVeil: 0.35
+            property string transitionStyle: "random"
+            property string transitionPool: "character,wipe,iris,crosswarp,pixelate,glitch,ripple,squares,shatter,dissolve,smoke,melt,zoom,dots,push,flash,fadecolor"
+            property int transitionMs: 1300
         }
     }
 
@@ -112,6 +120,39 @@ Singleton {
         root.apply(pick);
     }
 
+    // ---------------------------------------------------------------- which change
+    // "character" is the outline / colonies change (it reads the cut-out maps);
+    // the rest are the shader pack (assets/ashura/shaders/transitions.frag), in
+    // the order of its `fx` number.
+    readonly property var fxList: [
+        { key: "character", name: "Character", note: "the outline of the character, or colonies" },
+        { key: "wipe", name: "Wipe" }, { key: "iris", name: "Iris" }, { key: "crosswarp", name: "Crosswarp" },
+        { key: "pixelate", name: "Pixelate" }, { key: "glitch", name: "Glitch" }, { key: "ripple", name: "Ripple" },
+        { key: "squares", name: "Squares" }, { key: "shatter", name: "Shatter" }, { key: "dissolve", name: "Dissolve" },
+        { key: "smoke", name: "Smoke" }, { key: "melt", name: "Melt" }, { key: "zoom", name: "Zoom" },
+        { key: "dots", name: "Dots" }, { key: "push", name: "Push" }, { key: "flash", name: "Flash" },
+        { key: "fadecolor", name: "Fade through colour" }
+    ]
+    readonly property var poolKeys: root.transitionPool.split(",").filter(k => root.fxList.some(f => f.key === k))
+    function inPool(key) { return root.poolKeys.indexOf(key) >= 0; }
+    function togglePool(key) {
+        const next = root.inPool(key) ? root.poolKeys.filter(k => k !== key) : root.poolKeys.concat([key]);
+        if (next.length > 0) root.transitionPool = next.join(",");     // never an empty pool
+    }
+    // Not the same one twice in a row.
+    property string lastFx: ""
+    function pickEffect() {
+        let key = root.transitionStyle;
+        if (key === "random" || !root.fxList.some(f => f.key === key)) {
+            const pool = root.poolKeys.length > 0 ? root.poolKeys : ["character"];
+            const other = pool.filter(k => k !== root.lastFx);
+            const from = other.length > 0 ? other : pool;
+            key = from[Math.floor(Math.random() * from.length)];
+        }
+        root.lastFx = key;
+        return key;
+    }
+
     // ---------------------------------------------------------------- change
     readonly property string wallfx: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/wallfx`
     function isStill(p) { return /\.(jpe?g|png|webp|bmp)$/i.test(p ?? ""); }
@@ -153,7 +194,40 @@ Singleton {
         root.pendingOld = oldStill;
         root.pendingOldVideo = root.isVideo(current);
         root.pendingNew = path;
-        root.startChoose(path);
+        root.begin(path);
+    }
+    // Which change this one gets: the character one asks wallfx for its maps, the
+    // pack ones need nothing but the two pictures (a video: its first frame).
+    function begin(path) {
+        const key = root.pickEffect();
+        if (key === "character") { root.startChoose(path); return; }
+        root.packKey = key;
+        if (root.isVideo(path)) {
+            framer.forPath = path;
+            framer.command = ["python3", root.wallfx, "frame", path];
+            framer.running = true;
+            chooseWatchdog.restart();
+        } else {
+            root.prepare(root.pendingOld, path, "pack", "", "", "");
+        }
+    }
+    property string packKey: ""
+    property int fxIndex: 0
+    Process {
+        id: framer
+        property string forPath: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                chooseWatchdog.stop();
+                if (root.pendingNew && framer.forPath !== root.pendingNew) {      // a newer one was asked for
+                    Qt.callLater(() => root.begin(root.pendingNew));
+                    return;
+                }
+                const still = text.trim();
+                if (still === "" || !root.pendingNew) { root.plain(root.pendingNew); return; }
+                root.prepare(root.pendingOld, root.pendingNew, "pack", "", "", still);
+            }
+        }
     }
     // Never killed half-way (a killed run reported an empty answer and broke the
     // state): if a newer wallpaper was asked for meanwhile, the answer is dropped
@@ -191,7 +265,7 @@ Singleton {
     Timer {
         id: chooseWatchdog
         interval: 30000
-        onTriggered: { choose.running = false; root.plain(root.pendingNew); }
+        onTriggered: { choose.running = false; framer.running = false; root.plain(root.pendingNew); }
     }
     function plain(p) {
         if (p) Wallpapers.apply(p);
@@ -219,7 +293,7 @@ Singleton {
             return;
         }
         watchdog.restart();                           // never stuck covering the screen
-        if (!choose.running) root.startChoose(next);  // else its answer hands over to `next`
+        if (!choose.running && !framer.running) root.begin(next);  // else its answer hands over to `next`
     }
     NumberAnimation { id: rush; target: root; property: "t"; to: 1; duration: 150; easing.type: Easing.OutQuad
         onFinished: root.chain() }
@@ -232,7 +306,7 @@ Singleton {
     property string newPath: ""
     property string newStill: ""              // what is drawn for newPath (its first frame for a video)
     property bool oldIsVideo: false           // the old one is a video: framed as mpvpaper shows it
-    property string kind: "contagio"          // "contagio" | "perfil"
+    property string kind: "contagio"          // "contagio" | "perfil" | "pack"
     property string fieldPath: ""
     property string linePath: ""
     property string phase: "idle"             // idle, loading, run, held, fadeout
@@ -251,7 +325,8 @@ Singleton {
         if (root.active && !chained) root.finish();
         root.oldPath = o; root.newPath = n; root.newStill = still || n;
         root.oldIsVideo = root.pendingOldVideo;
-        root.kind = k === "perfil" ? "perfil" : "contagio";
+        root.kind = k === "perfil" ? "perfil" : (k === "pack" ? "pack" : "contagio");
+        root.fxIndex = Math.max(0, root.fxList.findIndex(f => f.key === root.packKey) - 1);   // "character" is not in the shader
         root.fieldPath = f; root.linePath = l || f;
         root.t = 0; root.swapped = false; root.screensReady = 0;
         if (!chained) root.fade = 0;              // chained: the effect keeps covering
@@ -275,7 +350,7 @@ Singleton {
         root.ink = Appearance.m3colors.m3onSurface;
         root.seed = Math.random() * 100;
         root.phase = "run";
-        run.duration = root.kind === "perfil" ? root.msOutline : root.msContagion;
+        run.duration = root.kind === "pack" ? root.transitionMs : (root.kind === "perfil" ? root.msOutline : root.msContagion);
         run.restart();
         // Already covering (chained): switch the background underneath right away.
         if (root.fade >= 0.99) Wallpapers.apply(root.newPath);
@@ -354,6 +429,8 @@ Singleton {
         function random(): void { root.random(false); }
         function randomLive(): void { root.random(true); }
         function apply(path: string): void { root.apply(path); }
+        function transition(name: string): void { root.transitionStyle = name; }     // random, character, or a name from fxList
+        function duration(ms: int): void { root.transitionMs = ms; }
         function prepare(): void { root.prepareAll(); }
         function state(): string { return root.phase; }
         function count(): string { return `${root.images.length} images, ${root.lives.length} live`; }
