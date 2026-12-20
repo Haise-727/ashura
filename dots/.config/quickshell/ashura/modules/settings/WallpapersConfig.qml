@@ -78,7 +78,10 @@ ContentPage {
                 options: [
                     { displayName: Translation.tr("Slices"), icon: "view_carousel", value: "slices" },
                     { displayName: Translation.tr("Grid"), icon: "grid_view", value: "grid" },
-                    { displayName: Translation.tr("Hexagons"), icon: "hexagon", value: "hex" }
+                    { displayName: Translation.tr("Hexagons"), icon: "hexagon", value: "hex" },
+                    { displayName: Translation.tr("Depth"), icon: "layers", value: "depth" },
+                    { displayName: Translation.tr("Hand"), icon: "style", value: "hand" },
+                    { displayName: Translation.tr("Wall"), icon: "dashboard", value: "wall" }
                 ]
             }
         }

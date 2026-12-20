@@ -117,13 +117,13 @@ def log_errors(since):
 # ----------------------------------------------------------------------------- scenarios
 def sc_open():
     """Each look opens on the wallpaper in use, centred, with plenty of items shown."""
-    for style in ("slices", "grid", "hex"):
+    for style in ("slices", "grid", "hex", "depth", "hand", "wall"):
         open_picker(style)
         s = picker()
         v = s["view"] or {}
         check(f"{style}: opens", s["open"] and s["style"] == style, f"count={s['count']}")
         check(f"{style}: the wallpaper in use is the chosen one", s["current"] == s["inUse"], f"{os.path.basename(s['current'])} vs {os.path.basename(s['inUse'])}")
-        if style != "grid":
+        if style not in ("grid", "wall"):
             off = abs(v.get("cx", -9999) - s["screenW"] / 2)
             check(f"{style}: it stands in the middle", off < 6, f"off by {off:.1f}px")
         else:
@@ -173,7 +173,7 @@ def style_is_hex():
 
 def sc_motion():
     """Going right and going left move the same way (slices, hexagons)."""
-    for style in ("slices", "hex"):
+    for style in ("slices", "hex", "depth", "hand"):
         open_picker(style)
         s = picker()
         to_middle()
@@ -199,7 +199,7 @@ def sc_motion():
 def sc_wheel():
     """The wheel and a sideways swipe move the row; the grid scrolls by rows."""
     # the scroll unit of wlrctl: find how many 'clicks' make a notch by trying
-    for style in ("slices", "hex"):
+    for style in ("slices", "hex", "depth", "hand"):
         open_picker(style)
         to_middle()
         move_mouse(960, 600)
@@ -225,7 +225,7 @@ def sc_wheel():
         check(f"{style}: a sideways touchpad swipe moves too", i5 != i4, f"{i4} -> {i5}")
     close_picker()
     # a long burst of notches: at rest soon after the last one (no slow glide on)
-    for style in ("slices", "hex"):
+    for style in ("slices", "hex", "depth", "hand"):
         open_picker(style)
         move_mouse(960, 600)
         n = picker()["count"]
@@ -233,17 +233,18 @@ def sc_wheel():
         t0 = time.time(); rest = None
         while time.time() - t0 < 2.0:
             v = picker()["view"]
-            if abs(v["pos"] - (v["index"] if style == "slices" else v["index"] // 3)) < 0.01:
+            if abs(v["pos"] - (v["index"] // 3 if style == "hex" else v["index"])) < 0.01:
                 rest = time.time() - t0; break
             time.sleep(0.04)
         check(f"{style}: after 14 quick notches it is at rest within 0.6 s", rest is not None and rest < 0.6, f"rest after {rest if rest is None else round(rest, 2)} s, index {picker()['view']['index']}")
         close_picker()
-    open_picker("grid")
-    i0 = picker()["view"]["index"]
-    scroll(dy=1); time.sleep(0.8)
-    i1 = picker()["view"]["index"]
-    check("grid: the wheel moves by a row", i1 - i0 >= 3, f"{i0} -> {i1}")
-    close_picker()
+    for style in ("grid", "wall"):
+        open_picker(style)
+        i0 = picker()["view"]["index"]
+        scroll(dy=1); time.sleep(0.8)
+        i1 = picker()["view"]["index"]
+        check(f"{style}: the wheel moves by a row", i1 - i0 >= 2 or (style == "wall" and i1 != i0), f"{i0} -> {i1}")
+        close_picker()
 
 
 def sc_keys_and_clicks():

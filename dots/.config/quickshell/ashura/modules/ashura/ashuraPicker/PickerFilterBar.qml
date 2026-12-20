@@ -30,7 +30,10 @@ Column {
                 model: [
                     { key: "slices", icon: "view_carousel", tip: "Slices" },
                     { key: "grid", icon: "grid_view", tip: "Grid" },
-                    { key: "hex", icon: "hexagon", tip: "Hexagons" }
+                    { key: "hex", icon: "hexagon", tip: "Hexagons" },
+                    { key: "depth", icon: "layers", tip: "Depth" },
+                    { key: "hand", icon: "style", tip: "Hand" },
+                    { key: "wall", icon: "dashboard", tip: "Wall" }
                 ]
                 delegate: PickerChip {
                     required property var modelData

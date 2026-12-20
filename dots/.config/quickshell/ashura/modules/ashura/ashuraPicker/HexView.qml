@@ -27,24 +27,17 @@ Item {
     readonly property int colCount: Math.ceil(items.length / rows)
 
     // As in the slices: one number, `colPos` (the column in the middle, fractional
-    // while it moves), lays everything out; the keys only move the aim.
-    property real colPos: 0
-    property bool animated: true
+    // while it moves) lays everything out; the keys only move the aim.
+    readonly property real colPos: spring.value
     readonly property int aimCol: Math.floor(currentIndex / rows)
-    // closes a fixed share of the gap each frame (see SliceView)
-    FrameAnimation {
-        running: view.animated && view.colPos !== view.aimCol
-        onTriggered: {
-            const d = view.aimCol - view.colPos;
-            view.colPos = Math.abs(d) < 0.002 ? view.aimCol : view.colPos + d * (1 - Math.exp(-frameTime / 0.065));
-        }
-    }
+    Spring { id: spring }
 
     // The row you were on is kept when you go left or right through a short last column
     property int wantRow: 0
     function _aim(i) {
         view.currentIndex = i;
         view.wantRow = i % view.rows;
+        spring.target = view.aimCol;
     }
     function step(dx, dy) {
         const n = view.items.length;
@@ -67,7 +60,7 @@ Item {
     }
     function jumpTo(i) {
         view._aim(i);
-        view.colPos = view.aimCol;
+        spring.snap(view.aimCol);
     }
     function setItems(arr) {
         const keep = view.currentPath;

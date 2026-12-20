@@ -29,26 +29,16 @@ Item {
     // width follow from it, so going right and going left are the same motion, and
     // a new key press only moves the aim: the movement carries on, no jolt.
     property int currentIndex: 0
-    property real pos: 0
-    property bool animated: true
+    readonly property real pos: spring.value
     readonly property int count: items.length
     readonly property string currentPath: items[currentIndex] ?? ""
-    // pos follows the aim by closing a fixed share of the gap every frame, so it
-    // settles in about a quarter of a second whether the aim is one item away or
-    // thirty (a speed limit made a long scroll keep gliding after the wheel stopped).
-    FrameAnimation {
-        running: view.animated && view.pos !== view.currentIndex
-        onTriggered: {
-            const d = view.currentIndex - view.pos;
-            view.pos = Math.abs(d) < 0.002 ? view.currentIndex : view.pos + d * (1 - Math.exp(-frameTime / 0.065));
-        }
-    }
+    Spring { id: spring }
 
     function go(i) {
         i = Math.max(0, Math.min(view.count - 1, i));
         view.currentIndex = i;
         // a very long way: straight there, without sliding past everything between
-        if (Math.abs(i - view.pos) > 30) view.jump(i);
+        if (Math.abs(i - spring.value) > 30) spring.snap(i); else spring.target = i;
     }
     function step(dx, dy) {
         if (view.count < 2) return;
@@ -60,7 +50,7 @@ Item {
     // Straight to an item, without sliding.
     function jump(i) {
         view.currentIndex = Math.max(0, Math.min(view.count - 1, i));
-        view.pos = view.currentIndex;
+        spring.snap(view.currentIndex);
     }
     // For the QA script (scripts/qa): where the chosen card really is, on the screen
     function probe() {

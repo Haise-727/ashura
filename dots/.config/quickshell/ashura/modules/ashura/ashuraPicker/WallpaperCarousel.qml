@@ -11,7 +11,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 // Ashura wallpaper picker (Super+Shift+W): wallpapers over the desktop in one of
-// three looks (slanted slices, a grid, hexagons), with filters by kind, colour,
+// six looks (slanted slices, a grid, hexagons, a depth stack, a hand of cards, a justified wall), with filters by kind, colour,
 // folder, favourites, tags and a search box. The list is services/WallIndex.
 //
 // The slices' card engine is pocket-dots' WallpaperPicker.qml (GPL-3.0,
@@ -22,14 +22,14 @@ import Quickshell.Hyprland
 //
 // Keys: arrows move (up and down too in the grid and the hexagons), Enter applies,
 // Tab changes the kind (Shift+Tab back), Shift+Left/Right the colour, Shift+Down the
-// tag strip, / search, F favourite, I or a right click the details, 1 2 3 the look,
+// tag strip, / search, F favourite, I or a right click the details, 1-6 the look,
 // Esc closes (first the search, the tags, the details).
 Scope {
     id: root
     property bool open: false
     readonly property string style: AshuraWallpapers.pickerStyle
     readonly property var list: WallIndex.filteredPaths
-    readonly property var view: style === "grid" ? gridLoader.item : style === "hex" ? hexLoader.item : sliceLoader.item
+    readonly property var view: ({ grid: gridLoader, hex: hexLoader, depth: depthLoader, hand: handLoader, wall: wallLoader })[style]?.item ?? sliceLoader.item
     property string detailsPath: ""
     property string recolourPath: ""
     property bool needCenter: false
@@ -41,7 +41,7 @@ Scope {
         AshuraWallpapers.apply(path);
     }
     function setStyle(name) {
-        if (["slices", "grid", "hex"].indexOf(name) < 0) return;
+        if (["slices", "grid", "hex", "depth", "hand", "wall"].indexOf(name) < 0) return;
         AshuraWallpapers.pickerStyle = name;
         Qt.callLater(root.center);
     }
@@ -180,6 +180,9 @@ Scope {
                 case Qt.Key_1: root.setStyle("slices"); e.accepted = true; break;
                 case Qt.Key_2: root.setStyle("grid"); e.accepted = true; break;
                 case Qt.Key_3: root.setStyle("hex"); e.accepted = true; break;
+                case Qt.Key_4: root.setStyle("depth"); e.accepted = true; break;
+                case Qt.Key_5: root.setStyle("hand"); e.accepted = true; break;
+                case Qt.Key_6: root.setStyle("wall"); e.accepted = true; break;
                 }
             }
             // Wheel and touchpad. A mouse notch is 120 and a touchpad sends many small
@@ -191,7 +194,7 @@ Scope {
             Timer { id: wheelIdle; interval: 220; onTriggered: stage.wheelAcc = 0 }
             function scroll(ax, ay, pad) {
                 if (root.recolourPath !== "" || root.detailsPath !== "") return;
-                const grid = root.style === "grid";
+                const grid = root.style === "grid" || root.style === "wall";
                 const d = grid ? ay : (Math.abs(ax) > Math.abs(ay) ? ax : ay);
                 if (d === 0) return;
                 wheelIdle.restart();
@@ -257,6 +260,36 @@ Scope {
                     }
                 }
                 Loader {
+                    id: depthLoader
+                    anchors.fill: parent
+                    active: root.style === "depth"
+                    sourceComponent: DepthView {
+                        Component.onCompleted: setItems(root.list)
+                        onApplyRequested: path => root.apply(path)
+                        onDetailsRequested: path => root.detailsPath = path
+                    }
+                }
+                Loader {
+                    id: handLoader
+                    anchors.fill: parent
+                    active: root.style === "hand"
+                    sourceComponent: HandView {
+                        Component.onCompleted: setItems(root.list)
+                        onApplyRequested: path => root.apply(path)
+                        onDetailsRequested: path => root.detailsPath = path
+                    }
+                }
+                Loader {
+                    id: wallLoader
+                    anchors { fill: parent; leftMargin: 60; rightMargin: 60 }
+                    active: root.style === "wall"
+                    sourceComponent: WallView {
+                        Component.onCompleted: setItems(root.list)
+                        onApplyRequested: path => root.apply(path)
+                        onDetailsRequested: path => root.detailsPath = path
+                    }
+                }
+                Loader {
                     id: hexLoader
                     anchors.fill: parent
                     active: root.style === "hex"
@@ -286,7 +319,7 @@ Scope {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
                 color: "white"; opacity: 0.7
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   C recolour   ·   1 2 3 look")
+                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   C recolour   ·   1-6 look")
             }
 
             StyledText {
