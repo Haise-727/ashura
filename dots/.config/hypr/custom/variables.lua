@@ -4,9 +4,9 @@
 terminal = "kitty"
 browser = "firefox"
 codeEditor = "code"
--- nautilus, not dolphin, measured on 2026-08-27: dolphin pulls in 67 KDE
--- packages and the baloo indexer, nautilus 24 and matches the GTK theming.
-fileManager = "nautilus"
+-- Luciole: a light native Wayland file manager that also serves the Open/Save
+-- dialogs (portal) and takes the wallpaper colours. Falls back to nautilus.
+fileManager = "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'luciole' 'nautilus'"
 
 -- Every Super combo cancels the "tap Super = search" trigger (see the file).
 require("custom.super_release")

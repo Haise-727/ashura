@@ -167,10 +167,34 @@ def firefox(c):
     --newtab-text-primary-color: var(--ash-fg) !important;
   }
 }"""
+    # Live browser colours: the Dynamic Theme add-on reads this file through
+    # ~/.local/bin/ashura-firefox-theme-host and calls browser.theme.update().
+    theme = {"colors": {
+        "frame": c["surface"], "toolbar": c["surface"], "toolbar_text": c["on_surface"],
+        "toolbar_field": c["surface_container_high"], "toolbar_field_text": c["on_surface"],
+        "toolbar_field_highlight": "rgba(%d,%d,%d,0.35)" % rgb(c["primary"]), "toolbar_field_highlight_text": c["on_surface"],
+        "toolbar_field_focus": c["surface_container_high"], "toolbar_field_text_focus": c["on_surface"],
+        "toolbar_field_border": c["outline_variant"], "toolbar_field_border_focus": c["primary"],
+        "toolbar_field_separator": c["outline_variant"], "toolbar_top_separator": c["surface"],
+        "toolbar_bottom_separator": c["outline_variant"], "toolbar_vertical_separator": c["outline_variant"],
+        "tab_selected": c["surface_container_high"], "tab_text": c["on_surface"],
+        "tab_background_text": c["on_surface_variant"], "tab_line": c["primary"], "tab_loading": c["primary"],
+        "icons": c["on_surface_variant"], "icons_attention": c["primary"],
+        "button_background_hover": c["surface_container_highest"],
+        "button_background_active": c["secondary_container"],
+        "popup": c["surface_container_high"], "popup_text": c["on_surface"],
+        "popup_border": c["outline_variant"], "popup_highlight": c["secondary_container"],
+        "popup_highlight_text": c["on_secondary_container"],
+        "sidebar": c["surface_container_low"], "sidebar_text": c["on_surface"],
+        "sidebar_border": c["outline_variant"], "sidebar_highlight": c["secondary_container"],
+        "sidebar_highlight_text": c["on_secondary_container"],
+        "ntp_background": c["surface"], "ntp_text": c["on_surface"],
+    }}
+    write_if_changed(STATE / "quickshell/user/generated/firefox_theme.json", json.dumps(theme, indent=2) + "\n")
     a = replace_block(prof / "chrome/userChrome.css", chrome)
     b = replace_block(prof / "chrome/userContent.css", content)
     if a or b:
-        print("firefox: restart Firefox to see the new colours", file=sys.stderr)
+        print("firefox: userChrome shape tweaks need a restart; colours are live via Dynamic Theme", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- VS Code
@@ -272,6 +296,33 @@ def vscode(c):
 
 
 # ---------------------------------------------------------------- Spotify
+def spotify_live(css):
+    """Push colours into a running Spotify. Needs its debug port (127.0.0.1:9222,
+    set with extra_arguments in ~/.config/spotify-launcher.conf); silently skipped if closed."""
+    import base64, socket, struct, urllib.request
+    try:
+        pages = json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=1))
+        page = next(p for p in pages if p.get("type") == "page")
+    except Exception:
+        return
+    host_path = "/" + page["webSocketDebuggerUrl"].split("/", 3)[3]
+    expr = ("(()=>{let s=document.getElementById('ashura-live');if(!s){s=document.createElement('style');"
+            "s.id='ashura-live';document.head.appendChild(s)}s.textContent=" + json.dumps(css.replace(";", " !important;")) + "})()")
+    msg = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": expr}}).encode()
+    sock = socket.create_connection(("127.0.0.1", 9222), timeout=2)
+    key = base64.b64encode(os.urandom(16)).decode()
+    sock.sendall((f"GET {host_path} HTTP/1.1\r\nHost: 127.0.0.1:9222\r\nUpgrade: websocket\r\n"
+                  f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+    sock.recv(4096)
+    mask = os.urandom(4)
+    n = len(msg)
+    head = b"\x81" + (bytes([0x80 | n]) if n < 126 else b"\xfe" + struct.pack(">H", n) if n < 65536
+                      else b"\xff" + struct.pack(">Q", n))
+    sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(msg)))
+    sock.recv(4096)
+    sock.close()
+
+
 def spicetify(c, apply):
     if not shutil.which("spicetify"):
         return
@@ -295,6 +346,15 @@ def spicetify(c, apply):
 .Root__main-view, .Root__nav-bar, .Root__now-playing-bar { border-radius: 12px; }
 """
     changed |= write_if_changed(d / "user.css", css)
+    # No `spicetify apply` needed for a colour change: write the patched file and
+    # push the same variables into a running Spotify (see spotify_live).
+    vars_css = ":root {\n" + "".join(
+        f"    --spice-{k}: #{v.lstrip('#')};\n    --spice-rgb-{k}: {','.join(map(str, rgb(v)))};\n"
+        for k, v in key.items()) + "}\n"
+    m = re.search(r"^spotify_path\s*=\s*(.+)$", (CONFIG / "spicetify/config-xpui.ini").read_text(), re.M)
+    if m and (Path(m.group(1).strip()) / "Apps/xpui").is_dir():
+        write_if_changed(Path(m.group(1).strip()) / "Apps/xpui/colors.css", vars_css)
+    spotify_live(vars_css)
     if not apply:
         if changed:
             print("spotify: run `app_colors.py --spicetify` to apply", file=sys.stderr)
