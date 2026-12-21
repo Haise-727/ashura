@@ -34,20 +34,29 @@ Item {
         verticalAlignment: Text.AlignVCenter
         renderType: Text.QtRendering
     }
-    Text {
+    // the English word, small, in a filled box right under the kanji
+    Rectangle {
+        id: subBox
         visible: card.sub !== ""
-        text: card.sub
+        x: word.x + 6; y: word.y + word.height / 2 + word.paintedHeight / 2 + 10
+        width: subText.implicitWidth + card.height * 0.03
+        height: subText.implicitHeight + card.height * 0.014
+        radius: height * 0.22
         color: card.tint
-        opacity: 0.85
-        font.family: Appearance.font.family.title
-        font.weight: Font.DemiBold
-        font.pixelSize: card.height * 0.032
-        font.letterSpacing: card.height * 0.012
-        x: word.x + 6; y: word.y + word.height / 2 + word.paintedHeight / 2 + 8
-        renderType: Text.QtRendering
+        Text {
+            id: subText
+            anchors.centerIn: parent
+            text: card.sub
+            color: "#111114"
+            font.family: Appearance.font.family.title
+            font.weight: Font.Bold
+            font.pixelSize: card.height * 0.042
+            font.letterSpacing: card.height * 0.008
+            renderType: Text.QtRendering
+        }
     }
     Rectangle {
-        x: word.x + 4; y: word.y + word.height / 2 + word.paintedHeight / 2 + (card.sub !== "" ? card.height * 0.06 : 14)
+        x: word.x + 4; y: word.y + word.height / 2 + word.paintedHeight / 2 + (card.sub !== "" ? card.height * 0.085 : 14)
         width: Math.min(card.width * 0.20, 300); height: 3
         color: card.tint
     }

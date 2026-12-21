@@ -197,13 +197,39 @@ The title change writes the character's name big on the left. It reads the name 
 file name: the capitalised words at the start, at most three, stop at the first lower case
 word. So `Hatsune Miku playing a winged piano.jpg` shows HATSUNE and MIKU on two lines,
 `Kirito and Asuna lying together.jpg` shows KIRITO, and `Amiya at dawn.jpg` shows AMIYA.
+Write the scene after the name in lower case and it never shows.
 
-A file name that does not start with a name (`pink haired girl in flowers.jpg`, or one
-that starts with a word like girl, the or a colour) gets one kanji for the picture's
-colour instead: red 血, orange 炎, yellow 光, lime 葉, green 森, teal 翠, cyan 海, azure 空,
-blue 蒼, violet 夢, magenta 桜, pink 花, and 影 無 灰 霧 for grey. The folder is never used.
-The few small lines on the right are short Chinese and Japanese sayings picked by the
-picture's colour; they do not come from the file name.
+A file name that does not start with a name (`pink haired girl in flowers.jpg`, or one that
+starts with a word like girl, the or a colour) gets one kanji for the picture's colour
+instead, with its English word in a small filled box under it. Each colour has several
+words and the file name picks one, so a wallpaper always gets the same one:
+
+| colour | words |
+| --- | --- |
+| red | 血 blood, 紅 crimson, 朱 vermilion, 怒 rage |
+| orange | 炎 fire, 焔 flame, 燃 burn, 暁 dawn, 夕 evening |
+| yellow | 光 light, 金 gold, 陽 sun, 輝 radiance |
+| lime | 葉 leaf, 芽 sprout, 若 youth, 風 wind |
+| green | 森 forest, 緑 green, 樹 tree, 命 life |
+| teal | 翠 jade, 泉 spring, 苔 moss, 静 stillness |
+| cyan | 海 sea, 波 wave, 氷 ice, 潮 tide |
+| azure | 空 sky, 雲 cloud, 雨 rain, 雪 snow |
+| blue | 蒼 azure, 夜 night, 星 star, 深 deep |
+| violet | 夢 dream, 紫 violet, 月 moon, 幻 illusion |
+| magenta | 桜 blossom, 艶 gloss, 恋 love, 華 bloom |
+| pink | 花 flower, 姫 princess, 桃 peach, 春 spring |
+| grey | 影 shadow, 無 nothing, 灰 ash, 霧 mist, 闇 darkness, 死 death, 虚 void, 黒 black, 白 white, 静 silence |
+
+The folder is never used. The three small lines on the right are old sayings picked by the
+picture's colour. They do not come from the file name. What they mean:
+
+| colour | sayings |
+| --- | --- |
+| warm | 烈火燎原 a fierce fire sweeping the plain; 夕焼け小焼け evening glow (a children's song); 灼熱の夢 a scorching dream; 炎のように like a flame; 烽火连天 beacon fires reaching the sky; 朱夏の候 the season of red summer; 日出江花红胜火 at sunrise the river flowers are redder than fire |
+| green | 森羅万象 all things in the universe; 山清水秀 clear mountains, fair waters; 新緑の風 wind of fresh green; 万物生长 all things grow; 木漏れ日 sunlight through the trees; 青山不改 the green hills do not change; 草木皆兵 every bush looks like a soldier |
+| blue | 碧海蓝天 blue sea, blue sky; 雨過天青 the sky clears after rain; 星河滚烫 the star river burns; 蒼き空 the blue sky; 潮騒 the sound of the tide; 静水深流 still waters run deep; 海内存知己 a true friend anywhere in the seas |
+| pink and violet | 花落知多少 how many flowers have fallen; 夢幻泡影 dream, illusion, bubble, shadow; 桜吹雪 a storm of cherry petals; 月下独酌 drinking alone under the moon; 紫電清霜 purple lightning, clear frost; 朧月夜 a hazy moonlit night; 一花一世界 a world in a flower |
+| grey | 一期一会 one time, one meeting; 月影 moonlight; 寂静之间 in the silence; 無常 impermanence; 影は光の裏 shadow is the other side of light; 空山不见人 an empty mountain, no one in sight; 沈黙は金 silence is golden |
 
 ## Wallpaper picker
 
