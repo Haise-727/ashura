@@ -26,6 +26,7 @@ Item {
     property real fx: 0
     property real t: 0
     property real seed: 0
+    property real dbg: 0                    // the layered outline: show one layer alone (a dev view)
     property color ember: "orange"
     property color ink: "white"
     // where the picture sits (0-1 of the room its zoom leaves) and how much it is zoomed
@@ -100,12 +101,13 @@ Item {
         property real seed: stage.seed
         property real hasMask: stage.fieldPath !== "" && stage.hasBox ? 1 : 0
         property real hasTitle: stage.titleBig !== "" ? 1 : 0
+        property real dbg: stage.dbg
         property vector4d cropOld: stage.crop(oldImg, stage.oldIsVideo)
         property vector4d cropNew: stage.crop(newImg, stage.newIsVideo)
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v7.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v9.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {

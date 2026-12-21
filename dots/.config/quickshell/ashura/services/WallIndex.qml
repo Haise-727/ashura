@@ -185,6 +185,13 @@ Singleton {
     readonly property var blank: ({ path: "", name: "", type: "image", folder: "", hue: 99, sat: 0, w: 0, h: 0,
         size: 0, tags: [], fav: false, applied: 0, last: 0, thumb: "", mtime: 0, ready: false })
 
+    // The colour of a wallpaper as the rail and the fan's ring show it: its hue group, as vivid as the picture is
+    function colourOf(path) {
+        const it = root.byPath[path];
+        if (!it) return Qt.hsla(0, 0, 0.4, 1);
+        if (it.hue === 99) return Qt.hsla(0, 0, 0.34 + 0.3 * Math.min(1, it.sat ?? 0), 1);
+        return Qt.hsla((it.hue * 30 + 15) / 360, 0.40 + 0.5 * Math.min(1, it.sat ?? 0.6), 0.56, 1);
+    }
     function itemAt(path) { return root.byPath[path] ?? null; }
     function indexOfPath(path) { return root.filtered.findIndex(i => i.path === path); }
 

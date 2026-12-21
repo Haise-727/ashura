@@ -7,8 +7,8 @@ import QtQuick.Layouts
 import QtQuick.Controls
 
 // The picker's top bar (after skwd-wall's filter bar, MIT, github.com/liixini/skwd-wall):
-// the look of the list, what kind of wallpaper, favourites, how it is sorted, the colour
-// strip, a folder, a search box and the tags.
+// the look of the list, what kind of wallpaper, favourites, how it is sorted, a folder, a search box and the tags (the colour of the wallpaper in use is shown by
+// the rail under the list, ColourRail).
 Column {
     id: bar
     property string style: "slices"
@@ -82,35 +82,10 @@ Column {
         }
     }
 
-    // ---- row 2: colours, folder, search, tags
+    // ---- row 2: folder, search, tags
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 18
-
-        Row {
-            spacing: 4
-            anchors.verticalCenter: parent.verticalCenter
-            Repeater {
-                model: 13
-                delegate: Rectangle {
-                    id: sw
-                    required property int index
-                    readonly property int group: index < 12 ? index : 99
-                    readonly property bool on: WallIndex.colorFilter === group
-                    width: on ? 30 : 26; height: 26; radius: 13
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: group === 99 ? Qt.hsla(0, 0, 0.5, 1) : Qt.hsla((group * 30 + 15) / 360, 0.68, 0.52, 1)
-                    border.width: on ? 3 : 0
-                    border.color: Appearance.colors.colOnLayer0
-                    Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: WallIndex.colorFilter = sw.on ? -1 : sw.group
-                    }
-                }
-            }
-        }
 
         ComboBox {
             id: folderBox

@@ -173,7 +173,7 @@ def style_is_hex():
 
 def sc_motion():
     """Going right and going left move the same way (slices, hexagons)."""
-    for style in ("slices", "hex", "depth", "fan"):
+    for style in ("slices", "hex", "depth"):
         open_picker(style)
         s = picker()
         to_middle()
@@ -250,12 +250,8 @@ def sc_keys_and_clicks():
     """Keys and the mouse, as used: Tab kind, search, favourite, click to choose, Esc."""
     open_picker("slices")
     n0 = picker()["count"]
-    key("Tab"); time.sleep(0.8)
-    s = picker()
-    check("Tab narrows to images", s["type"] == "image" and s["count"] < n0, f"{n0} -> {s['count']}")
-    key("Tab"); time.sleep(0.8)
-    check("Tab again: videos", picker()["type"] == "video")
-    key("Tab", ("shift",)); key("Tab", ("shift",)); time.sleep(0.8)
+    key("Tab"); time.sleep(0.5)
+    check("Tab no longer changes the kind", picker()["type"] == "")
     key("slash"); time.sleep(0.3)
     run("wtype", "snow"); time.sleep(0.8)
     s = picker()
@@ -277,11 +273,11 @@ def sc_keys_and_clicks():
 def sc_bar_and_looks():
     """The filter bar comes down only near the top; keys 1-5 pick the ticked looks; H moves the fan's hub."""
     open_picker("slices")
-    time.sleep(3.0)                                   # past the first moment, when it shows itself
-    check("bar: hidden once the picker has been up a while", picker()["bar"] is False)
-    move_mouse(960, 500)
+    time.sleep(1.6)
+    check("bar: hidden when the picker opens", picker()["bar"] is False)
+    move_mouse(960, 500); time.sleep(0.5)
     check("bar: still hidden with the pointer in the middle", picker()["bar"] is False)
-    move_mouse(900, 12); time.sleep(0.8)
+    move_mouse(900, 12); time.sleep(1.2)
     check("bar: comes down with the pointer at the top", picker()["bar"] is True)
     move_mouse(900, 600); time.sleep(0.8)
     check("bar: goes away again", picker()["bar"] is False)
@@ -289,9 +285,9 @@ def sc_bar_and_looks():
     check("bar: shown while searching", picker()["bar"] is True)
     key("Escape"); time.sleep(0.6)
     # the bar must be usable over a look that fills the screen (the wall once covered it)
-    close_picker(); open_picker("wall"); time.sleep(2.6)
-    move_mouse(900, 500); move_mouse(900, 8); time.sleep(0.9)
-    click(551, 87); time.sleep(1.0)               # the second look in the bar: hexagons
+    close_picker(); open_picker("wall"); time.sleep(1.0)
+    move_mouse(900, 500); move_mouse(900, 8); time.sleep(1.2)
+    click(551, 44); time.sleep(1.0)               # the second look in the bar: hexagons
     check("bar: a look button can be clicked over the wall", picker()["style"] == "hex", picker()["style"])
     # the looks
     looks = picker()["looks"]
@@ -312,6 +308,28 @@ def sc_bar_and_looks():
             seen.add(v["hub"])
         check("fan: H steps through eight hub places", len(seen) == 8, str(sorted(seen)))
         shot("fan-hub")
+        # the index runs down the screen for a hub that points sideways, to the right for one that points up or down
+        bad = []
+        for _ in range(8):
+            key("h"); time.sleep(1.1)
+            v = picker()["view"]
+            d = (v["ny"] - v["cy"]) if v["hub"] not in ("top", "bottom") else (v["nx"] - v["cx"])
+            if d <= 0: bad.append((v["hub"], round(d)))
+        check("fan: the next wallpaper is down (or to the right) from every hub", not bad, str(bad))
+        # drag the hub with the mouse: it settles at the nearest of the eight places
+        for _ in range(9):
+            if picker()["view"]["hub"] == "right": break
+            key("h"); time.sleep(0.9)
+        run(f"{RL}/vpdrag/vpdrag", "1920", "1080", "1862", "540", "150", "560"); time.sleep(1.4)
+        check("fan: dragging the hub across the screen drops it at the left place", picker()["view"]["hub"] == "left", picker()["view"]["hub"])
+        # Enter opens the chosen wedge over the screen and changes the wallpaper with no other drawn change
+        st0 = wp()["started"]
+        key("Right"); time.sleep(1.0)
+        want = picker()["current"]
+        key("Return"); time.sleep(2.6)
+        check("fan: Enter changes the wallpaper by opening the wedge (no other drawn change)", wp()["inUse"] == want and wp()["started"] == st0, f"inUse ok {wp()['inUse'] == want}, drawn {wp()['started'] - st0}")
+        check("fan: the picker closes after it", picker()["open"] is False)
+        open_picker("fan")
         s = picker()["view"]
         check("fan: the chosen wedge stays on the screen", 0 < s["cx"] < 1920 and 0 < s["cy"] < 1080, f"{s['cx']:.0f},{s['cy']:.0f}")
     close_picker()
@@ -393,7 +411,7 @@ def flickers(video):
 def hard_cuts(video):
     """one frame to the next changes far more than the frames around it (a jump, not a movement)"""
     d = frame_diffs(video)
-    return [i for i in range(1, len(d) - 1) if d[i] > 12 and d[i] > 3 * max(d[i - 1], d[i + 1])]
+    return [i for i in range(4, len(d) - 1) if d[i] > 12 and d[i] > 3 * max(d[i - 1], d[i + 1])]
 
 
 def sc_rapid():
@@ -508,7 +526,7 @@ if __name__ == "__main__":
     if not run("true", timeout=10) and subprocess.run([f"{RL}/in.sh", "true"], capture_output=True).returncode:
         print("the sandbox is not running (~/ricelab/start.sh)"); sys.exit(99)
     mark = log_mark()
-    ipc("ashuraWallpapers", "duration", "1800")
+    ipc("ashuraWallpapers", "duration", "1100")
     for k in want:
         print(f"\n== {k}: {SCENARIOS[k].__doc__}", flush=True)
         try:

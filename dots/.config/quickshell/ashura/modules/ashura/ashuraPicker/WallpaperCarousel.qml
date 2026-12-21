@@ -21,7 +21,7 @@ import Quickshell.Hyprland
 // the drawn transition (AshuraWallpapers.apply).
 //
 // Keys: arrows move (up and down too in the grid and the hexagons), Enter applies,
-// Tab changes the kind (Shift+Tab back), Shift+Left/Right the colour, Shift+Down the
+// Shift+Down the
 // tag strip, / search, F favourite, I or a right click the details, 1-5 the looks that are on (H moves the fan's hub),
 // Esc closes (first the search, the tags, the details). The filter bar slides down when the
 // pointer is near the top of the screen, or while you search.
@@ -39,9 +39,18 @@ Scope {
     onListChanged: if (root.view) root.view.setItems(root.list)
 
     function apply(path) {
+        // the fan opens the chosen wedge over the screen first, and changes the wallpaper itself
+        if (root.style === "fan" && root.view?.requestApply) { root.view.requestApply(path); return; }
         root.open = false;
         AshuraWallpapers.apply(path);
     }
+    // the fan has opened out over the screen: change at once (no other drawn change), and keep the
+    // picture up a moment while the background loads it, so there is no flash of the old one
+    function applyFromFan(path) {
+        AshuraWallpapers.applyPlain(path);
+        closeAfterFan.restart();
+    }
+    Timer { id: closeAfterFan; interval: 750; onTriggered: root.open = false }
     function setStyle(name) {
         if (!AshuraWallpapers.lookOn(name)) return;
         AshuraWallpapers.pickerStyle = name;
@@ -103,7 +112,7 @@ Scope {
                 screenW: win.width, screenH: win.height, view: root.view?.probe() ?? null,
                 detail: root.detailsPath !== "", recolour: root.recolourPath !== "",
                 flipped: root.view?.flipped ?? false, bar: stage.barOpen, looks: AshuraWallpapers.looksOn.map(l => l.key),
-                type: WallIndex.typeFilter, colour: WallIndex.colorFilter, search: WallIndex.search });
+                type: WallIndex.typeFilter, search: WallIndex.search });
         }
         function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }
         function traceDump(): string { return JSON.stringify(root.traceLog); }
@@ -160,14 +169,12 @@ Scope {
             }
 
             Keys.onEscapePressed: back()
-            Keys.onLeftPressed: e => { if (e.modifiers & Qt.ShiftModifier) WallIndex.stepColour(-1); else move(-1, 0); }
-            Keys.onRightPressed: e => { if (e.modifiers & Qt.ShiftModifier) WallIndex.stepColour(1); else move(1, 0); }
+            Keys.onLeftPressed: e => move(-1, 0)
+            Keys.onRightPressed: e => move(1, 0)
             Keys.onUpPressed: e => move(0, -1)
             Keys.onDownPressed: e => { if (e.modifiers & Qt.ShiftModifier) filterBar.tagsOpen = !filterBar.tagsOpen; else move(0, 1); }
             Keys.onReturnPressed: applyCurrent()
             Keys.onEnterPressed: applyCurrent()
-            Keys.onTabPressed: WallIndex.stepType(1)
-            Keys.onBacktabPressed: WallIndex.stepType(-1)
             Keys.onPressed: e => {
                 if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return;
                 switch (e.key) {
@@ -228,44 +235,65 @@ Scope {
             active: root.style === "fan"
             sourceComponent: FanView {
                 Component.onCompleted: setItems(root.list)
-                onApplyRequested: path => root.apply(path)
+                onApplyRequested: path => root.applyFromFan(path)
                 onDetailsRequested: path => root.detailsPath = path
             }
         }
 
-            // The filter bar is out of the way until the pointer goes near the top (as the
-            // dashboard does), or while you search, the tag strip is open or a menu of it is.
-            HoverHandler { id: topHover; target: stage }
-            property bool barPeek: false
-            Timer { id: introPeek; interval: 2200; onTriggered: stage.barPeek = false }
-            Connections { target: root; function onOpenChanged() { if (root.open) { stage.barPeek = true; introPeek.restart(); } } }
-            readonly property bool barOpen: barPeek || filterBar.searchField.activeFocus || filterBar.tagsOpen || filterBar.menuOpen
-                || (topHover.hovered && topHover.point.position.y < (filterBar.opacity > 0.5 ? filterBar.y + filterBar.height + 40 : 70))
-
-            // a panel behind the bar, so its chips read over any picture
-            Rectangle {
-                x: filterBar.x - 22; y: filterBar.y - 14
-                width: filterBar.width + 44; height: filterBar.height + 28
-                z: 49
-                radius: 26
-                color: Appearance.colors.colLayer0
-                opacity: filterBar.opacity * 0.94
-                visible: filterBar.visible
-                border.width: 1; border.color: Appearance.colors.colLayer0Border
+            // The filter bar is out of the way until the pointer goes near the top, as the dashboard is:
+            // it hangs from the very top edge (the shell's own bar cannot be used while the picker is
+            // up, so it takes that place) and the looks dim a little behind it while it is down. It
+            // also shows while you search, while the tag strip is open or a menu of it is. Hidden when
+            // the picker opens.
+            property bool nearTop: false
+            HoverHandler {
+                id: topHover
+                target: stage
+                // a thin strip at the top brings it down; once down, the pointer may roam over the bar
+                function update() { stage.nearTop = topHover.hovered && topHover.point.position.y < (stage.nearTop ? dock.y + dock.height + 36 : 46); }
+                onPointChanged: update()
+                onHoveredChanged: update()
             }
-            PickerFilterBar {
-                id: filterBar
-                anchors.horizontalCenter: parent.horizontalCenter
-                z: 50                              // over every look, or the wall and the cards cover it
-                y: stage.barOpen ? Appearance.sizes.barHeight + 26 : -height - 20
-                opacity: stage.barOpen ? 1 : 0
+            readonly property bool barOpen: nearTop || filterBar.searchField.activeFocus || filterBar.tagsOpen || filterBar.menuOpen
+
+            // the looks dim a little while the bar is down
+            Rectangle {
+                anchors.fill: parent
+                z: 40
+                color: "black"
+                opacity: stage.barOpen ? 0.36 : 0
                 visible: opacity > 0.01
-                Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                style: root.style
-                shown: root.list.length
-                onStyleChosen: name => root.setStyle(name)
-                searchField.onActiveFocusChanged: if (!searchField.activeFocus) stage.forceActiveFocus()
+                Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+            }
+            Item {
+                id: dock
+                z: 50                              // over every look, or the wall and the cards cover it
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: filterBar.width + 48; height: filterBar.height + 30
+                y: stage.barOpen ? 10 : -height - 30
+                opacity: stage.barOpen ? 1 : 0
+                scale: stage.barOpen ? 1 : 0.94
+                transformOrigin: Item.Top
+                visible: opacity > 0.01
+                Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
+                Behavior on opacity { NumberAnimation { duration: 220 } }
+                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                // a panel behind the bar, so its chips read over any picture
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 28
+                    color: Appearance.colors.colLayer0
+                    opacity: 0.95
+                    border.width: 1; border.color: Appearance.colors.colLayer0Border
+                }
+                PickerFilterBar {
+                    id: filterBar
+                    anchors.centerIn: parent
+                    style: root.style
+                    shown: root.list.length
+                    onStyleChosen: name => root.setStyle(name)
+                    searchField.onActiveFocusChanged: if (!searchField.activeFocus) stage.forceActiveFocus()
+                }
             }
 
             // The three looks; only the chosen one is loaded.
@@ -331,12 +359,24 @@ Scope {
                 function onStyleChanged() { Qt.callLater(root.center); }
             }
 
+            // The colour rail: where the wallpaper in use sits in the colours of the list
+            ColourRail {
+                id: rail
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 50 }
+                width: Math.min(620, parent.width * 0.5)
+                visible: root.style !== "fan" && root.list.length > 1
+                paths: root.list
+                currentIndex: root.view?.currentIndex ?? 0
+                opacity: root.open && root.detailsPath === "" ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+            }
+
             // What the keys are, small, at the bottom
             StyledText {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
                 color: "white"; opacity: 0.7
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   Tab kind   ·   Shift+←/→ colour   ·   C recolour   ·   1-5 look   ·   H fan hub")
+                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   C recolour   ·   1-5 look   ·   H fan hub")
             }
 
             StyledText {

@@ -177,7 +177,8 @@ ContentPage {
         }
         ContentSubsection {
             title: Translation.tr("Changes to use")
-            // One ticked: always that one. Several: one of them each time, never the same twice in a row.
+            // Tick the ones you want. One ticked: always that one. Several: one of them each time,
+            // never the same twice in a row. Nothing else is ever drawn.
             Flow {
                 Layout.fillWidth: true
                 spacing: 2
@@ -192,22 +193,47 @@ ContentPage {
                     }
                 }
             }
-        }
-        ContentSubsection {
-            title: Translation.tr("Preview")
-            // Plays the change on the wallpaper in use and another of yours. The outline
-            // (which draws the character's contour on the real wallpaper) cannot be shown here.
+            StyledText {
+                Layout.fillWidth: true
+                Layout.leftMargin: 8; Layout.topMargin: 4
+                wrapMode: Text.Wrap
+                color: Appearance.colors.colSubtext
+                font.pixelSize: Appearance.font.pixelSize.small
+                text: AshuraWallpapers.poolKeys.length === 1
+                    ? Translation.tr("Every change is: %1").arg(AshuraWallpapers.fxList.find(f => f.key === AshuraWallpapers.poolKeys[0])?.name ?? "")
+                    : Translation.tr("In turn, never the same twice: %1").arg(AshuraWallpapers.poolKeys.map(k => AshuraWallpapers.fxList.find(f => f.key === k)?.name ?? k).join(", "))
+            }
             Flow {
                 Layout.fillWidth: true
-                spacing: 2
+                Layout.topMargin: 2
+                spacing: 6
+                Repeater {
+                    model: [
+                        { name: Translation.tr("Only the quick ones"), speed: "quick", icon: "bolt" },
+                        { name: Translation.tr("Only the standard ones"), speed: "standard", icon: "timer" },
+                        { name: Translation.tr("Only the long ones"), speed: "long", icon: "hourglass_top" },
+                        { name: Translation.tr("All of them"), speed: "all", icon: "select_all" }
+                    ]
+                    delegate: RippleButtonWithIcon {
+                        required property var modelData
+                        materialIcon: modelData.icon
+                        mainText: modelData.name
+                        onClicked: AshuraWallpapers.setPoolTo(modelData.speed)
+                    }
+                }
+            }
+        }
+        ContentSubsection {
+            title: Translation.tr("Preview (this only plays it here; it does not pick it)")
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
                 Repeater {
                     model: AshuraWallpapers.fxList.filter(f => f.key !== "character")
-                    delegate: SelectionGroupButton {
+                    delegate: RippleButtonWithIcon {
                         required property var modelData
-                        leftmost: true; rightmost: true
-                        buttonIcon: "play_arrow"
-                        buttonText: Translation.tr(modelData.name)
-                        toggled: preview.fx === modelData.key
+                        materialIcon: preview.fx === modelData.key && preview.busy ? "hourglass_top" : "play_arrow"
+                        mainText: Translation.tr(modelData.name)
                         enabled: !preview.busy
                         onClicked: preview.play(modelData.key)
                     }
@@ -221,13 +247,40 @@ ContentPage {
                 implicitWidth: 480; implicitHeight: 270
             }
         }
-        ConfigSlider {
-            text: Translation.tr("Length (ms)")
-            buttonIcon: "timer"
-            from: 500; to: 3000; stopIndicatorValues: []
-            usePercentTooltip: false
-            value: AshuraWallpapers.transitionMs
-            onValueChanged: AshuraWallpapers.transitionMs = Math.round(value / 50) * 50
+        ContentSubsection {
+            title: Translation.tr("How long a change takes (ms)")
+            StyledText {
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                wrapMode: Text.Wrap
+                color: Appearance.colors.colSubtext
+                font.pixelSize: Appearance.font.pixelSize.small
+                text: Translation.tr("Quick: crosswarp, glitch, ripple, squares, shatter. Standard: the outline, sketch, photo cutout, layered outline. Long: dust, sand swirl, title and sand (many small steps, they need the time).")
+            }
+            ConfigSlider {
+                text: Translation.tr("Quick")
+                buttonIcon: "bolt"
+                from: 500; to: 3000; stopIndicatorValues: []
+                usePercentTooltip: false
+                value: AshuraWallpapers.msQuick
+                onValueChanged: AshuraWallpapers.msQuick = Math.round(value / 50) * 50
+            }
+            ConfigSlider {
+                text: Translation.tr("Standard")
+                buttonIcon: "timer"
+                from: 800; to: 5000; stopIndicatorValues: []
+                usePercentTooltip: false
+                value: AshuraWallpapers.msStandard
+                onValueChanged: AshuraWallpapers.msStandard = Math.round(value / 50) * 50
+            }
+            ConfigSlider {
+                text: Translation.tr("Long")
+                buttonIcon: "hourglass_top"
+                from: 1500; to: 8000; stopIndicatorValues: []
+                usePercentTooltip: false
+                value: AshuraWallpapers.msLong
+                onValueChanged: AshuraWallpapers.msLong = Math.round(value / 50) * 50
+            }
         }
         RowLayout {
             Layout.leftMargin: 8

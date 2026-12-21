@@ -42,8 +42,8 @@ PATHS_FILE = os.path.join(CACHE, "paths.json")    # path -> size, mtime, fingerp
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp")
 VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".avi")
 SHADER_EXTS = (".ashura",)
-THUMB_W = 960
-THUMB_VERSION = 1
+THUMB_W = 1600
+THUMB_VERSION = 2
 
 
 # ------------------------------------------------------------------ small files
@@ -188,7 +188,7 @@ def analyse(path, fp):
             meta["hue"], meta["sat"] = colour_group(rgb)
             if rgb.width > THUMB_W:
                 rgb = rgb.resize((THUMB_W, max(1, round(rgb.height * THUMB_W / rgb.width))), Image.LANCZOS)
-            rgb.save(thumb, "JPEG", quality=86)
+            rgb.save(thumb, "JPEG", quality=88)
     except Exception:
         pass
     finally:

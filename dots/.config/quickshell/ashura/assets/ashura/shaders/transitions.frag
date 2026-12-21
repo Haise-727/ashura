@@ -13,17 +13,17 @@
 //   2 ripple     a ring spreads out, bending what it crosses
 //   3 squares    random squares flip over
 //   4 shatter    cells of a broken pane flip at random times
-//   5 dust       1: the old pixels blow away as a swarm that loops in a figure of eight;
-//                2: the character lands alone on the dark; 3: the background completes
+//   5 dust       three swipes: 1 the old pixels dust away, 2 the character lands alone on the
+//                dark, 3 the background completes (no flying: the front is the movement)
 //   6 sketch     the picture's line art is drawn on paper, then the colour fills in
-//   7 sand       like dust, but the swarm also turns about the middle: a hole opens and
-//                widens into a ring; the character gathers first
+//   7 sand       the picture turns about the middle: a hole opens and widens into a ring, the new
+//                picture swirls in (no character)
 //   8 cutout     the character steps out with a white frame (the box round it is drawn
 //                by the layer, over this); the world follows
 //   9 layers     the outline is drawn, then several ways of rendering the picture follow
 //                over it, each starting before the last has finished
 //  10 title      the wallpaper's name in big letters; the character lands on it; the
-//                letters turn to sand and the sand becomes the background
+//                letters dust away in a swipe and the background grows in as they go
 #version 440
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -41,6 +41,7 @@ layout(std140, binding = 0) uniform buf {
     float seed;       // a different one every change
     float hasMask;    // 1: fieldTex holds the new picture's character map, charBox its box
     float hasTitle;   // 1: titleTex holds the title (a transparent picture the size of the screen)
+    float dbg;        // the layered outline's debug view (0 = off, 1 to 6 = one layer alone)
     vec4 cropOld;     // image uv = xy + screen uv * zw (cover, centred, as the background draws it)
     vec4 cropNew;
     vec4 ember;       // the new palette's most vivid colour
@@ -84,34 +85,19 @@ vec2 boxCentre() { return hasMask > 0.5 ? (charBox.xy + charBox.zw) * 0.5 : vec2
 
 vec3 voidColour() { return mix(vec3(0.014), ember.rgb, 0.09); }
 
-// ---------------------------------------------------------------- the swarm
-// A grain is one GRAIN px square of a picture. Each has its own moment to leave (the old
-// picture) or to arrive (the new one) and flies for a while between. It cannot be asked
-// "where is each grain?" from a fragment, so a fragment asks the other way round: for every
-// stage of the flight (and each of three speeds) where would the grain have to START to
-// be over me now, and is there a grain that really is at that stage. 14 stages x 3
-// speeds. The path is a figure of eight on its side that drifts across the screen, the
-// same for every grain at one stage, so the grains that left at different moments are
-// strung out along it: a swarm passing through.
+// ---------------------------------------------------------------- grains
+// A grain is one GRAIN px square of a picture. Dust and title use plain swipes (a front that
+// crosses the screen once; a grain it reaches shrinks away or grows in, nothing flies). Sand
+// turns the whole picture about the middle, one stage of the turn at a time: a fragment cannot
+// ask "where is each grain", so it asks which stage's grain would be over it (the turn
+// about a point is the same for every grain at one stage, so the inverse is exact).
 float GRAIN = 5.0;        // px; smaller on a small stage (the Settings preview), set in main
 const int NQ = 14;
 const int NM = 3;
+float dbgLayer = 0.0;     // the layered outline's debug view: show only layer k (0 = all)
 
 float dustClass(vec2 cell, float s) { return floor(hash21(cell + s * 31.0 + 5.0) * float(NM)); }
 
-// where a grain of speed class m is at stage u (0..1) of its flight, relative to its start
-vec2 swarmPath(float u, float m, float s) {
-    float k = 0.85 + 0.15 * m;
-    float th = 2.0 * PI * u;
-    vec2 loop = vec2(0.19 * sw * sin(th), 0.10 * sh * sin(2.0 * th)) * k;
-    float dir = s < 0.5 ? 1.0 : -1.0;
-    vec2 drift = vec2(dir * 0.40 * sw, -0.05 * sh) * u * u * (0.9 + 0.2 * m);
-    return loop + drift;
-}
-float dustWave(vec2 uv, float s) { return clamp(dot(uv - 0.5, vec2(s < 0.5 ? -1.0 : 1.0, 0.0)) * 0.9 + 0.5, 0.0, 1.0); }
-
-// a layer of grains that LEAVES: colour source `which` 0 old picture, 1 title
-// returns rgb and coverage; q(cell) says how far each grain is along its flight
 float s0;   // this change's seed, set in main
 vec3 crosswarp(vec2 uv, float p, float ar, float s) {
     float x = smoothstep(0.0, 1.0, p * 2.0 + uv.x - 1.0);
@@ -217,124 +203,128 @@ vec3 sketch(vec2 uv, float p, float ar, float s) {
 }
 
 
-// the moments (as fractions of the whole change) each effect gives its grains; `mode` is
-// 0 dust, 1 sand, 2 title; `group` picks, for the title, the character (1) or the rest (2)
-float qOldOf(vec2 cell, int mode, int source) {
-    vec2 pos = (cell + 0.5) * GRAIN;
-    vec2 uv = pos / vec2(sw, sh);
-    float h = hash21(cell + s0 * 50.0);
-    float d, dur;
-    if (mode == 0) { d = 0.16 * dustWave(uv, s0) + 0.05 * h; dur = 0.22; }
-    else if (mode == 1) { d = 0.30 * length(pos - 0.5 * vec2(sw, sh)) / length(0.5 * vec2(sw, sh)) + 0.08 * h; dur = 0.26; }
-    else if (source == 0) { d = 0.05 * dustWave(uv, s0) + 0.03 * h; dur = 0.14; }       // the old picture goes at once
-    else { d = 0.50 + 0.10 * dustWave(uv, 1.0 - s0) + 0.12 * h; dur = 0.26; }             // the letters, later
-    return clamp((t - d) / dur, 0.0, 1.0);
+// ---------------------------------------------------------------- swipes (dust, title)
+// the front: 0 where the swipe starts to 1 where it ends, from the side the seed picks, a little slanted
+float wave(vec2 uv) {
+    float dir = s0 < 0.5 ? 1.0 : -1.0;
+    return clamp(dot(uv - 0.5, vec2(dir, 0.16 * dir)) * 0.9 + 0.5, 0.0, 1.0);
 }
-float qNewOf(vec2 cell, int mode, int group) {
-    vec2 pos = (cell + 0.5) * GRAIN;
-    vec2 uv = pos / vec2(sw, sh);
-    float h = hash21(cell + s0 * 90.0 + 13.0);
-    float ch = charAt(uv);
-    float wv = dustWave(uv, 1.0 - s0);
-    float rn = length(pos - 0.5 * vec2(sw, sh)) / length(0.5 * vec2(sw, sh));
-    float d, dur = 0.22;
-    if (mode == 0) {
-        float db = hasMask > 0.5 ? 0.55 + 0.13 * wv : 0.42 + 0.28 * wv;
-        d = mix(db + 0.04 * h, 0.36 + 0.06 * h, ch);
-    } else if (mode == 1) {
-        float db = hasMask > 0.5 ? 0.46 + 0.28 * rn : 0.38 + 0.36 * rn;
-        d = mix(db + 0.03 * h, 0.30 + 0.10 * rn + 0.04 * h, ch);
-    } else {
-        // title: the character lands at once, the background follows as the letters go
-        if (group == 1) { d = 0.32 + 0.04 * h; dur = 0.16; }
-        else { d = 0.52 + 0.16 * wv + 0.03 * h; dur = 0.26; }
-        if (group == 1 && ch < 0.5) return 0.0;
-        if (group == 2 && ch > 0.5) return 0.0;
-    }
-    return clamp((t - d) / dur, 0.0, 1.0);
+// is this fragment inside its grain when the grain shows `size` (0..1) of its cell, square, round the middle
+bool inGrain(vec2 P, float size) {
+    vec2 d = abs(fract(P / GRAIN) - 0.5) * 2.0;
+    return size > 0.0 && max(d.x, d.y) <= size;
+}
+float swipeQ(float t0, float len, float w, float n, float spread) {
+    return clamp((t - (t0 + spread * w + 0.03 * n)) / len, 0.0, 1.0);
 }
 
-// forward: a grain's place at stage q is M(home); these are the inverses a fragment needs
+// Dust: 1 the old pixels dust away in a swipe, 2 a second swipe puts the character alone on the
+// dark, 3 a third completes the background.
+vec3 dust(vec2 uv) {
+    vec2 P = uv * vec2(sw, sh);
+    vec2 cell = floor(P / GRAIN);
+    vec2 cuv = (cell + 0.5) * GRAIN / vec2(sw, sh);
+    float w = wave(cuv), n = hash21(cell + s0 * 50.0);
+    float ch = charAt(cuv);
+    float qOld = swipeQ(0.0, 0.11, w, n, 0.24);
+    float qChar = swipeQ(0.38, 0.11, w, n, 0.20);
+    float qBack = hasMask > 0.5 ? swipeQ(0.64, 0.11, w, n, 0.22) : swipeQ(0.40, 0.11, w, n, 0.46);
+    float qNew = hasMask > 0.5 ? mix(qBack, qChar, ch) : qBack;
+    vec3 col = voidColour();
+    if (inGrain(P, qNew)) col = B(uv);
+    if (inGrain(P, 1.0 - qOld)) col = A(uv);
+    return col;
+}
+
+// Title: the name in big letters on the dark (the old picture goes at once), the character lands
+// on it, the letters dust away in a swipe and the background grows in as they go.
+vec3 title(vec2 uv) {
+    vec2 P = uv * vec2(sw, sh);
+    vec2 cell = floor(P / GRAIN);
+    vec2 cuv = (cell + 0.5) * GRAIN / vec2(sw, sh);
+    float w = wave(cuv), n = hash21(cell + s0 * 50.0);
+    float ch = charAt(cuv);
+    float qOld = swipeQ(0.0, 0.08, w, n, 0.12);
+    float appear = smoothstep(0.10, 0.28, t);
+    float qLetters = swipeQ(0.46, 0.11, w, n, 0.22);
+    float qChar = swipeQ(0.30, 0.10, w, n, 0.10);
+    float qBack = swipeQ(0.54, 0.11, w, n, 0.34);
+    vec3 col = voidColour();
+    vec4 tx = texture(titleTex, uv + vec2(0.0, (1.0 - appear) * 0.02));
+    if (tx.a > 0.04 && inGrain(P, 1.0 - qLetters)) col = mix(col, tx.rgb / tx.a, tx.a * appear);
+    if (ch < 0.5 && inGrain(P, qBack)) col = B(uv);
+    if (ch > 0.5 && inGrain(P, hasMask > 0.5 ? qChar : 0.0)) col = B(uv);
+    if (hasMask < 0.5 && inGrain(P, qBack)) col = B(uv);
+    if (inGrain(P, 1.0 - qOld)) col = A(uv);
+    return col;
+}
+
+// ---------------------------------------------------------------- sand (swirl)
+// the picture, grain by grain, turns about the middle and spreads: a hole opens in the centre and
+// widens to a ring; the new picture swirls back in. No character, no flight path.
 vec2 sandTurn(float q, float m) { return vec2((s0 < 0.5 ? 1.0 : -1.0) * (1.5 + 0.8 * m) * q * q * 2.0, 1.0 + (0.45 + 0.22 * m) * q); }
-vec2 homeOld(vec2 P, float q, float m, int mode) {
-    vec2 L = swarmPath(q, m, s0);
-    if (mode != 1) return P - L;
+float sandQOld(vec2 cell) {
+    vec2 pos = (cell + 0.5) * GRAIN;
+    float rn = length(pos - 0.5 * vec2(sw, sh)) / length(0.5 * vec2(sw, sh));
+    return clamp((t - (0.28 * rn + 0.08 * hash21(cell + s0 * 50.0))) / 0.34, 0.0, 1.0);
+}
+float sandQNew(vec2 cell) {
+    vec2 pos = (cell + 0.5) * GRAIN;
+    float rn = length(pos - 0.5 * vec2(sw, sh)) / length(0.5 * vec2(sw, sh));
+    return clamp((t - (0.34 + 0.26 * rn + 0.04 * hash21(cell + s0 * 90.0 + 13.0))) / 0.34, 0.0, 1.0);
+}
+vec2 sandHomeOld(vec2 P, float q, float m) {
     vec2 C = 0.5 * vec2(sw, sh), tr = sandTurn(q, m);
-    vec2 d = (P - 0.55 * L - C) / tr.y;
+    vec2 d = (P - C) / tr.y;
     float c = cos(-tr.x), sn = sin(-tr.x);
     return C + vec2(c * d.x - sn * d.y, sn * d.x + c * d.y);
 }
-vec2 homeNew(vec2 P, float q, float m, int mode) {
-    float f = 1.0 - q;
-    vec2 L = swarmPath(f, m, s0);
-    if (mode != 1) return P + L;
-    vec2 C = 0.5 * vec2(sw, sh), tr = sandTurn(f, m);
-    vec2 d = (P + 0.55 * L - C) * tr.y;
+vec2 sandHomeNew(vec2 P, float q, float m) {
+    vec2 C = 0.5 * vec2(sw, sh), tr = sandTurn(1.0 - q, m);
+    vec2 d = (P - C) * tr.y;
     float c = cos(tr.x), sn = sin(tr.x);
     return C + vec2(c * d.x - sn * d.y, sn * d.x + c * d.y);
 }
 bool onScreen(vec2 uv) { return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0; }
-
-// the grains of the old picture (source 0) or of the title (source 1) that are over P
-vec4 grainsOld(vec2 P, int mode, int source) {
-    for (int k = 0; k < NQ; k++) {
+vec3 sand(vec2 uv) {
+    vec2 P = uv * vec2(sw, sh);
+    if (t >= 0.999) return B(uv);
+    vec3 col = voidColour();
+    for (int k = 1; k < NQ; k++) {
         float q = float(k) / float(NQ - 1);
+        bool got = false;
         for (int mi = 0; mi < NM; mi++) {
-            vec2 home = homeOld(P, q, float(mi), mode);
+            vec2 home = sandHomeNew(P, q, float(mi));
             vec2 cell = floor(home / GRAIN);
             if (dustClass(cell, s0) != float(mi)) continue;
-            float qc = qOldOf(cell, mode, source);
+            float qc = sandQNew(cell);
+            if (qc <= 0.0 || abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
+            vec2 huv = home / vec2(sw, sh);
+            if (!onScreen(huv)) continue;
+            col = mix(col, B(huv), smoothstep(0.0, 0.30, qc));
+            got = true; break;
+        }
+        if (got) break;
+    }
+    for (int k = 0; k < NQ; k++) {
+        float q = float(k) / float(NQ - 1);
+        bool got = false;
+        for (int mi = 0; mi < NM; mi++) {
+            vec2 home = sandHomeOld(P, q, float(mi));
+            vec2 cell = floor(home / GRAIN);
+            if (dustClass(cell, s0) != float(mi)) continue;
+            float qc = sandQOld(cell);
             if (abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
             vec2 huv = home / vec2(sw, sh);
             if (!onScreen(huv)) continue;
             float a = 1.0 - smoothstep(0.55, 1.0, qc);
-            if (source == 0) { if (a > 0.0) return vec4(A(huv), a); continue; }
-            vec4 tt = texture(titleTex, huv);
-            if (tt.a < 0.04) continue;
-            float appear = smoothstep(0.04, 0.22, t);
-            return vec4(tt.rgb / tt.a, a * tt.a * appear);
+            if (a <= 0.0) continue;
+            col = mix(col, A(huv), a);
+            got = true; break;
         }
+        if (got) break;
     }
-    return vec4(0.0);
-}
-// the grains of the new picture over P (group 0 all, 1 the character, 2 the rest)
-vec4 grainsNew(vec2 P, int mode, int group) {
-    for (int k = 1; k < NQ; k++) {
-        float q = float(k) / float(NQ - 1);
-        for (int mi = 0; mi < NM; mi++) {
-            vec2 home = homeNew(P, q, float(mi), mode);
-            vec2 cell = floor(home / GRAIN);
-            if (dustClass(cell, s0) != float(mi)) continue;
-            float qc = qNewOf(cell, mode, group);
-            if (qc <= 0.0 || abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
-            vec2 huv = home / vec2(sw, sh);
-            if (!onScreen(huv)) continue;
-            return vec4(B(huv), smoothstep(0.0, 0.30, qc));
-        }
-    }
-    return vec4(0.0);
-}
-
-vec3 grains(vec2 uv, int mode) {
-    vec2 P = uv * vec2(sw, sh);
-    if (t >= 0.999) return B(uv);
-    vec3 col = voidColour();
-    if (mode == 2) {
-        // 1 the letters stand on the dark, 2 the character lands on them, 3 the letters go to sand
-        // and the sand is the background; the old picture is gone before the letters are read
-        vec4 tx = grainsOld(P, 2, 1);
-        col = mix(col, tx.rgb, tx.a);
-        vec4 bg = grainsNew(P, 2, 2);
-        col = mix(col, bg.rgb, bg.a);
-        vec4 ch = grainsNew(P, 2, 1);
-        col = mix(col, ch.rgb, ch.a);
-        vec4 old = grainsOld(P, 2, 0);
-        return mix(col, old.rgb, old.a);
-    }
-    vec4 n = grainsNew(P, mode, 0);
-    col = mix(col, n.rgb, n.a);
-    vec4 o = grainsOld(P, mode, 0);
-    return mix(col, o.rgb, o.a);
+    return col;
 }
 
 // ---------------------------------------------------------------- cutout (the shader half)
@@ -375,43 +365,68 @@ vec3 halftone(vec2 uv) {
     vec3 ground = mix(vec3(0.04), ink.rgb, 0.08);
     return mix(ground, c * 1.15, 1.0 - smoothstep(rad - 0.06, rad + 0.06, length(f)));
 }
+// The layers, each started before the one before has finished. 0 the old picture sinks into
+// the dark, 1 a pen draws the outline round the character, 2 a flat tone fills the character
+// from its outline inwards, 3 line art on paper, 4 halftone dots, 5 the picture itself. The
+// last three do not spread as circles: the front is a SPIRAL (the radius grows with the angle),
+// so each fill winds out from the character. `dbgLayer` (ashuraWallpapers debugLayer) shows
+// one layer alone over the dark, for looking at it.
 vec3 layers(vec2 uv, float p, float ar, float s) {
     vec2 cc = boxCentre();
     vec4 f = fieldAt(uv);
     float ch = charAt(uv);
     float sdv = hasMask > 0.5 ? (f.b - 0.5) * 2.0 : 1.0;          // + outside, - inside (only near the edge)
     float depth = hasMask > 0.5 ? f.g : 1.0;                       // 0 on the outline, 1 deep inside
-    float rr = length((uv - cc) * vec2(ar, 1.0));
-    float maxR = length(vec2(max(cc.x, 1.0 - cc.x) * ar, max(cc.y, 1.0 - cc.y))) + 0.12;
+    vec2 dd = (uv - cc) * vec2(ar, 1.0);
+    float rr = length(dd);
+    float maxR = length(vec2(max(cc.x, 1.0 - cc.x) * ar, max(cc.y, 1.0 - cc.y))) + 0.14;
+    float ang = atan(dd.y, dd.x) / (2.0 * PI) + 0.5;               // 0..1 round the character
+    float angS = fract(ang + s);                                   // where the spiral starts is different each time
     float wob = 0.05 * (noise(uv * vec2(ar, 1.0) * 3.5 + s * 17.0) - 0.5);
-    float r = rr + wob;
+    // the spiral: one turn is 0.30 further out; where the turn closes the front drops back over 6% of
+    // the angle instead of in one step, so the seam is a steep slope, not a notch
+    float spiral = 0.30 * (angS < 0.94 ? angS / 0.94 : (1.0 - angS) / 0.06);
+    float r = rr + wob + spiral;
     vec3 a = A(uv);
-    // 0 the old picture sinks into the dark
-    vec3 col = mix(a, vec3(luma(a)) * 0.30 + voidColour() * 0.5, smoothstep(0.0, 0.20, p));
-    // 1 the outline: a pen goes round the character
-    float ang = atan((uv.y - cc.y), (uv.x - cc.x) * ar) / (2.0 * PI) + 0.5;
+    vec3 dark = voidColour();
+    vec3 base = mix(a, vec3(luma(a)) * 0.30 + dark * 0.5, smoothstep(0.0, 0.20, p));
+    // 1 the outline
     float pen = smoothstep(0.02, 0.32, p) * 1.04;
-    float line = (1.0 - smoothstep(0.0, 0.05, abs(sdv) - 0.04)) * step(ang, pen) * hasMask;
-    // 2 flat tone inside the character, filling in from the outline
+    float line = (1.0 - smoothstep(0.0, 0.05, abs(sdv) - 0.04)) * step(ang, pen) * hasMask * (1.0 - smoothstep(0.55, 0.8, p));
+    // 2 flat tone inside
     float fillIn = smoothstep(0.12, 0.46, p) * 1.04;
-    vec3 flatTone = floor(B(uv) * 3.0 + 0.5) / 3.0;
-    col = mix(col, flatTone, ch * step(depth, fillIn));
-    col = mix(col, ink.rgb, line * 0.95 * (1.0 - smoothstep(0.55, 0.8, p)));
-    // 3 line art on paper, spreading out from the character
+    float m2 = ch * step(depth, fillIn);
+    vec3 c2 = floor(B(uv) * 3.0 + 0.5) / 3.0;
+    // 3 line art on paper
     vec3 paper = mix(vec3(0.93, 0.90, 0.83), ink.rgb, 0.10);
-    float e = smoothstep(0.12, 0.34, edgeB(uv));
-    vec3 art = mix(paper, mix(vec3(0.25, 0.22, 0.2), ember.rgb, 0.25), e * 0.9);
-    float r3 = smoothstep(0.26, 0.64, p) * (maxR + 0.1);
-    col = mix(col, art, 1.0 - smoothstep(r3 - 0.07, r3 + 0.01, r));
-    // 4 halftone dots in the colours of the picture
-    float r4 = smoothstep(0.42, 0.80, p) * (maxR + 0.1);
-    col = mix(col, halftone(uv), 1.0 - smoothstep(r4 - 0.07, r4 + 0.01, r));
-    // 5 the picture itself
-    float r5 = smoothstep(0.62, 1.0, p) * (maxR + 0.12);
-    float v5 = 1.0 - smoothstep(r5 - 0.08, r5 + 0.012, r);
+    vec3 c3 = mix(paper, mix(vec3(0.25, 0.22, 0.2), ember.rgb, 0.25), smoothstep(0.12, 0.34, edgeB(uv)) * 0.9);
+    float r3 = smoothstep(0.26, 0.64, p) * (maxR + 0.4);
+    float m3 = 1.0 - smoothstep(r3 - 0.08, r3 + 0.01, r);
+    // 4 halftone
+    vec3 c4 = halftone(uv);
+    float r4 = smoothstep(0.42, 0.80, p) * (maxR + 0.4);
+    float m4 = 1.0 - smoothstep(r4 - 0.08, r4 + 0.01, r);
+    // 5 the picture
+    float r5 = smoothstep(0.62, 1.0, p) * (maxR + 0.45);
+    float m5 = 1.0 - smoothstep(r5 - 0.09, r5 + 0.012, r);
+    if (dbgLayer > 0.5) {
+        vec3 col = dark;
+        if (dbgLayer < 1.5) col = mix(base, vec3(0.0), 0.0);
+        else if (dbgLayer < 2.5) col = mix(col, ink.rgb, line * 0.95);
+        else if (dbgLayer < 3.5) col = mix(col, c2, m2);
+        else if (dbgLayer < 4.5) col = mix(col, c3, m3);
+        else if (dbgLayer < 5.5) col = mix(col, c4, m4);
+        else col = mix(col, B(uv), m5);
+        return col;
+    }
+    vec3 col = base;
+    col = mix(col, c2, m2);
+    col = mix(col, ink.rgb, line * 0.95);
+    col = mix(col, c3, m3);
+    col = mix(col, c4, m4);
     if (p <= 0.0) return a;
     if (p >= 1.0) return B(uv);
-    return mix(col, B(uv), v5);
+    return mix(col, B(uv), m5);
 }
 
 void main() {
@@ -419,6 +434,7 @@ void main() {
     float ar = sw / sh;
     float s = fract(seed * 0.1371);
     s0 = s;
+    dbgLayer = dbg;
     GRAIN = max(1.5, 5.0 * min(sw, 1920.0) / 1920.0);
     int k = int(fx + 0.5);
     vec3 c;
@@ -427,11 +443,11 @@ void main() {
     else if (k == 2) c = ripple(uv, t, ar, s);
     else if (k == 3) c = squares(uv, t, ar, s);
     else if (k == 4) c = shatter(uv, t, ar, s);
-    else if (k == 5) c = grains(uv, 0);
+    else if (k == 5) c = dust(uv);
     else if (k == 6) c = sketch(uv, t, ar, s);
-    else if (k == 7) c = grains(uv, 1);
+    else if (k == 7) c = sand(uv);
     else if (k == 8) c = cutout(uv, t, ar, s);
     else if (k == 9) c = layers(uv, t, ar, s);
-    else c = grains(uv, 2);
+    else c = title(uv);
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * qt_Opacity;
 }

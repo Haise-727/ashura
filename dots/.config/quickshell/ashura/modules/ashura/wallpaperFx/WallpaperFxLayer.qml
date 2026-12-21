@@ -79,6 +79,7 @@ Item {
                 fx: AshuraWallpapers.fxIndex
                 t: AshuraWallpapers.t
                 seed: AshuraWallpapers.seed
+                dbg: AshuraWallpapers.dbgLayer
                 ember: AshuraWallpapers.ember
                 ink: AshuraWallpapers.ink
                 fracX: win.fracX; fracY: win.fracY
