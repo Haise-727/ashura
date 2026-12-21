@@ -240,12 +240,18 @@ Singleton {
     // The title change writes the wallpaper's name in big letters: its first word (for a
     // character, her first name is enough), and a few short Chinese and Japanese lines in the
     // wallpaper's mood, picked by its colour.
+    // old sayings, each with what it means (shown under it): "saying|meaning"
     readonly property var quotes: ({
-        warm: ["烈火燎原", "夕焼け小焼け", "灼熱の夢", "炎のように", "烽火连天", "朱夏の候", "日出江花红胜火"],
-        leaf: ["森羅万象", "山清水秀", "新緑の風", "万物生长", "木漏れ日", "青山不改", "草木皆兵"],
-        sea: ["碧海蓝天", "雨過天青", "星河滚烫", "蒼き空", "潮騒", "静水深流", "海内存知己"],
-        bloom: ["花落知多少", "夢幻泡影", "桜吹雪", "月下独酌", "紫電清霜", "朧月夜", "一花一世界"],
-        ash: ["一期一会", "月影", "寂静之间", "無常", "影は光の裏", "空山不见人", "沈黙は金"]
+        warm: ["烈火燎原|A fierce fire sweeping the plain", "夕焼け小焼け|Evening glow, sunset glow", "灼熱の夢|A scorching dream", "炎のように|Like a flame",
+            "烽火连天|Beacon fires reach the sky", "朱夏の候|The season of red summer", "日出江花红胜火|At sunrise the river flowers are redder than fire"],
+        leaf: ["森羅万象|All things in the universe", "山清水秀|Clear mountains, fair waters", "新緑の風|Wind of fresh green", "万物生长|All things grow",
+            "木漏れ日|Sunlight through the trees", "青山不改|The green hills do not change", "草木皆兵|Every bush looks like a soldier"],
+        sea: ["碧海蓝天|Blue sea, blue sky", "雨過天青|The sky clears after rain", "星河滚烫|The star river burns", "蒼き空|The blue sky",
+            "潮騒|The sound of the tide", "静水深流|Still waters run deep", "海内存知己|A true friend anywhere in the seas"],
+        bloom: ["花落知多少|How many flowers have fallen", "夢幻泡影|Dream, illusion, bubble, shadow", "桜吹雪|A storm of cherry petals", "月下独酌|Drinking alone under the moon",
+            "紫電清霜|Purple lightning, clear frost", "朧月夜|A hazy moonlit night", "一花一世界|A world in a flower"],
+        ash: ["一期一会|One time, one meeting", "月影|Moonlight", "寂静之间|In the silence", "無常|Impermanence",
+            "影は光の裏|Shadow is the other side of light", "空山不见人|An empty mountain, no one in sight", "沈黙は金|Silence is golden"]
     })
     property string titleBig: ""
     property string titleSub: ""

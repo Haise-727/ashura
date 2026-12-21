@@ -60,10 +60,13 @@ Item {
         width: Math.min(card.width * 0.20, 300); height: 3
         color: card.tint
     }
-    // one old saying, big, on the right
+    // one old saying, big, on the right, and what it means in small letters under it
+    readonly property string saying: lines.length > 0 ? String(lines[0]).split("|")[0] : ""
+    readonly property string meaning: lines.length > 0 ? (String(lines[0]).split("|")[1] ?? "") : ""
     Text {
-        visible: card.lines.length > 0
-        text: card.lines.length > 0 ? card.lines[0] : ""
+        id: sayingText
+        visible: card.saying !== ""
+        text: card.saying
         color: card.soft
         font.family: "Noto Serif CJK JP"
         font.weight: Font.Bold
@@ -71,11 +74,23 @@ Item {
         fontSizeMode: Text.Fit
         minimumPixelSize: 40
         width: card.width * 0.29
-        height: card.height * 0.5
+        height: card.height * 0.3
         x: card.width * 0.69
-        y: card.height * 0.5 - height / 2
+        y: card.height * 0.5 - height * 0.7
         verticalAlignment: Text.AlignVCenter
-        lineHeight: 1.05
+        renderType: Text.QtRendering
+    }
+    Text {
+        visible: card.meaning !== ""
+        text: card.meaning
+        color: card.soft
+        opacity: 0.85
+        font.family: Appearance.font.family.title
+        font.pixelSize: card.height * 0.04
+        wrapMode: Text.WordWrap
+        width: card.width * 0.27
+        x: card.width * 0.69 + 4
+        y: sayingText.y + sayingText.height * 0.5 + sayingText.paintedHeight / 2 + 10
         renderType: Text.QtRendering
     }
 }
