@@ -140,44 +140,10 @@ def firefox(c):
   --ash-sel: {c['secondary_container']};
   --ash-on-sel: {c['on_secondary_container']};
 }}"""
-    chrome = css_vars + """
-:root {
-  --toolbar-bgcolor: var(--ash-bar) !important;
-  --toolbar-color: var(--ash-fg) !important;
-  --toolbar-field-background-color: var(--ash-field) !important;
-  --toolbar-field-color: var(--ash-fg) !important;
-  --toolbar-field-focus-background-color: var(--ash-field) !important;
-  --toolbar-field-focus-color: var(--ash-fg) !important;
-  --toolbar-field-border-color: transparent !important;
-  --toolbar-field-focus-border-color: var(--ash-accent) !important;
-  --lwt-accent-color: var(--ash-bg) !important;
-  --lwt-text-color: var(--ash-fg) !important;
-  --tab-selected-bgcolor: var(--ash-field) !important;
-  --tab-selected-textcolor: var(--ash-fg) !important;
-  --tab-loading-fill: var(--ash-accent) !important;
-  --sidebar-background-color: var(--ash-bg) !important;
-  --sidebar-text-color: var(--ash-fg) !important;
-  --arrowpanel-background: var(--ash-field) !important;
-  --arrowpanel-color: var(--ash-fg) !important;
-  --arrowpanel-border-color: var(--ash-line) !important;
-  --urlbar-box-bgcolor: var(--ash-field) !important;
-  --urlbar-box-text-color: var(--ash-fg) !important;
-  --focus-outline-color: var(--ash-accent) !important;
-  --button-primary-bgcolor: var(--ash-accent) !important;
-  --button-primary-color: var(--ash-on-accent) !important;
-}
-#navigator-toolbox, #nav-bar, #TabsToolbar, #PersonalToolbar, #sidebar-box {
-  background-color: var(--ash-bar) !important;
-  border-color: var(--ash-line) !important;
-}
-.tab-background[selected] { background-color: var(--ash-field) !important; }
-#urlbar[breakout][breakout-extend] > #urlbar-background {
-  background-color: var(--ash-field) !important;
-}
-.urlbarView-row[selected], .urlbarView-row:hover {
-  background-color: var(--ash-sel) !important;
-  color: var(--ash-on-sel) !important;
-}"""
+    # The browser chrome colours come live from the Dynamic Theme add-on (firefox_theme.json). Firefox reads
+    # userChrome.css only at start, so colours set here would go stale and override the live theme: keep only
+    # the variables, for anything that wants them.
+    chrome = css_vars
     content = css_vars + """
 @-moz-document url-prefix("about:") {
   :root {
@@ -188,8 +154,6 @@ def firefox(c):
     --in-content-primary-button-text-color: var(--ash-on-accent) !important;
     --in-content-accent-color: var(--ash-accent) !important;
     --in-content-border-color: var(--ash-line) !important;
-    --newtab-background-color: var(--ash-bar) !important;
-    --newtab-text-primary-color: var(--ash-fg) !important;
   }
 }"""
     # Live browser colours: the Dynamic Theme add-on reads this file through
