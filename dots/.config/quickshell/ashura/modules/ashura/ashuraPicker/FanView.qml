@@ -419,9 +419,9 @@ Item {
             }
         }
         Column {
-            // on the half of the disc that is on the screen
-            x: 84 - width / 2 + Math.cos(hd.value) * 6
-            y: 84 - height / 2 + Math.sin(hd.value) * 6
+            // centred in the dial
+            x: 84 - width / 2
+            y: 84 - height / 2
             spacing: -2
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
