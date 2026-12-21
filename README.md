@@ -220,7 +220,7 @@ words and the file name picks one, so a wallpaper always gets the same one:
 | pink | 花 flower, 姫 princess, 桃 peach, 春 spring |
 | grey | 影 shadow, 無 nothing, 灰 ash, 霧 mist, 闇 darkness, 死 death, 虚 void, 黒 black, 白 white, 静 silence |
 
-The folder is never used. The three small lines on the right are old sayings picked by the
+The folder is never used. The one saying on the right is an old saying picked by the
 picture's colour. They do not come from the file name. What they mean:
 
 | colour | sayings |

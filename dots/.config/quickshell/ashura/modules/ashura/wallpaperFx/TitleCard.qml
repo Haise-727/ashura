@@ -3,8 +3,8 @@ import qs.services
 import qs.modules.common
 import QtQuick
 
-// The title change's letters: the character's name big on the left, one word to a line (or one kanji for the colour when the file name has no name), and a few short
-// Chinese and Japanese lines in a column on the right, in the colours of the new palette.
+// The title change's letters: the character's name big on the left, one word to a line (or one kanji for the colour when the file name has no name), and one short
+// Chinese or Japanese saying, big, on the right, in the colours of the new palette.
 // It is drawn once into a texture (WallpaperFxLayer's ShaderEffectSource) and the shader
 // turns it to sand; nothing here is ever shown directly.
 Item {
@@ -60,24 +60,22 @@ Item {
         width: Math.min(card.width * 0.20, 300); height: 3
         color: card.tint
     }
-    Column {
-        x: card.width * 0.72
+    // one old saying, big, on the right
+    Text {
+        visible: card.lines.length > 0
+        text: card.lines.length > 0 ? card.lines[0] : ""
+        color: card.soft
+        font.family: "Noto Serif CJK JP"
+        font.weight: Font.Bold
+        font.pixelSize: card.height * 0.11
+        fontSizeMode: Text.Fit
+        minimumPixelSize: 40
+        width: card.width * 0.29
+        height: card.height * 0.5
+        x: card.width * 0.69
         y: card.height * 0.5 - height / 2
-        spacing: card.height * 0.018
-        Repeater {
-            model: card.lines
-            delegate: Text {
-                required property string modelData
-                required property int index
-                text: modelData
-                color: card.soft
-                opacity: 1 - index * 0.18
-                font.family: "Noto Serif CJK JP"
-                font.weight: index === 0 ? Font.Bold : Font.Normal
-                font.pixelSize: card.height * (index === 0 ? 0.075 : 0.05)
-                font.letterSpacing: card.height * 0.01
-                renderType: Text.QtRendering
-            }
-        }
+        verticalAlignment: Text.AlignVCenter
+        lineHeight: 1.05
+        renderType: Text.QtRendering
     }
 }
