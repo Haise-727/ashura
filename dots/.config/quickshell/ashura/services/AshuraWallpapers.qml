@@ -183,7 +183,7 @@ Singleton {
         { key: "sketch", speed: "standard", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
         { key: "sand", speed: "long", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
         { key: "cutout", speed: "standard", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
-        { key: "layers", speed: "standard", name: "Layered outline", note: "the outline, then several render styles over it, overlapping, then the whole picture" },
+        { key: "layers", speed: "long", name: "Layered outline", note: "the outline, then several render styles over it, overlapping, then the whole picture" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
     // The picker's looks, in the order of its bar and keys 1 to 5
@@ -253,16 +253,27 @@ Singleton {
         "girl", "boy", "woman", "man", "lady", "anime", "picture", "wallpaper", "art", "image", "photo",
         "pink", "blue", "red", "white", "black", "green", "purple", "silver", "golden", "gold", "dark", "light",
         "haired", "eyed", "long", "short", "cute", "beautiful", "lonely", "young", "little", "big"]
+    // What a picture with no name in its file name is called instead: one word in kanji, by its colour
+    // (hue bins 0 to 11 are red, orange, yellow, lime, green, teal, cyan, azure, blue, violet, magenta, pink)
+    readonly property var colourWords: ["血", "炎", "光", "葉", "森", "翠", "海", "空", "蒼", "夢", "桜", "花"]
+    readonly property var greyWords: ["影", "無", "灰", "霧"]
+    // The name is the capitalised words at the start of the file name (Hatsune Miku playing a winged
+    // piano gives HATSUNE MIKU), at most three, each on its own line. A file name that does not start
+    // with one (pink haired girl lying in flowers) gets a colour word instead.
     function titleFor(path) {
         const it = WallIndex.byPath[path];
         const file = path.split("/").pop().replace(/\.[^.]+$/, "");
-        const words = file.split(/[\s_\-.]+/).filter(w => w.length > 0);
+        const words = file.split(/[\s_]+/).filter(w => w.length > 0);
         const plain = w => root.plainWords.indexOf(w.toLowerCase()) >= 0;
-        // a name is a capitalised word that is not a plain one (Amiya, Hu Tao's Hu); else the folder
-        let first = words.find((w, i) => !plain(w) && (i === 0 || /^[A-Z\u00C0-\u024F]/.test(w)) && /^[A-Z\u00C0-\u024F0-9]/.test(w));
-        if (!first) {
-            const folder = (it?.folder ?? "").split("/").pop();
-            first = folder && ["wallpapers", "live", "recoloured", "qa"].indexOf(folder.toLowerCase()) < 0 ? folder : (words.find(w => !plain(w)) ?? words[0] ?? file);
+        const named = w => !plain(w) && /^[A-Z\u00C0-\u024F0-9]/.test(w);
+        const lead = [];
+        for (const w of words) { if (!named(w) || lead.length >= 3) break; lead.push(w); }
+        let first;
+        if (lead.length > 0) first = lead.join("\n");
+        else {
+            let k = 7;
+            for (const c of file) k = (k * 31 + c.charCodeAt(0)) >>> 0;
+            first = !it || it.hue === 99 ? root.greyWords[k % root.greyWords.length] : root.colourWords[Math.max(0, Math.min(11, it.hue))];
         }
         const hue = it ? it.hue : 99;
         const mood = hue === 99 ? "ash" : hue <= 2 ? "warm" : hue <= 5 ? "leaf" : hue <= 8 ? "sea" : "bloom";

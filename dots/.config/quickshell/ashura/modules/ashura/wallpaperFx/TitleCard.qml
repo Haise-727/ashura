@@ -3,7 +3,7 @@ import qs.services
 import qs.modules.common
 import QtQuick
 
-// The title change's letters: the wallpaper's first word big on the left, and a few short
+// The title change's letters: the character's name big on the left, one word to a line (or one kanji for the colour when the file name has no name), and a few short
 // Chinese and Japanese lines in a column on the right, in the colours of the new palette.
 // It is drawn once into a texture (WallpaperFxLayer's ShaderEffectSource) and the shader
 // turns it to sand; nothing here is ever shown directly.
@@ -14,25 +14,27 @@ Item {
     property color tint: "white"
     property color soft: "white"
 
+    readonly property bool cjk: /[\u3040-\u30ff\u4e00-\u9fff]/.test(big)
     Text {
         id: word
         text: card.big
         color: card.tint
-        font.family: Appearance.font.family.title
+        font.family: card.cjk ? "Noto Serif CJK JP" : Appearance.font.family.title
         font.weight: Font.Black
-        font.pixelSize: card.height * 0.30
+        font.pixelSize: card.height * (card.cjk ? 0.40 : 0.22)
+        lineHeight: 0.92
         fontSizeMode: Text.Fit
         minimumPixelSize: 40
-        width: card.width * 0.58
-        height: card.height * 0.34
+        width: card.width * 0.60
+        height: card.height * 0.66
         x: card.width * 0.07
-        y: card.height * 0.5 - height * 0.62
+        y: card.height * 0.5 - height / 2
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         renderType: Text.QtRendering
     }
     Rectangle {
-        x: word.x + 4; y: word.y + word.height + 10
+        x: word.x + 4; y: word.y + word.height / 2 + word.paintedHeight / 2 + 14
         width: Math.min(card.width * 0.20, 300); height: 3
         color: card.tint
     }

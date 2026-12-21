@@ -50,7 +50,7 @@ Scope {
         AshuraWallpapers.applyPlain(path);
         closeAfterFan.restart();
     }
-    Timer { id: closeAfterFan; interval: 750; onTriggered: root.open = false }
+    Timer { id: closeAfterFan; interval: 500; onTriggered: root.open = false }
     function setStyle(name) {
         if (!AshuraWallpapers.lookOn(name)) return;
         AshuraWallpapers.pickerStyle = name;
@@ -63,7 +63,7 @@ Scope {
     }
 
     onOpenChanged: {
-        if (!open) { root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; return; }
+        if (!open) { root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
         WallIndex.scan();
         PaperMusic.refreshLinks();            // the note badges
         root.needCenter = true;
@@ -232,7 +232,7 @@ Scope {
         Loader {
             id: fanLoader
             anchors.fill: parent    // the whole screen: the hub sits on its edge
-            active: root.style === "fan"
+            active: root.style === "fan" && root.open     // fresh each time: no half-applied fan left behind
             sourceComponent: FanView {
                 Component.onCompleted: setItems(root.list)
                 onApplyRequested: path => root.applyFromFan(path)
@@ -375,7 +375,8 @@ Scope {
             // What the keys are, small, at the bottom
             StyledText {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
-                color: "white"; opacity: 0.7
+                color: "white"; opacity: root.view?.applied ? 0 : 0.7
+                Behavior on opacity { NumberAnimation { duration: 150 } }
                 font.pixelSize: Appearance.font.pixelSize.small
                 text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   C recolour   ·   1-5 look   ·   H fan hub")
             }

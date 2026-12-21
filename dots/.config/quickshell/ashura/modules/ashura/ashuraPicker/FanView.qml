@@ -96,6 +96,7 @@ Item {
         function onValueChanged() { if (!view.slid && intro.value > 0.26) { view.slid = true; view.placeHub(false); } }
     }
     property bool applying: false
+    property bool applied: false          // an apply has begun: the rest of the picker steps aside
     property string applyPath: ""
     readonly property real wFocus: wFocus0 + (2.4 - wFocus0) * open.value
     readonly property real grow: wFocus - wSmall
@@ -119,7 +120,7 @@ Item {
     // no other drawn change (this is the fan's own). The host closes the picker a moment after.
     function requestApply(path) {
         if (view.applying || path === "") return;
-        view.applying = true; view.applyPath = path;
+        view.applying = true; view.applied = true; view.applyPath = path;
         open.target = 1;
     }
     Connections {
@@ -231,13 +232,12 @@ Item {
                             // and turns with the wedge as it moves off it
                             // The screen's picture, framed exactly as the wallpaper is (ScreenPicture), set
                             // so that the chosen wedge shows it at its true place and size: opening the fan
-                            // to apply it is then no jump. A wedge off the axis shows it turned about the
-                            // hub and enlarged (the further, the more), so it covers the whole wedge.
+                            // to apply it is then no jump. Every wedge is a window on its own still picture:
+                            // opening a wedge reveals more of it, nothing moves or turns inside.
                             Item {
                                 x: 0; y: ey
                                 width: 0; height: 0
-                                rotation: -hd.value * 180 / Math.PI
-                                scale: 1 + 1.3 * (1 - w.near)
+                                rotation: -w.ctr * 180 / Math.PI      // upright: the wedge is a window on a still picture
                                 transformOrigin: Item.TopLeft
                                 ScreenPicture {
                                     id: thumbPic
@@ -296,6 +296,8 @@ Item {
         font.pixelSize: Appearance.font.pixelSize.huge
         font.weight: Font.DemiBold
         style: Text.Outline; styleColor: "#99000000"
+        width: Math.min(implicitWidth, view.width - 56)
+        elide: Text.ElideRight
         anchors {
             left: view.hubTx > view.width / 2 ? parent.left : undefined
             right: view.hubTx > view.width / 2 ? undefined : parent.right

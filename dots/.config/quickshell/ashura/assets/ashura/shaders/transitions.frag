@@ -168,7 +168,7 @@ vec3 shatter(vec2 uv, float p, float ar, float s) {
 // ---------------------------------------------------------------- sketch
 float lumaB(vec2 uv) { return dot(B(uv), vec3(0.299, 0.587, 0.114)); }
 float edgeB(vec2 uv) {
-    vec2 px = vec2(1.6 / sw, 1.6 / sh);
+    vec2 px = vec2(0.9 / sw, 0.9 / sh);
     float tl = lumaB(uv + vec2(-px.x, -px.y)), t = lumaB(uv + vec2(0.0, -px.y)), tr = lumaB(uv + vec2(px.x, -px.y));
     float l = lumaB(uv + vec2(-px.x, 0.0)), r = lumaB(uv + vec2(px.x, 0.0));
     float bl = lumaB(uv + vec2(-px.x, px.y)), b = lumaB(uv + vec2(0.0, px.y)), br = lumaB(uv + vec2(px.x, px.y));
@@ -187,7 +187,7 @@ vec3 sketch(vec2 uv, float p, float ar, float s) {
     float order = mix(0.25 + 0.75 * noise(uv * vec2(ar, 1.0) * 5.0 + s * 20.0), 0.0 + 0.3 * noise(uv * vec2(ar, 1.0) * 9.0), ch);
     float drawP = clamp((p - 0.10) / 0.42, 0.0, 1.0);
     float on = smoothstep(order - 0.02, order + 0.02, drawP * 1.05);
-    float e = smoothstep(0.12, 0.34, edgeB(uv));
+    float e = smoothstep(0.10, 0.30, edgeB(uv));
     col = mix(col, pen, e * on * 0.85);
     // the colour fills in as a blot that spreads out from the character (or the middle)
     vec2 d = (uv - vec2(0.5, 0.5)) * vec2(ar, 1.0);
@@ -231,7 +231,7 @@ vec4 gatherDir(vec2 P, bool leave, int src, int grp, vec2 dir, float len, float 
             vec2 cuv = (cell + 0.5) * GRAIN / vec2(sw, sh);
             if (!onScreen(cuv)) continue;
             if (grp != 0) {
-                float ch = charAt(cuv);
+                float ch = charAt(home / vec2(sw, sh));            // per pixel: the silhouette's edge is not blocky
                 if (hasMask > 0.5 && ((grp == 1 && ch < 0.5) || (grp == 2 && ch > 0.5))) continue;
                 if (hasMask < 0.5 && grp == 1) continue;
             }
@@ -240,7 +240,7 @@ vec4 gatherDir(vec2 P, bool leave, int src, int grp, vec2 dir, float len, float 
             if (abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
             if (!leave && qc <= 0.0) continue;
             vec2 huv = home / vec2(sw, sh);
-            float a = leave ? 1.0 - smoothstep(0.5, 1.0, qc) : smoothstep(0.0, 0.3, qc);
+            float a = leave ? 1.0 - smoothstep(0.5, 1.0, qc) : smoothstep(0.0, 0.14, qc);
             if (src == 0) { if (a > 0.0) return vec4(A(huv), a); continue; }
             if (src == 1) return vec4(B(huv), a);
             vec4 tx = texture(titleTex, huv);
@@ -276,10 +276,10 @@ vec3 title(vec2 uv) {
     vec2 d1 = vec2(s0 < 0.5 ? 1.0 : -1.0, 0.0), d2 = -d1;
     float L = 0.10 * sw;
     vec3 col = voidColour();
-    col = over(col, t < 0.5 ? gatherDir(P, false, 2, 0, d2, L, 0.16, 0.12, 0.10)       // the name builds
-                            : gatherDir(P, true, 2, 0, d1, L * 1.3, 0.50, 0.14, 0.12));  // and disintegrates
     col = over(col, gatherDir(P, false, 1, 2, d1, L, 0.66, 0.22, 0.10));               // the background builds last
     if (hasMask > 0.5) col = over(col, gatherDir(P, false, 1, 1, d2, L, 0.16, 0.12, 0.10)); // with the character
+    col = over(col, t < 0.5 ? gatherDir(P, false, 2, 0, d2, L, 0.16, 0.12, 0.10)       // the name builds, on top of it
+                            : gatherDir(P, true, 2, 0, d1, L * 1.3, 0.50, 0.14, 0.12));  // and disintegrates
     return over(col, gatherDir(P, true, 0, 0, d1, L, 0.0, 0.12, 0.10));                // the old picture goes first
 }
 
@@ -358,7 +358,7 @@ vec3 cutout(vec2 uv, float p, float ar, float s) {
     float u = smoothstep(0.30, 0.60, p);                       // the character steps out
     vec2 uvc = cc + (uv - cc) / (0.90 + 0.10 * u);
     vec4 f = fieldAt(uvc);
-    float inC = hasMask > 0.5 ? (1.0 - smoothstep(0.495, 0.505, f.b)) * u : 0.0;
+    float inC = hasMask > 0.5 ? (1.0 - smoothstep(0.47, 0.53, f.b)) * u : 0.0;
     vec3 col = mix(dimA, B(uvc), inC);
     // a frame round it, and a soft shadow outside the frame
     float band = hasMask > 0.5 ? 1.0 - smoothstep(0.0, 0.02, abs(f.b - 0.5) - 0.035) : 0.0;
@@ -376,12 +376,11 @@ vec3 cutout(vec2 uv, float p, float ar, float s) {
 }
 
 // ---------------------------------------------------------------- layered outline
-// After skwd-wall's drawing change. Everything starts from one point on the character (its
-// head): a ring and cross-hairs mark it, a pen draws the outline from it, then the picture is
-// made again in five layers, each one drawn the same way: first over the character, spreading
-// sideways from that point in a slanted horizontal front, then, once the character is done and a
-// moment later, over the background from the same point. The next layer starts a little after
-// the character of the one before is finished (it does not wait for the whole screen).
+// After skwd-wall's drawing change. Everything is drawn from one point on the character (its
+// head) in five layers, each in a slanted horizontal front spreading sideways from that point:
+// first over the character, then, when that is done, over the background, while the next
+// layer already starts on the character. A staircase: layer k's background and layer k+1's
+// character run together.
 //   1 the outline, blue, 2 one flat colour with the outline, 3 line art (black on the character,
 //   blue on the background), 4 pastel watercolour, 5 the picture.
 // `dbgLayer` (ashuraWallpapers debugLayer N, 1 to 5; 0 = all) shows one layer alone.
@@ -389,15 +388,19 @@ vec2 originPoint() {
     if (hasMask > 0.5) return vec2((charBox.x + charBox.z) * 0.5, charBox.y + 0.14 * (charBox.w - charBox.y));
     return vec2(0.5, 0.40);
 }
-// the reveal of one layer at this pixel: the character from s, the background from sb
-float layerReveal(float h, float maxH, float isChar, float s, float lc, float sb, float lb) {
-    float u = isChar > 0.5 ? clamp((t - s) / lc, 0.0, 1.0) : clamp((t - sb) / lb, 0.0, 1.0);
+// the reveal of layer k (1 to 5) at this pixel: its character part runs first, and its background
+// part starts when the character part is done, which is also when the next layer's character
+// part starts. So the layers follow each other down a staircase.
+const float LT0 = 0.08, LCH = 0.15, LBG = 0.17;
+float layerReveal(float h, float maxH, float ch, float k) {
+    float uc = clamp((t - (LT0 + LCH * (k - 1.0))) / LCH, 0.0, 1.0);
+    float ub = clamp((t - (LT0 + LCH * k)) / LBG, 0.0, 1.0);
+    float u = mix(ub, uc, ch);
     float front = u * (maxH + 0.12);
     return 1.0 - smoothstep(front - 0.04, front + 0.004, h);
 }
 vec3 layers(vec2 uv, float p, float ar, float s) {
     vec2 o = originPoint();
-    vec2 cc = hasMask > 0.5 ? (charBox.xy + charBox.zw) * 0.5 : vec2(0.5);
     vec4 f = fieldAt(uv);
     float ch = charAt(uv);
     float sdv = hasMask > 0.5 ? (f.b - 0.5) * 2.0 : 1.0;
@@ -410,55 +413,47 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     vec3 paper = mix(vec3(0.95, 0.94, 0.92), ink.rgb, 0.06);
 
     // 0 the old picture goes grey and dark under it all
-    vec3 base = mix(a, vec3(luma(a)) * 0.30 + dark * 0.5, smoothstep(0.0, 0.18, p));
+    vec3 base = mix(a, vec3(luma(a)) * 0.30 + dark * 0.5, smoothstep(0.0, 0.14, p));
 
-    // 1 the origin marker and the outline drawn from it
-    float ringR = 0.075;
-    float marker = 0.0;
-    vec2 dm = (uv - o) * vec2(ar, 1.0);
-    float rm = length(dm);
-    float mAppear = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.22, 0.34, p));
-    marker = (1.0 - smoothstep(0.0, 0.004, abs(rm - ringR))) + (1.0 - smoothstep(0.0, 0.0025, abs(dm.x))) * step(abs(dm.y), 0.20)
-           + (1.0 - smoothstep(0.0, 0.0025, abs(dm.y))) * step(abs(dm.x), 0.20);
-    marker = clamp(marker, 0.0, 1.0) * mAppear * 0.8;
-    float angO = atan((o.y - cc.y), (o.x - cc.x) * ar);
-    float angP = fract((atan((uv.y - cc.y), (uv.x - cc.x) * ar) - angO) / (2.0 * PI));
-    float penP = smoothstep(0.10, 0.34, p) * 1.04;
-    float outline = (1.0 - smoothstep(0.0, 0.05, abs(sdv) - 0.04)) * step(angP, penP) * hasMask * (1.0 - smoothstep(0.62, 0.84, p));
+    float m1 = layerReveal(h, maxH, ch, 1.0);
+    float m2 = layerReveal(h, maxH, ch, 2.0);
+    float m3 = layerReveal(h, maxH, ch, 3.0);
+    float m4 = layerReveal(h, maxH, ch, 4.0);
+    float m5 = layerReveal(h, maxH, ch, 5.0);
+    float mc3 = layerReveal(h, maxH, 1.0, 3.0);          // the character's own line art hides the plain outline
 
+    // 1 the outline: blue round the character, and the strong lines of the background in blue
+    float e = edgeB(uv);
+    float outline = (1.0 - smoothstep(0.0, 0.04, abs(sdv) - 0.03)) * hasMask;
+    float lnB = smoothstep(0.34, 0.70, e);
+    vec3 c1 = mix(base, pen, clamp(mix(lnB * 0.8, outline, ch), 0.0, 1.0));
     // 2 one flat colour, with the outline round the character
-    float m2 = layerReveal(h, maxH, ch, 0.12, 0.20, 0.30, 0.20);
-    vec3 c2 = paper;
-    // 3 line art
-    float m3 = layerReveal(h, maxH, ch, 0.30, 0.18, 0.46, 0.22);
-    float ln = smoothstep(0.12, 0.34, edgeB(uv));
-    vec3 c3 = mix(paper, ch > 0.5 ? vec3(0.10, 0.10, 0.12) : pen, ln * 0.92);
+    vec3 c2 = mix(paper, pen, outline * ch);
+    // 3 line art (black on the character, blue on the background), thin
+    float ln = smoothstep(0.10, 0.30, e);
+    vec3 c3 = mix(paper, ch > 0.5 ? vec3(0.10, 0.10, 0.12) : pen, ln * 0.90);
     // 4 pastel watercolour: the picture softened towards white, in uneven patches
-    float m4 = layerReveal(h, maxH, ch, 0.48, 0.16, 0.62, 0.22);
     float blot = fbm(uv * vec2(ar, 1.0) * 6.0 + s * 13.0);
     vec3 q4 = floor(b * 4.0 + 0.5) / 4.0;
     vec3 c4 = mix(paper, mix(q4, b, 0.35), mix(0.45, 0.80, smoothstep(0.30, 0.70, blot)));
-    c4 = mix(c4, vec3(0.08, 0.08, 0.10), ln * (ch > 0.5 ? 0.70 : 0.0)) ;
-    c4 = mix(c4, pen, ln * (ch > 0.5 ? 0.0 : 0.45));
-    // 5 the picture
-    float m5 = layerReveal(h, maxH, ch, 0.66, 0.14, 0.76, 0.24);
+    c4 = mix(c4, vec3(0.08, 0.08, 0.10), ln * (ch > 0.5 ? 0.60 : 0.0));
+    c4 = mix(c4, pen, ln * (ch > 0.5 ? 0.0 : 0.40));
 
+    vec3 col;
     if (dbgLayer > 0.5) {
-        vec3 col = dark;
-        if (dbgLayer < 1.5) col = base;
-        else if (dbgLayer < 2.5) col = mix(col, pen, clamp(outline + marker, 0.0, 1.0));
-        else if (dbgLayer < 3.5) { col = mix(col, c2, m2); col = mix(col, pen, outline * m2); }
-        else if (dbgLayer < 4.5) col = mix(col, c3, m3);
-        else if (dbgLayer < 5.5) col = mix(col, c4, m4);
+        col = dark;
+        if (dbgLayer < 1.5) col = mix(col, c1, m1);
+        else if (dbgLayer < 2.5) col = mix(col, c2, m2);
+        else if (dbgLayer < 3.5) col = mix(col, c3, m3);
+        else if (dbgLayer < 4.5) col = mix(col, c4, m4);
         else col = mix(col, b, m5);
         return col;
     }
-    vec3 col = base;
+    col = mix(base, c1, m1);
     col = mix(col, c2, m2);
+    col = mix(col, pen, clamp(outline, 0.0, 1.0) * ch * m2 * (1.0 - mc3));   // the outline stays through the flat layer
     col = mix(col, c3, m3);
     col = mix(col, c4, m4);
-    col = mix(col, pen, clamp(outline, 0.0, 1.0) * 0.95);
-    col = mix(col, pen, marker);
     if (p <= 0.0) return a;
     if (p >= 1.0) return b;
     return mix(col, b, m5);

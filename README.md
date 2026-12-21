@@ -191,6 +191,20 @@ get an outline (the model finds a building or a field) goes in
 `~/.config/wallfx/sin-perfil`, one file name per line; it then spreads in
 instead.
 
+### File names and the title change
+
+The title change writes the character's name big on the left. It reads the name from the
+file name: the capitalised words at the start, at most three, stop at the first lower case
+word. So `Hatsune Miku playing a winged piano.jpg` shows HATSUNE and MIKU on two lines,
+`Kirito and Asuna lying together.jpg` shows KIRITO, and `Amiya at dawn.jpg` shows AMIYA.
+
+A file name that does not start with a name (`pink haired girl in flowers.jpg`, or one
+that starts with a word like girl, the or a colour) gets one kanji for the picture's
+colour instead: red 血, orange 炎, yellow 光, lime 葉, green 森, teal 翠, cyan 海, azure 空,
+blue 蒼, violet 夢, magenta 桜, pink 花, and 影 無 灰 霧 for grey. The folder is never used.
+The few small lines on the right are short Chinese and Japanese sayings picked by the
+picture's colour; they do not come from the file name.
+
 ## Wallpaper picker
 
 Super+Shift+W opens it over the desktop. Arrow keys move, Enter applies, Esc closes.

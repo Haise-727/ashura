@@ -550,6 +550,17 @@ def sc_ring():
     r = subprocess.run(["python3", "-c", "import sys;from PIL import Image,ImageStat;im=Image.open(sys.argv[1]).convert('L').resize((96,54));print(ImageStat.Stat(im).stddev[0])", p], capture_output=True, text=True)
     check("and the screen is not blank", float(r.stdout or 0) > 8, r.stdout.strip())
     close_picker()
+    # a search is cleared when the picker closes; the fan comes back fresh after an apply
+    open_picker("slices"); key("slash"); time.sleep(0.3)
+    run("wtype", "qa"); time.sleep(0.6)
+    check("typing filters before closing", picker()["count"] < 22 if picker()["count"] else True)
+    close_picker(); open_picker("slices")
+    check("a search does not come back when it opens again", picker()["count"] >= 22, f"count {picker()['count']}")
+    close_picker(); open_picker("fan"); key("Return"); time.sleep(2.2)
+    open_picker("fan"); time.sleep(0.5)
+    check("the fan opens fresh after applying", picker()["open"] and picker()["view"].get("ok", True))
+    p2 = shot("fan-reopen")
+    close_picker()
     # colour rail click moves the selection
     open_picker("slices")
     i0 = picker()["view"]["index"]

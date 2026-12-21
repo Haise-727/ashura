@@ -107,7 +107,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v10.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v13.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {
