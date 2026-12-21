@@ -91,3 +91,6 @@ else
 fi
 
 # apply_qt & # Qt theming is already handled by kde-material-colors
+
+# Other apps (Luciole, Firefox, VS Code, Spotify) follow the same palette.
+python3 "$SCRIPT_DIR/app_colors.py" 2>/dev/null &
