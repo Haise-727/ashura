@@ -243,15 +243,28 @@ Singleton {
     // old sayings, each with what it means (shown under it): "saying|meaning"
     readonly property var quotes: ({
         warm: ["烈火燎原|A fierce fire sweeping the plain", "夕焼け小焼け|Evening glow, sunset glow", "灼熱の夢|A scorching dream", "炎のように|Like a flame",
-            "烽火连天|Beacon fires reach the sky", "朱夏の候|The season of red summer", "日出江花红胜火|At sunrise the river flowers are redder than fire"],
+            "烽火连天|Beacon fires reach the sky", "朱夏の候|The season of red summer", "日出江花红胜火|At sunrise the river flowers are redder than fire",
+            "火树银花|Fire trees and silver flowers: a dazzling night of lights", "红日东升|The red sun rises in the east", "星火燎原|One spark can start a prairie fire",
+            "夕阳无限好|The setting sun is endlessly lovely", "朝焼け|Morning glow", "熱血|Hot blood: passion", "浴火重生|Reborn from the fire",
+            "如日中天|Like the sun at noon: at the peak", "红尘|The red dust: the mortal world", "炎天下|Under the blazing sky", "赤心|A sincere heart"],
         leaf: ["森羅万象|All things in the universe", "山清水秀|Clear mountains, fair waters", "新緑の風|Wind of fresh green", "万物生长|All things grow",
-            "木漏れ日|Sunlight through the trees", "青山不改|The green hills do not change", "草木皆兵|Every bush looks like a soldier"],
+            "木漏れ日|Sunlight through the trees", "青山不改|The green hills do not change", "草木皆兵|Every bush looks like a soldier",
+            "绿水青山|Green waters, green mountains", "生生不息|Life that never stops", "春风化雨|Spring wind turns to rain", "柳暗花明|Willows dark, flowers bright: hope after a hard turn",
+            "若葉|Young leaves", "風薫る|A scented breeze", "草长莺飞|Grass grows, orioles fly", "郁郁葱葱|Lush and green", "山高水长|High mountains, long rivers",
+            "一叶知秋|One leaf tells you autumn has come", "緑陰|The shade of green trees"],
         sea: ["碧海蓝天|Blue sea, blue sky", "雨過天青|The sky clears after rain", "星河滚烫|The star river burns", "蒼き空|The blue sky",
-            "潮騒|The sound of the tide", "静水深流|Still waters run deep", "海内存知己|A true friend anywhere in the seas"],
+            "潮騒|The sound of the tide", "静水深流|Still waters run deep", "海内存知己|A true friend anywhere in the seas",
+            "海阔天空|Wide sea, open sky", "波光粼粼|Sparkling ripples", "青い鳥|The blue bird", "天高云淡|High sky, thin clouds", "万里无云|Ten thousand miles without a cloud",
+            "水天一色|Water and sky, one colour", "乘风破浪|Ride the wind, break the waves", "凪|Calm", "蒼穹|The vault of heaven", "澄み渡る|Clear and far-reaching", "深海|The deep sea"],
         bloom: ["花落知多少|How many flowers have fallen", "夢幻泡影|Dream, illusion, bubble, shadow", "桜吹雪|A storm of cherry petals", "月下独酌|Drinking alone under the moon",
-            "紫電清霜|Purple lightning, clear frost", "朧月夜|A hazy moonlit night", "一花一世界|A world in a flower"],
+            "紫電清霜|Purple lightning, clear frost", "朧月夜|A hazy moonlit night", "一花一世界|A world in a flower",
+            "花好月圆|Flowers in bloom, a full moon: perfect happiness", "春暖花开|Spring is warm, flowers open", "花鳥風月|Flowers, birds, wind, moon: the beauty of nature",
+            "散る桜|Falling cherry blossoms", "夜桜|Cherry blossoms at night", "月明星稀|The moon is bright, the stars are few", "儚い|Fleeting",
+            "紫气东来|Purple air comes from the east: a good omen", "水月镜花|Moon in water, flower in a mirror: an illusion", "夢の跡|Traces of a dream", "繁花似锦|Flowers like brocade", "月光如水|Moonlight like water"],
         ash: ["一期一会|One time, one meeting", "月影|Moonlight", "寂静之间|In the silence", "無常|Impermanence",
-            "影は光の裏|Shadow is the other side of light", "空山不见人|An empty mountain, no one in sight", "沈黙は金|Silence is golden"]
+            "影は光の裏|Shadow is the other side of light", "空山不见人|An empty mountain, no one in sight", "沈黙は金|Silence is golden",
+            "万籁俱寂|Every sound is silent", "諸行無常|All things pass", "空即是色|Emptiness is form", "心如止水|A heart like still water", "静中有动|Motion within stillness",
+            "雨音|The sound of the rain", "霧の中|In the mist", "夜の帳|The veil of night", "風花|Snowflakes drifting on the wind", "曇り空|A cloudy sky", "孤独|Solitude", "闇夜|A dark night"]
     })
     property string titleBig: ""
     property string titleSub: ""
@@ -268,20 +281,21 @@ Singleton {
     // (hue bins 0 to 11 are red, orange, yellow, lime, green, teal, cyan, azure, blue, violet, magenta, pink)
     // one list for each hue bin; a file name picks one by its letters, so the same wallpaper always gets the same word
     readonly property var colourWords: [
-        ["血|BLOOD", "紅|CRIMSON", "朱|VERMILION", "怒|RAGE"],
-        ["炎|FIRE", "焔|FLAME", "燃|BURN", "暁|DAWN", "夕|EVENING"],
-        ["光|LIGHT", "金|GOLD", "陽|SUN", "輝|RADIANCE"],
-        ["葉|LEAF", "芽|SPROUT", "若|YOUTH", "風|WIND"],
-        ["森|FOREST", "緑|GREEN", "樹|TREE", "命|LIFE"],
-        ["翠|JADE", "泉|SPRING", "苔|MOSS", "静|STILLNESS"],
-        ["海|SEA", "波|WAVE", "氷|ICE", "潮|TIDE"],
-        ["空|SKY", "雲|CLOUD", "雨|RAIN", "雪|SNOW"],
-        ["蒼|AZURE", "夜|NIGHT", "星|STAR", "深|DEEP"],
-        ["夢|DREAM", "紫|VIOLET", "月|MOON", "幻|ILLUSION"],
-        ["桜|BLOSSOM", "艶|GLOSS", "恋|LOVE", "華|BLOOM"],
-        ["花|FLOWER", "姫|PRINCESS", "桃|PEACH", "春|SPRING"]
+        ["血|BLOOD", "紅|CRIMSON", "朱|VERMILION", "怒|RAGE", "緋|SCARLET", "烈|FIERCE", "熱|HEAT"],
+        ["炎|FIRE", "焔|FLAME", "燃|BURN", "暁|DAWN", "夕|EVENING", "橙|ORANGE", "灯|LAMP", "秋|AUTUMN", "暖|WARM"],
+        ["光|LIGHT", "金|GOLD", "陽|SUN", "輝|RADIANCE", "黄|YELLOW", "穂|GRAIN", "昼|DAYTIME"],
+        ["葉|LEAF", "芽|SPROUT", "若|YOUTH", "風|WIND", "新|FRESH", "草|GRASS"],
+        ["森|FOREST", "緑|GREEN", "樹|TREE", "命|LIFE", "林|GROVE", "山|MOUNTAIN", "蔓|VINE"],
+        ["翠|JADE", "泉|SPRING", "苔|MOSS", "静|STILLNESS", "湖|LAKE", "清|CLEAR", "水|WATER"],
+        ["海|SEA", "波|WAVE", "氷|ICE", "潮|TIDE", "川|RIVER", "涼|COOL", "露|DEW"],
+        ["空|SKY", "雲|CLOUD", "雨|RAIN", "雪|SNOW", "天|HEAVEN", "虹|RAINBOW", "朝|MORNING"],
+        ["蒼|AZURE", "夜|NIGHT", "星|STAR", "深|DEEP", "藍|INDIGO", "暗|DARK", "銀|SILVER", "宙|SPACE"],
+        ["夢|DREAM", "紫|VIOLET", "月|MOON", "幻|ILLUSION", "霞|HAZE", "暮|TWILIGHT", "魔|DEMON"],
+        ["桜|BLOSSOM", "艶|GLOSS", "恋|LOVE", "華|BLOOM", "美|BEAUTY", "魅|CHARM", "舞|DANCE"],
+        ["花|FLOWER", "姫|PRINCESS", "桃|PEACH", "春|SPRING", "蕾|BUD", "愛|AFFECTION"]
     ]
-    readonly property var greyWords: ["影|SHADOW", "無|NOTHING", "灰|ASH", "霧|MIST", "闇|DARKNESS", "死|DEATH", "虚|VOID", "黒|BLACK", "白|WHITE", "静|SILENCE"]
+    readonly property var greyWords: ["影|SHADOW", "無|NOTHING", "灰|ASH", "霧|MIST", "闇|DARKNESS", "死|DEATH", "虚|VOID", "黒|BLACK", "白|WHITE", "静|SILENCE",
+        "雨|RAIN", "雲|CLOUD", "夜|NIGHT", "骨|BONE", "冷|COLD", "孤|ALONE", "鋼|STEEL", "煙|SMOKE"]
     // The name is the capitalised words at the start of the file name (Hatsune Miku playing a winged
     // piano gives HATSUNE MIKU), at most three, each on its own line. A file name that does not start
     // with one (pink haired girl lying in flowers) gets a colour word instead.
@@ -295,6 +309,7 @@ Singleton {
         for (const w of words) { if (!named(w) || lead.length >= 3) break; lead.push(w); }
         let k = 7;
         for (const c of file) k = (k * 31 + c.charCodeAt(0)) >>> 0;
+        k = (Math.imul(k ^ (k >>> 15), 2246822519) >>> 0) >>> 3;           // spread similar names apart
         const pool = !it || it.hue === 99 ? root.greyWords : root.colourWords[Math.max(0, Math.min(11, it.hue))];
         const [kanji, gloss] = pool[k % pool.length].split("|");
         let first, sub;
@@ -308,7 +323,8 @@ Singleton {
         const hue = it ? it.hue : 99;
         const mood = hue === 99 ? "ash" : hue <= 2 ? "warm" : hue <= 5 ? "leaf" : hue <= 8 ? "sea" : "bloom";
         let h = 7;
-        for (const ch of file) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        for (const ch of file) h = (h * 131 + ch.charCodeAt(0)) >>> 0;
+        h = (Math.imul(h ^ (h >>> 13), 3266489917) >>> 0) >>> 3;
         const qpool = root.quotes[mood], out = [];
         for (let i = 0; out.length < 3 && i < 12; i++) {
             const q = qpool[(h + i * 3) % qpool.length];

@@ -201,35 +201,36 @@ Write the scene after the name in lower case and it never shows.
 
 A file name that does not start with a name (`pink haired girl in flowers.jpg`, or one that
 starts with a word like girl, the or a colour) gets one kanji for the picture's colour
-instead, with its English word in a small filled box under it. Each colour has several
+instead, with its English word in a small filled box under it. A file with a name gets the
+scene words from its file name in that box (`Amiya at dawn.jpg` gives AMIYA and AT DAWN). Each colour has several
 words and the file name picks one, so a wallpaper always gets the same one:
 
 | colour | words |
 | --- | --- |
-| red | 血 blood, 紅 crimson, 朱 vermilion, 怒 rage |
-| orange | 炎 fire, 焔 flame, 燃 burn, 暁 dawn, 夕 evening |
-| yellow | 光 light, 金 gold, 陽 sun, 輝 radiance |
-| lime | 葉 leaf, 芽 sprout, 若 youth, 風 wind |
-| green | 森 forest, 緑 green, 樹 tree, 命 life |
-| teal | 翠 jade, 泉 spring, 苔 moss, 静 stillness |
-| cyan | 海 sea, 波 wave, 氷 ice, 潮 tide |
-| azure | 空 sky, 雲 cloud, 雨 rain, 雪 snow |
-| blue | 蒼 azure, 夜 night, 星 star, 深 deep |
-| violet | 夢 dream, 紫 violet, 月 moon, 幻 illusion |
-| magenta | 桜 blossom, 艶 gloss, 恋 love, 華 bloom |
-| pink | 花 flower, 姫 princess, 桃 peach, 春 spring |
-| grey | 影 shadow, 無 nothing, 灰 ash, 霧 mist, 闇 darkness, 死 death, 虚 void, 黒 black, 白 white, 静 silence |
+| red | 血 blood, 紅 crimson, 朱 vermilion, 怒 rage, 緋 scarlet, 烈 fierce, 熱 heat |
+| orange | 炎 fire, 焔 flame, 燃 burn, 暁 dawn, 夕 evening, 橙 orange, 灯 lamp, 秋 autumn, 暖 warm |
+| yellow | 光 light, 金 gold, 陽 sun, 輝 radiance, 黄 yellow, 穂 grain, 昼 daytime |
+| lime | 葉 leaf, 芽 sprout, 若 youth, 風 wind, 新 fresh, 草 grass |
+| green | 森 forest, 緑 green, 樹 tree, 命 life, 林 grove, 山 mountain, 蔓 vine |
+| teal | 翠 jade, 泉 spring, 苔 moss, 静 stillness, 湖 lake, 清 clear, 水 water |
+| cyan | 海 sea, 波 wave, 氷 ice, 潮 tide, 川 river, 涼 cool, 露 dew |
+| azure | 空 sky, 雲 cloud, 雨 rain, 雪 snow, 天 heaven, 虹 rainbow, 朝 morning |
+| blue | 蒼 azure, 夜 night, 星 star, 深 deep, 藍 indigo, 暗 dark, 銀 silver, 宙 space |
+| violet | 夢 dream, 紫 violet, 月 moon, 幻 illusion, 霞 haze, 暮 twilight, 魔 demon |
+| magenta | 桜 blossom, 艶 gloss, 恋 love, 華 bloom, 美 beauty, 魅 charm, 舞 dance |
+| pink | 花 flower, 姫 princess, 桃 peach, 春 spring, 蕾 bud, 愛 affection |
+| grey | 影 shadow, 無 nothing, 灰 ash, 霧 mist, 闇 darkness, 死 death, 虚 void, 黒 black, 白 white, 静 silence, 雨 rain, 雲 cloud, 夜 night, 骨 bone, 冷 cold, 孤 alone, 鋼 steel, 煙 smoke |
 
-The folder is never used. The one saying on the right is an old saying picked by the
-picture's colour. They do not come from the file name. What they mean:
+The folder is never used. The one saying on the right (with its meaning in a box under it) is picked by the
+picture's colour and the file name. It does not come from the file name. What they mean:
 
 | colour | sayings |
 | --- | --- |
-| warm | 烈火燎原 a fierce fire sweeping the plain; 夕焼け小焼け evening glow (a children's song); 灼熱の夢 a scorching dream; 炎のように like a flame; 烽火连天 beacon fires reaching the sky; 朱夏の候 the season of red summer; 日出江花红胜火 at sunrise the river flowers are redder than fire |
-| green | 森羅万象 all things in the universe; 山清水秀 clear mountains, fair waters; 新緑の風 wind of fresh green; 万物生长 all things grow; 木漏れ日 sunlight through the trees; 青山不改 the green hills do not change; 草木皆兵 every bush looks like a soldier |
-| blue | 碧海蓝天 blue sea, blue sky; 雨過天青 the sky clears after rain; 星河滚烫 the star river burns; 蒼き空 the blue sky; 潮騒 the sound of the tide; 静水深流 still waters run deep; 海内存知己 a true friend anywhere in the seas |
-| pink and violet | 花落知多少 how many flowers have fallen; 夢幻泡影 dream, illusion, bubble, shadow; 桜吹雪 a storm of cherry petals; 月下独酌 drinking alone under the moon; 紫電清霜 purple lightning, clear frost; 朧月夜 a hazy moonlit night; 一花一世界 a world in a flower |
-| grey | 一期一会 one time, one meeting; 月影 moonlight; 寂静之间 in the silence; 無常 impermanence; 影は光の裏 shadow is the other side of light; 空山不见人 an empty mountain, no one in sight; 沈黙は金 silence is golden |
+| warm (red, orange, yellow) | 烈火燎原 a fierce fire sweeping the plain; 夕焼け小焼け evening glow, sunset glow; 灼熱の夢 a scorching dream; 炎のように like a flame; 烽火连天 beacon fires reach the sky; 朱夏の候 the season of red summer; 日出江花红胜火 at sunrise the river flowers are redder than fire; 火树银花 fire trees and silver flowers: a dazzling night of lights; 红日东升 the red sun rises in the east; 星火燎原 one spark can start a prairie fire; 夕阳无限好 the setting sun is endlessly lovely; 朝焼け morning glow; 熱血 hot blood: passion; 浴火重生 reborn from the fire; 如日中天 like the sun at noon: at the peak; 红尘 the red dust: the mortal world; 炎天下 under the blazing sky; 赤心 a sincere heart |
+| green (lime, green, teal) | 森羅万象 all things in the universe; 山清水秀 clear mountains, fair waters; 新緑の風 wind of fresh green; 万物生长 all things grow; 木漏れ日 sunlight through the trees; 青山不改 the green hills do not change; 草木皆兵 every bush looks like a soldier; 绿水青山 green waters, green mountains; 生生不息 life that never stops; 春风化雨 spring wind turns to rain; 柳暗花明 willows dark, flowers bright: hope after a hard turn; 若葉 young leaves; 風薫る a scented breeze; 草长莺飞 grass grows, orioles fly; 郁郁葱葱 lush and green; 山高水长 high mountains, long rivers; 一叶知秋 one leaf tells you autumn has come; 緑陰 the shade of green trees |
+| blue (cyan, azure, blue) | 碧海蓝天 blue sea, blue sky; 雨過天青 the sky clears after rain; 星河滚烫 the star river burns; 蒼き空 the blue sky; 潮騒 the sound of the tide; 静水深流 still waters run deep; 海内存知己 a true friend anywhere in the seas; 海阔天空 wide sea, open sky; 波光粼粼 sparkling ripples; 青い鳥 the blue bird; 天高云淡 high sky, thin clouds; 万里无云 ten thousand miles without a cloud; 水天一色 water and sky, one colour; 乘风破浪 ride the wind, break the waves; 凪 calm; 蒼穹 the vault of heaven; 澄み渡る clear and far-reaching; 深海 the deep sea |
+| pink and violet (violet, magenta, pink) | 花落知多少 how many flowers have fallen; 夢幻泡影 dream, illusion, bubble, shadow; 桜吹雪 a storm of cherry petals; 月下独酌 drinking alone under the moon; 紫電清霜 purple lightning, clear frost; 朧月夜 a hazy moonlit night; 一花一世界 a world in a flower; 花好月圆 flowers in bloom, a full moon: perfect happiness; 春暖花开 spring is warm, flowers open; 花鳥風月 flowers, birds, wind, moon: the beauty of nature; 散る桜 falling cherry blossoms; 夜桜 cherry blossoms at night; 月明星稀 the moon is bright, the stars are few; 儚い fleeting; 紫气东来 purple air comes from the east: a good omen; 水月镜花 moon in water, flower in a mirror: an illusion; 夢の跡 traces of a dream; 繁花似锦 flowers like brocade; 月光如水 moonlight like water |
+| grey | 一期一会 one time, one meeting; 月影 moonlight; 寂静之间 in the silence; 無常 impermanence; 影は光の裏 shadow is the other side of light; 空山不见人 an empty mountain, no one in sight; 沈黙は金 silence is golden; 万籁俱寂 every sound is silent; 諸行無常 all things pass; 空即是色 emptiness is form; 心如止水 a heart like still water; 静中有动 motion within stillness; 雨音 the sound of the rain; 霧の中 in the mist; 夜の帳 the veil of night; 風花 snowflakes drifting on the wind; 曇り空 a cloudy sky; 孤独 solitude; 闇夜 a dark night |
 
 ## Wallpaper picker
 

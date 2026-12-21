@@ -80,17 +80,26 @@ Item {
         verticalAlignment: Text.AlignVCenter
         renderType: Text.QtRendering
     }
-    Text {
+    Rectangle {
         visible: card.meaning !== ""
-        text: card.meaning
-        color: card.soft
-        opacity: 0.85
-        font.family: Appearance.font.family.title
-        font.pixelSize: card.height * 0.04
-        wrapMode: Text.WordWrap
-        width: card.width * 0.27
+        readonly property real pad: card.height * 0.016
         x: card.width * 0.69 + 4
         y: sayingText.y + sayingText.height * 0.5 + sayingText.paintedHeight / 2 + 10
-        renderType: Text.QtRendering
+        width: Math.min(meaningText.implicitWidth, card.width * 0.27) + pad * 2
+        height: meaningText.implicitHeight + pad * 1.2
+        radius: height * 0.2
+        color: card.soft
+        Text {
+            id: meaningText
+            x: parent.pad; y: parent.pad * 0.6
+            width: Math.min(implicitWidth, card.width * 0.27)
+            text: card.meaning
+            color: "#111114"
+            font.family: Appearance.font.family.title
+            font.weight: Font.DemiBold
+            font.pixelSize: card.height * 0.036
+            wrapMode: Text.WordWrap
+            renderType: Text.QtRendering
+        }
     }
 }
