@@ -244,6 +244,7 @@ Singleton {
         ash: ["一期一会", "月影", "寂静之间", "無常", "影は光の裏", "空山不见人", "沈黙は金"]
     })
     property string titleBig: ""
+    property string titleSub: ""
     property var titleLines: []
     property string titleName: ""             // the whole name, for the cutout's label
     // Words that say what a picture shows, not whose it is: a name that starts with one (and has no
@@ -256,7 +257,9 @@ Singleton {
     // What a picture with no name in its file name is called instead: one word in kanji, by its colour
     // (hue bins 0 to 11 are red, orange, yellow, lime, green, teal, cyan, azure, blue, violet, magenta, pink)
     readonly property var colourWords: ["血", "炎", "光", "葉", "森", "翠", "海", "空", "蒼", "夢", "桜", "花"]
+    readonly property var colourSubs: ["BLOOD", "FIRE", "LIGHT", "LEAF", "FOREST", "JADE", "SEA", "SKY", "AZURE", "DREAM", "BLOSSOM", "FLOWER"]
     readonly property var greyWords: ["影", "無", "灰", "霧"]
+    readonly property var greySubs: ["SHADOW", "NOTHING", "ASH", "MIST"]
     // The name is the capitalised words at the start of the file name (Hatsune Miku playing a winged
     // piano gives HATSUNE MIKU), at most three, each on its own line. A file name that does not start
     // with one (pink haired girl lying in flowers) gets a colour word instead.
@@ -268,12 +271,13 @@ Singleton {
         const named = w => !plain(w) && /^[A-Z\u00C0-\u024F0-9]/.test(w);
         const lead = [];
         for (const w of words) { if (!named(w) || lead.length >= 3) break; lead.push(w); }
-        let first;
+        let first, sub = "";
         if (lead.length > 0) first = lead.join("\n");
         else {
             let k = 7;
             for (const c of file) k = (k * 31 + c.charCodeAt(0)) >>> 0;
-            first = !it || it.hue === 99 ? root.greyWords[k % root.greyWords.length] : root.colourWords[Math.max(0, Math.min(11, it.hue))];
+            if (!it || it.hue === 99) { first = root.greyWords[k % 4]; sub = root.greySubs[k % 4]; }
+            else { const h = Math.max(0, Math.min(11, it.hue)); first = root.colourWords[h]; sub = root.colourSubs[h]; }
         }
         const hue = it ? it.hue : 99;
         const mood = hue === 99 ? "ash" : hue <= 2 ? "warm" : hue <= 5 ? "leaf" : hue <= 8 ? "sea" : "bloom";
@@ -284,11 +288,11 @@ Singleton {
             const q = pool[(h + i * 3) % pool.length];
             if (out.indexOf(q) < 0) out.push(q);
         }
-        return { big: first.toUpperCase(), lines: out, name: file };
+        return { big: first.toUpperCase(), sub: sub, lines: out, name: file };
     }
     function setTitle(path) {
         const t = root.titleFor(path);
-        root.titleName = t.name; root.titleBig = t.big; root.titleLines = t.lines;
+        root.titleName = t.name; root.titleBig = t.big; root.titleSub = t.sub; root.titleLines = t.lines;
     }
     // how long each change runs: by its kind (fxList speed)
     function lengthFor(key) {

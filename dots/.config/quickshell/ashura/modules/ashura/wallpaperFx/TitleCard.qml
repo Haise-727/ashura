@@ -10,6 +10,7 @@ import QtQuick
 Item {
     id: card
     property string big: ""
+    property string sub: ""                // a small English line under it (for a colour kanji)
     property var lines: []
     property color tint: "white"
     property color soft: "white"
@@ -33,8 +34,20 @@ Item {
         verticalAlignment: Text.AlignVCenter
         renderType: Text.QtRendering
     }
+    Text {
+        visible: card.sub !== ""
+        text: card.sub
+        color: card.tint
+        opacity: 0.85
+        font.family: Appearance.font.family.title
+        font.weight: Font.DemiBold
+        font.pixelSize: card.height * 0.032
+        font.letterSpacing: card.height * 0.012
+        x: word.x + 6; y: word.y + word.height / 2 + word.paintedHeight / 2 + 8
+        renderType: Text.QtRendering
+    }
     Rectangle {
-        x: word.x + 4; y: word.y + word.height / 2 + word.paintedHeight / 2 + 14
+        x: word.x + 4; y: word.y + word.height / 2 + word.paintedHeight / 2 + (card.sub !== "" ? card.height * 0.06 : 14)
         width: Math.min(card.width * 0.20, 300); height: 3
         color: card.tint
     }

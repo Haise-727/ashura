@@ -62,7 +62,6 @@ Column {
             caption: Translation.tr("Incognito")
             toggled: WallIndex.incognito
             onClicked: WallIndex.incognito = !WallIndex.incognito
-            StyledToolTip { text: Translation.tr("Show the pictures you have hidden (Settings, System, Hidden pictures) while this is on; it turns off when the picker closes") }
         }
         PickerChip {
             sym: "favorite"

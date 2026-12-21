@@ -75,6 +75,7 @@ Item {
                 fieldPath: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.fieldPath : ""
                 charBox: AshuraWallpapers.charBox
                 titleBig: AshuraWallpapers.titleBig
+                titleSub: AshuraWallpapers.titleSub
                 titleLines: AshuraWallpapers.titleLines
                 titleName: AshuraWallpapers.titleName
                 packKey: AshuraWallpapers.packKey

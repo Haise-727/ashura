@@ -420,15 +420,17 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     float m3 = layerReveal(h, maxH, ch, 3.0);
     float m4 = layerReveal(h, maxH, ch, 4.0);
     float m5 = layerReveal(h, maxH, ch, 5.0);
-    float mc3 = layerReveal(h, maxH, 1.0, 3.0);          // the character's own line art hides the plain outline
-
-    // 1 the outline: blue round the character, and the strong lines of the background in blue
+    
+    // 1 the outline: blue round the character (on both sides of its edge, so the flat layer cannot
+    // hide half of it), and the strong lines of the background in blue
     float e = edgeB(uv);
     float outline = (1.0 - smoothstep(0.0, 0.04, abs(sdv) - 0.03)) * hasMask;
     float lnB = smoothstep(0.34, 0.70, e);
-    vec3 c1 = mix(base, pen, clamp(mix(lnB * 0.8, outline, ch), 0.0, 1.0));
-    // 2 one flat colour, with the outline round the character
-    vec3 c2 = mix(paper, pen, outline * ch);
+    float mc1 = layerReveal(h, maxH, 1.0, 1.0);
+    float mc2 = layerReveal(h, maxH, 1.0, 2.0);
+    vec3 c1 = mix(base, pen, lnB * 0.8 * (1.0 - ch));
+    // 2 one flat colour
+    vec3 c2 = paper;
     // 3 line art (black on the character, blue on the background), thin
     float ln = smoothstep(0.10, 0.30, e);
     vec3 c3 = mix(paper, ch > 0.5 ? vec3(0.10, 0.10, 0.12) : pen, ln * 0.90);
@@ -440,10 +442,11 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     c4 = mix(c4, pen, ln * (ch > 0.5 ? 0.0 : 0.40));
 
     vec3 col;
+    float pw = clamp(outline, 0.0, 1.0);
     if (dbgLayer > 0.5) {
         col = dark;
-        if (dbgLayer < 1.5) col = mix(col, c1, m1);
-        else if (dbgLayer < 2.5) col = mix(col, c2, m2);
+        if (dbgLayer < 1.5) { col = mix(col, c1, m1); col = mix(col, pen, pw * mc1); }
+        else if (dbgLayer < 2.5) { col = mix(col, c2, m2); col = mix(col, pen, pw * mc2); }
         else if (dbgLayer < 3.5) col = mix(col, c3, m3);
         else if (dbgLayer < 4.5) col = mix(col, c4, m4);
         else col = mix(col, b, m5);
@@ -451,7 +454,7 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     }
     col = mix(base, c1, m1);
     col = mix(col, c2, m2);
-    col = mix(col, pen, clamp(outline, 0.0, 1.0) * ch * m2 * (1.0 - mc3));   // the outline stays through the flat layer
+    col = mix(col, pen, pw * mc1 * (1.0 - m3));          // the outline is drawn over the flat layer, until the line art takes over
     col = mix(col, c3, m3);
     col = mix(col, c4, m4);
     if (p <= 0.0) return a;

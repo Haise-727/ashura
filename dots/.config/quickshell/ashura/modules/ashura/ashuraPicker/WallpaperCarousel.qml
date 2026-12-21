@@ -35,6 +35,7 @@ Scope {
     property string detailsPath: ""
     property string recolourPath: ""
     property bool needCenter: false
+    property bool fanApplied: false                 // closing after the fan opened out: a slower, softer fade
 
     onListChanged: if (root.view) root.view.setItems(root.list)
 
@@ -47,10 +48,11 @@ Scope {
     // the fan has opened out over the screen: change at once (no other drawn change), and keep the
     // picture up a moment while the background loads it, so there is no flash of the old one
     function applyFromFan(path) {
+        root.fanApplied = true;
         AshuraWallpapers.applyPlain(path);
         closeAfterFan.restart();
     }
-    Timer { id: closeAfterFan; interval: 500; onTriggered: root.open = false }
+    Timer { id: closeAfterFan; interval: 600; onTriggered: root.open = false }
     function setStyle(name) {
         if (!AshuraWallpapers.lookOn(name)) return;
         AshuraWallpapers.pickerStyle = name;
@@ -63,7 +65,9 @@ Scope {
     }
 
     onOpenChanged: {
-        if (!open) { root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
+        if (!open) { WallIndex.frozen = false; root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
+        root.fanApplied = false;
+        WallIndex.frozen = true;
         WallIndex.scan();
         PaperMusic.refreshLinks();            // the note badges
         root.needCenter = true;
@@ -141,7 +145,7 @@ Scope {
             anchors.fill: parent
             focus: true
             opacity: root.open ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: root.open ? 210 : 110; easing.type: root.open ? Easing.OutCubic : Easing.InCubic } }
+            Behavior on opacity { NumberAnimation { duration: root.open ? 210 : (root.fanApplied ? 380 : 110); easing.type: root.open ? Easing.OutCubic : Easing.InCubic } }
             onVisibleChanged: if (visible) forceActiveFocus()
             Connections { target: root; function onOpenChanged() { if (root.open) stage.forceActiveFocus(); } }
 

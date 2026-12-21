@@ -125,7 +125,10 @@ Variants {
                 id: wallpaper
                 visible: opacity > 0 && !blurLoader.active
                 // Ashura: also hidden while a shader live wallpaper draws underneath
-                opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo && !ShaderWallpaper.active) ? 1 : 0
+                // Ashura: while the next picture loads, the one on the screen stays (no black blink)
+                property bool everReady: false
+                onStatusChanged: if (status === Image.Ready) everReady = true
+                opacity: ((status === Image.Ready || (status === Image.Loading && everReady)) && !bgRoot.wallpaperIsVideo && !ShaderWallpaper.active) ? 1 : 0
                 cache: false
                 // Ashura: decoded at full size (StyledImage decodes at the drawn
                 // size rounded to whole pixels, 2035.2 x 1144.8 -> 2035 x 1144:

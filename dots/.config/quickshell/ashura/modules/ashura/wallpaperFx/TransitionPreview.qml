@@ -69,7 +69,7 @@ Item {
         stage.fx = Math.max(0, AshuraWallpapers.fxList.findIndex(f => f.key === key) - 1);
         stage.seed = Math.random() * 100;
         const t = AshuraWallpapers.titleFor(pv.pickedNew);
-        stage.titleBig = t.big; stage.titleLines = t.lines; stage.titleName = t.name;
+        stage.titleBig = t.big; stage.titleSub = t.sub; stage.titleLines = t.lines; stage.titleName = t.name;
         stage.fieldPath = ""; stage.charBox = [];
         if (AshuraWallpapers.mapKeys.indexOf(key) >= 0) {
             pv.status = Translation.tr("Reading the character…");      // a new picture can take ~10 s the first time

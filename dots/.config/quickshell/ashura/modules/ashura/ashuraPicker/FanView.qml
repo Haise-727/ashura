@@ -333,8 +333,9 @@ Item {
     }
     readonly property int ringSegs: Math.max(1, Math.min(count, 72))
     readonly property var ringCols: {
+        WallIndex.sortMode; WallIndex._stats;
         const n = items.length, s = ringSegs, out = [];
-        for (let i = 0; i < s; i++) out.push(n > 0 ? WallIndex.colourOf(items[Math.min(n - 1, Math.floor((i + 0.5) * n / s))]) : "gray");
+        for (let i = 0; i < s; i++) out.push(n > 0 ? WallIndex.railColourOf(items[Math.min(n - 1, Math.floor((i + 0.5) * n / s))]) : "gray");
         return out;
     }
     Item {
@@ -345,7 +346,7 @@ Item {
         opacity: Math.max(0, 1 - open.value * 1.6) * Math.min(1, intro.value * 4)
         scale: (hubMouse.pressed ? 1.04 : (hubMouse.containsMouse ? 1.06 : 1)) * (0.55 + 0.45 * Math.min(1, intro.value * 3))
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-        readonly property color here: view.count > 0 ? WallIndex.colourOf(view.currentPath) : "white"
+        readonly property color here: view.count > 0 ? WallIndex.railColourOf(view.currentPath) : "white"
         readonly property real frac: view.count > 0 ? (((view.pos % view.count) + view.count) % view.count) / view.count : 0
 
         // a soft glow of the colour you are at

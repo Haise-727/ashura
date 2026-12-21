@@ -17,11 +17,23 @@ Item {
     implicitHeight: 34
     signal indexRequested(int index)       // clicked or dragged to this wallpaper
 
-    function colourOf(path) { return WallIndex.colourOf(path); }
+    property string sortMode: WallIndex.sortMode
+    function colourOf(path) { sortMode; WallIndex._stats; return WallIndex.railColourOf(path); }
     // one colour per segment (a bucket of the list is read at its middle)
     readonly property var cols: {
+        sortMode; WallIndex._stats;
         const n = paths.length, s = segs, out = [];
         for (let i = 0; i < s; i++) out.push(colourOf(paths[Math.min(n - 1, Math.floor((i + 0.5) * n / s))]));
+        return out;
+    }
+    // sorted by name: the letter where it changes, under the line
+    readonly property var letters: {
+        if (sortMode !== "name") return [];
+        const n = paths.length, out = []; let last = "";
+        for (let i = 0; i < n; i++) {
+            const l = WallIndex.letterOf(paths[i]);
+            if (l !== last && /[A-Z0-9]/.test(l)) { out.push({ l: l, i: i }); last = l; }
+        }
         return out;
     }
     readonly property color here: paths.length > 0 ? colourOf(paths[Math.min(currentIndex, paths.length - 1)]) : "white"
@@ -61,6 +73,17 @@ Item {
     Item { id: ends; visible: false; layer.enabled: true
         anchors.fill: line
         Rectangle { anchors.fill: parent; radius: height / 2 } }
+    Repeater {
+        model: rail.letters
+        delegate: Text {
+            required property var modelData
+            x: (modelData.i + 0.5) / rail.paths.length * rail.width - width / 2
+            y: line.y + 12
+            text: modelData.l
+            color: "white"; opacity: 0.55
+            font.pixelSize: 10
+        }
+    }
     // a faint glow of the colour under the marker
     Rectangle {
         x: rail.markX - 26; y: line.y - 7

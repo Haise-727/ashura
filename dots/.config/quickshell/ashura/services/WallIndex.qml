@@ -168,10 +168,21 @@ Singleton {
     // only changes when the shown set or its order does.
     property var filteredPaths: []
     property string _pathsKey: ""
+    // While the picker is open, colours and thumbnails still being worked out must not move the
+    // cards: a change that only reorders the same set waits (unless it is the sort that was changed).
+    property bool frozen: false
+    property bool _force: false
+    onSortModeChanged: { root._force = true; root._syncPaths(); }
+    onFrozenChanged: if (!frozen) root._syncPaths()
     function _syncPaths() {
         const p = root.filtered.map(i => i.path);
         const key = p.join("\n");
         if (key === root._pathsKey) return;
+        if (root.frozen && !root._force && p.length === root.filteredPaths.length) {
+            const have = new Set(root.filteredPaths);
+            if (p.every(x => have.has(x))) return;
+        }
+        root._force = false;
         root._pathsKey = key;
         root.filteredPaths = p;
     }
@@ -195,6 +206,34 @@ Singleton {
         if (it.hue === 99) return Qt.hsla(0, 0, 0.34 + 0.3 * Math.min(1, it.sat ?? 0), 1);
         return Qt.hsla((it.hue * 30 + 15) / 360, 0.40 + 0.5 * Math.min(1, it.sat ?? 0.6), 0.56, 1);
     }
+    // The rail and the fan's ring colour the list by how it is sorted: by colour, the picture's own colour;
+    // by date, the accent from bright (newest) to dim; by name, a hue stepping through the alphabet; by
+    // use, the accent as hot as the wallpaper is used (never used: dim).
+    readonly property var _stats: {
+        root.version;
+        let lo = Infinity, hi = -Infinity, ap = 1;
+        for (const i of root.items) { lo = Math.min(lo, i.mtime); hi = Math.max(hi, i.mtime); ap = Math.max(ap, i.applied); }
+        return { lo: lo, hi: Math.max(hi, lo + 1), ap: ap };
+    }
+    function railColourOf(path) {
+        const it = root.byPath[path];
+        if (!it) return Qt.hsla(0, 0, 0.4, 1);
+        const acc = Appearance.colors.colPrimary;
+        const dim = Qt.hsla(acc.hslHue < 0 ? 0 : acc.hslHue, 0.15, 0.22, 1);
+        const mixc = (a, b, f) => Qt.rgba(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, 1);
+        switch (root.sortMode) {
+        case "recent": return mixc(dim, acc, Math.pow((it.mtime - root._stats.lo) / (root._stats.hi - root._stats.lo), 1.6));
+        case "used": return it.applied <= 0 ? dim : mixc(dim, acc, 0.35 + 0.65 * Math.min(1, it.applied / root._stats.ap));
+        case "name": {
+            const c = (it.name.charAt(0) || "a").toLowerCase().charCodeAt(0);
+            const k = c >= 97 && c <= 122 ? (c - 97) / 25 : 1;
+            return Qt.hsla(0.58 + 0.5 * k, 0.45, 0.6, 1);
+        }
+        default: return root.colourOf(path);
+        }
+    }
+    // the first letter of a name, for the labels under the rail when it is sorted by name
+    function letterOf(path) { return (root.byPath[path]?.name ?? "").charAt(0).toUpperCase(); }
     function itemAt(path) { return root.byPath[path] ?? null; }
     function indexOfPath(path) { return root.filtered.findIndex(i => i.path === path); }
 

@@ -19,6 +19,7 @@ Item {
     property string fieldPath: ""           // the new picture's character map, "" when it has none
     property var charBox: []                // [x0, y0, x1, y1] in the new picture's fractions, [] when none
     property string titleBig: ""
+    property string titleSub: ""
     property var titleLines: []
     property string titleName: ""
     // the change
@@ -61,10 +62,12 @@ Item {
         id: titleCard
         width: stage.width; height: stage.height
         big: stage.titleBig
+        sub: stage.titleSub
         lines: stage.titleLines
         tint: stage.ember
         soft: stage.ink
         onBigChanged: titleSrc.scheduleUpdate()
+        onSubChanged: titleSrc.scheduleUpdate()
         onLinesChanged: titleSrc.scheduleUpdate()
         onTintChanged: titleSrc.scheduleUpdate()
         onWidthChanged: titleSrc.scheduleUpdate()
@@ -107,7 +110,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v13.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v14.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {
