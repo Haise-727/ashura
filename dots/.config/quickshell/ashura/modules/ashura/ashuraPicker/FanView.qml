@@ -200,7 +200,8 @@ Item {
                 readonly property real near: Math.max(0, 1 - Math.abs(n))
                 readonly property var entry: WallIndex.byPath[modelData] ?? WallIndex.blank
                 // the wedges near the chosen one show the real picture (a still; a video keeps its thumbnail)
-                readonly property bool sharp: entry.type === "image" && Math.abs(view.wrap(index - view.currentIndex)) <= 2
+                readonly property int ring: Math.abs(view.wrap(index - view.currentIndex))      // how far from the chosen one
+                readonly property bool sharp: entry.type === "image" && ring <= 1
                 visible: fade > 0.01 && wd > 0.001
                 x: hx.value; y: hy.value
                 width: 1; height: 1
@@ -245,7 +246,9 @@ Item {
                                     width: view.width; height: view.height
                                     source: WallIndex.thumbOf(w.entry)
                                     video: w.entry.type === "video"
-                                    decodeW: 1600; decodeH: 900
+                                    // far wedges are slivers: decoded at half size (a quarter of the memory), and
+                                    // swapped for the full size as they come near (the old one stays until the new is there)
+                                    decodeW: w.ring <= 2 ? 1600 : 800; decodeH: w.ring <= 2 ? 900 : 450
                                 }
                                 // the picture itself, decoded to the screen's size, for the wedges you are looking at
                                 ScreenPicture {
@@ -332,10 +335,19 @@ Item {
         view.placeHub(false);                 // settles there (the name may be the same as before)
     }
     readonly property int ringSegs: Math.max(1, Math.min(count, 72))
+    // One entry for each bar of the ring: its colour (sorted by colour) or, for the other sorts, the
+    // group it is in (a letter, a month, a use count) with the groups alternating in tone.
     readonly property var ringCols: {
         WallIndex.sortMode; WallIndex._stats;
         const n = items.length, s = ringSegs, out = [];
-        for (let i = 0; i < s; i++) out.push(n > 0 ? WallIndex.railColourOf(items[Math.min(n - 1, Math.floor((i + 0.5) * n / s))]) : "gray");
+        let par = 0, last = "";
+        for (let i = 0; i < s; i++) {
+            const it = n > 0 ? items[Math.min(n - 1, Math.floor((i + 0.5) * n / s))] : "";
+            if (!WallIndex.boxed) { out.push({ c: n > 0 ? WallIndex.railColourOf(it) : "gray", g: "", par: 0 }); continue; }
+            const g = WallIndex.groupOf(it);
+            if (g !== last) { par = 1 - par; last = g; }
+            out.push({ c: "white", g: g, par: par });
+        }
         return out;
     }
     Item {
@@ -346,7 +358,8 @@ Item {
         opacity: Math.max(0, 1 - open.value * 1.6) * Math.min(1, intro.value * 4)
         scale: (hubMouse.pressed ? 1.04 : (hubMouse.containsMouse ? 1.06 : 1)) * (0.55 + 0.45 * Math.min(1, intro.value * 3))
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-        readonly property color here: view.count > 0 ? WallIndex.railColourOf(view.currentPath) : "white"
+        readonly property string groupHere: view.count > 0 && WallIndex.boxed ? WallIndex.groupOf(view.currentPath) : ""
+        readonly property color here: WallIndex.boxed ? Appearance.colors.colPrimary : (view.count > 0 ? WallIndex.railColourOf(view.currentPath) : "white")
         readonly property real frac: view.count > 0 ? (((view.pos % view.count) + view.count) % view.count) / view.count : 0
 
         // a soft glow of the colour you are at
@@ -360,13 +373,14 @@ Item {
         Repeater {
             model: view.ringCols
             delegate: Rectangle {
-                required property color modelData
+                required property var modelData
                 required property int index
+                readonly property bool lit: WallIndex.boxed && modelData.g === hub.groupHere
                 readonly property real a: -Math.PI / 2 + (index + 0.5) / view.ringSegs * 2 * Math.PI
                 readonly property real dist: Math.abs(((index + 0.5) / view.ringSegs) - hub.frac)
                 readonly property real lift: Math.max(0, 1 - Math.min(dist, 1 - dist) * 9)      // swells near the marker
-                width: 4.5; height: 10 + lift * 9; radius: 2.2
-                color: modelData
+                width: 4.5; height: 10 + (WallIndex.boxed ? (lit ? 6 : 0) : lift * 9); radius: 2.2
+                color: !WallIndex.boxed ? modelData.c : lit ? Appearance.colors.colPrimary : Qt.rgba(1, 1, 1, modelData.par ? 0.34 : 0.16)
                 x: 84 + Math.cos(a) * 75 - width / 2
                 y: 84 + Math.sin(a) * 75 - height / 2
                 rotation: a * 180 / Math.PI + 90
@@ -421,9 +435,10 @@ Item {
             }
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Translation.tr("of %1").arg(view.count)
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colSubtext
+                text: hub.groupHere !== "" ? hub.groupHere : Translation.tr("of %1").arg(view.count)
+                font.pixelSize: hub.groupHere !== "" ? Appearance.font.pixelSize.small : Appearance.font.pixelSize.smaller
+                font.weight: hub.groupHere !== "" ? Font.DemiBold : Font.Normal
+                color: hub.groupHere !== "" ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
             }
         }
         MouseArea {

@@ -53,7 +53,7 @@ Scope {
 
             ShaderEffect {
                 anchors.fill: parent
-                fragmentShader: Quickshell.shellPath(`assets/ashura/shaders/${ShaderWallpaper.shader}.frag.qsb`)
+                fragmentShader: ShaderWallpaper.shader !== "" ? Quickshell.shellPath(`assets/ashura/shaders/${ShaderWallpaper.shader}.frag.qsb`) : ""
                 property real time: root.time
                 property real bass: root.bass
                 property real aspect: width / Math.max(1, height)

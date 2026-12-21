@@ -13,6 +13,7 @@ Column {
     id: bar
     property string style: "slices"
     property bool tagsOpen: false
+    property bool settingsOpen: false
     property alias searchField: searchField
     readonly property bool menuOpen: folderBox.popup.visible
     property int shown: 0
@@ -188,6 +189,12 @@ Column {
             onClicked: bar.tagsOpen = !bar.tagsOpen
         }
         PickerChip {
+            sym: "tune"
+            caption: Translation.tr("Picker")
+            toggled: bar.settingsOpen
+            onClicked: bar.settingsOpen = !bar.settingsOpen
+        }
+        PickerChip {
             visible: WallIndex.filtering
             sym: "filter_alt_off"
             caption: Translation.tr("Clear")
@@ -200,6 +207,45 @@ Column {
                 ? Translation.tr("Preparing %1…").arg(WallIndex.pending)
                 : Translation.tr("%1 of %2").arg(bar.shown).arg(WallIndex.items.length)
             opacity: 0.85
+        }
+    }
+
+    // ---- row 4: the picker's own settings (opens with the Picker button)
+    Row {
+        visible: bar.settingsOpen
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 8
+        PickerChip {
+            sym: "keyboard"
+            caption: Translation.tr("Key hints")
+            toggled: AshuraWallpapers.pickerHints
+            onClicked: AshuraWallpapers.pickerHints = !AshuraWallpapers.pickerHints
+        }
+        PickerChip {
+            sym: "linear_scale"
+            caption: Translation.tr("Rail")
+            toggled: AshuraWallpapers.pickerRail
+            onClicked: AshuraWallpapers.pickerRail = !AshuraWallpapers.pickerRail
+        }
+        PickerChip {
+            sym: "visibility_off"
+            caption: Translation.tr("Incognito button")
+            toggled: AshuraWallpapers.incognitoButton
+            onClicked: AshuraWallpapers.incognitoButton = !AshuraWallpapers.incognitoButton
+        }
+        PickerChip {
+            sym: "play_circle"
+            caption: Translation.tr("Play videos")
+            toggled: AshuraWallpapers.videoPreview
+            onClicked: AshuraWallpapers.videoPreview = !AshuraWallpapers.videoPreview
+        }
+        PickerChip {
+            sym: "my_location"
+            caption: Translation.tr("Fan hub: %1").arg(AshuraWallpapers.fanHub)
+            onClicked: {
+                const order = ["right", "bottom-right", "bottom", "bottom-left", "left", "top-left", "top", "top-right"];
+                AshuraWallpapers.fanHub = order[(order.indexOf(AshuraWallpapers.fanHub) + 1) % order.length];
+            }
         }
     }
 

@@ -232,8 +232,25 @@ Singleton {
         default: return root.colourOf(path);
         }
     }
-    // the first letter of a name, for the labels under the rail when it is sorted by name
-    function letterOf(path) { return (root.byPath[path]?.name ?? "").charAt(0).toUpperCase(); }
+    // The boxes of the rail (and the label in the fan's hub) when the list is not sorted by colour: the
+    // group a wallpaper is in. By name the first letter, by date the month, by use how much it is used.
+    readonly property bool boxed: root.sortMode !== "colour"
+    function groupOf(path) {
+        const it = root.byPath[path];
+        if (!it) return "";
+        switch (root.sortMode) {
+        case "name": { const c = (it.name.charAt(0) || "#").toUpperCase(); return /[A-Z]/.test(c) ? c : "#"; }
+        case "recent": {
+            const d = new Date(it.mtime * 1000);
+            const m = d.toLocaleString(Qt.locale(), "MMM");
+            return d.getFullYear() === new Date().getFullYear() ? m : m + " " + String(d.getFullYear()).slice(2);
+        }
+        case "used": { const a = it.applied; return a >= 10 ? "10+" : a >= 5 ? "5+" : a >= 3 ? "3+" : a >= 1 ? String(a) : "Never"; }
+        default: return "";
+        }
+    }
+    // the two ends of the list, so it is clear where it starts and which way it goes
+    readonly property var sortEnds: ({ name: ["A", "Z"], recent: ["Newest", "Oldest"], used: ["Most used", "Never used"] })[root.sortMode] ?? ["", ""]
     function itemAt(path) { return root.byPath[path] ?? null; }
     function indexOfPath(path) { return root.filtered.findIndex(i => i.path === path); }
 

@@ -29,7 +29,7 @@ Item {
     Image {
         id: img
         source: pic.source
-        asynchronous: true; cache: true; mipmap: true
+        asynchronous: true; cache: true; mipmap: true; retainWhileLoading: true
         fillMode: Image.Stretch
         sourceSize: Qt.size(pic.decodeW, pic.decodeH)
         width: pic.iw * pic.s; height: pic.ih * pic.s

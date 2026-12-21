@@ -65,7 +65,7 @@ Scope {
     }
 
     onOpenChanged: {
-        if (!open) { WallIndex.frozen = false; root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
+        if (!open) { WallIndex.frozen = false; filterBar.settingsOpen = false; filterBar.tagsOpen = false; root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
         root.fanApplied = false;
         WallIndex.frozen = true;
         WallIndex.scan();
@@ -168,6 +168,7 @@ Scope {
                 if (root.detailsPath !== "") { root.detailsPath = ""; return; }
                 if (root.style === "slices" && root.view?.flipped) { root.view.flipped = false; return; }
                 if (filterBar.tagsOpen) { filterBar.tagsOpen = false; return; }
+                if (filterBar.settingsOpen) { filterBar.settingsOpen = false; return; }
                 if (WallIndex.search !== "") { WallIndex.search = ""; filterBar.searchField.text = ""; return; }
                 root.open = false;
             }
@@ -258,7 +259,7 @@ Scope {
                 onPointChanged: update()
                 onHoveredChanged: update()
             }
-            readonly property bool barOpen: nearTop || filterBar.searchField.activeFocus || filterBar.tagsOpen || filterBar.menuOpen
+            readonly property bool barOpen: nearTop || filterBar.searchField.activeFocus || filterBar.tagsOpen || filterBar.settingsOpen || filterBar.menuOpen
 
             // the looks dim a little while the bar is down
             Rectangle {
@@ -311,7 +312,7 @@ Scope {
                 Loader {
                     id: sliceLoader
                     anchors.fill: parent
-                    active: root.style === "slices"
+                    active: root.style === "slices" && win.visible      // nothing is kept once the picker has faded out
                     sourceComponent: SliceView {
                         Component.onCompleted: setItems(root.list)
                         onApplyRequested: path => root.apply(path)
@@ -321,7 +322,7 @@ Scope {
                 Loader {
                     id: depthLoader
                     anchors.fill: parent
-                    active: root.style === "depth"
+                    active: root.style === "depth" && win.visible      // nothing is kept once the picker has faded out
                     sourceComponent: DepthView {
                         Component.onCompleted: setItems(root.list)
                         onApplyRequested: path => root.apply(path)
@@ -331,7 +332,7 @@ Scope {
                 Loader {
                     id: wallLoader
                     anchors { fill: parent; leftMargin: 60; rightMargin: 60 }
-                    active: root.style === "wall"
+                    active: root.style === "wall" && win.visible      // nothing is kept once the picker has faded out
                     sourceComponent: WallView {
                         Component.onCompleted: setItems(root.list)
                         onApplyRequested: path => root.apply(path)
@@ -341,7 +342,7 @@ Scope {
                 Loader {
                     id: hexLoader
                     anchors.fill: parent
-                    active: root.style === "hex"
+                    active: root.style === "hex" && win.visible      // nothing is kept once the picker has faded out
                     sourceComponent: HexView {
                         Component.onCompleted: setItems(root.list)
                         onApplyRequested: path => root.apply(path)
@@ -368,7 +369,7 @@ Scope {
                 id: rail
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 50 }
                 width: Math.min(620, parent.width * 0.5)
-                visible: root.style !== "fan" && root.list.length > 1
+                visible: root.style !== "fan" && root.list.length > 1 && AshuraWallpapers.pickerRail
                 paths: root.list
                 currentIndex: root.view?.currentIndex ?? 0
                 onIndexRequested: i => root.view?.go(i)
@@ -379,6 +380,7 @@ Scope {
             // What the keys are, small, at the bottom
             StyledText {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
+                visible: AshuraWallpapers.pickerHints
                 color: "white"; opacity: root.view?.applied ? 0 : 0.7
                 Behavior on opacity { NumberAnimation { duration: 150 } }
                 font.pixelSize: Appearance.font.pixelSize.small

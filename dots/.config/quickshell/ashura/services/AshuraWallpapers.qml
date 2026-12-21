@@ -52,6 +52,8 @@ Singleton {
     property alias videoPreview: settings.videoPreview
     property alias incognitoButton: settings.incognitoButton      // show the incognito button in the picker
     property alias pickerSort: settings.pickerSort
+    property alias pickerHints: settings.pickerHints              // the line of key hints at the bottom
+    property alias pickerRail: settings.pickerRail                // the rail under the list
     property alias pickerVeil: settings.pickerVeil
     // The drawn changes that are switched on (names from fxList): one fixes it, several are
     // taken in turn at random (never the same twice in a row).
@@ -83,6 +85,8 @@ Singleton {
             property bool videoPreview: false
             property bool incognitoButton: true
             property string pickerSort: "colour"
+            property bool pickerHints: true
+            property bool pickerRail: true
             property real pickerVeil: 0
             property string transitionPool: "character,ripple,shatter,dust,sketch,sand,cutout,layers,title"
             property int poolVersion: 1          // 5 once migrate() has run
