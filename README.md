@@ -221,8 +221,8 @@ words and the file name picks one, so a wallpaper always gets the same one:
 | pink | 花 flower, 姫 princess, 桃 peach, 春 spring, 蕾 bud, 愛 affection |
 | grey | 影 shadow, 無 nothing, 灰 ash, 霧 mist, 闇 darkness, 死 death, 虚 void, 黒 black, 白 white, 静 silence, 雨 rain, 雲 cloud, 夜 night, 骨 bone, 冷 cold, 孤 alone, 鋼 steel, 煙 smoke |
 
-The folder is never used. The one saying on the right (with its meaning in a box under it) is picked by the
-picture's colour and the file name. It does not come from the file name. What they mean:
+The folder is never used. The one saying on the right (with its meaning in a box under it) is picked from a
+list for the picture's colour, by a hash of the file name. Its words are not in the file name. What they mean:
 
 | colour | sayings |
 | --- | --- |
