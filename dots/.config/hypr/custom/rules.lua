@@ -17,3 +17,8 @@ end
 -- 79 percent). With glass off every fill is solid and the blur is never seen.
 -- xray stays on, so the blur is the wallpaper's only, never a window's.
 hl.layer_rule({ match = { namespace = "quickshell:bar" }, ignore_alpha = 0.1 })
+
+-- Luciole's Open/Save dialogs: floating, centred, a comfortable size.
+hl.window_rule({ match = { class = "^dev\\.noctalia\\.luciole-chooser$" }, float = true })
+hl.window_rule({ match = { class = "^dev\\.noctalia\\.luciole-chooser$" }, center = true })
+hl.window_rule({ match = { class = "^dev\\.noctalia\\.luciole-chooser$" }, size = "1100 700" })
