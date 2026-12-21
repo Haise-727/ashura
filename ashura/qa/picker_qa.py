@@ -288,6 +288,11 @@ def sc_bar_and_looks():
     key("slash"); time.sleep(0.5)
     check("bar: shown while searching", picker()["bar"] is True)
     key("Escape"); time.sleep(0.6)
+    # the bar must be usable over a look that fills the screen (the wall once covered it)
+    close_picker(); open_picker("wall"); time.sleep(2.6)
+    move_mouse(900, 500); move_mouse(900, 8); time.sleep(0.9)
+    click(551, 87); time.sleep(1.0)               # the second look in the bar: hexagons
+    check("bar: a look button can be clicked over the wall", picker()["style"] == "hex", picker()["style"])
     # the looks
     looks = picker()["looks"]
     check("looks: the ticked ones are listed", len(looks) >= 2, str(looks))

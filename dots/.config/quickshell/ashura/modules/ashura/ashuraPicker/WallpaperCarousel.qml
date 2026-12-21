@@ -242,9 +242,21 @@ Scope {
             readonly property bool barOpen: barPeek || filterBar.searchField.activeFocus || filterBar.tagsOpen || filterBar.menuOpen
                 || (topHover.hovered && topHover.point.position.y < (filterBar.opacity > 0.5 ? filterBar.y + filterBar.height + 40 : 70))
 
+            // a panel behind the bar, so its chips read over any picture
+            Rectangle {
+                x: filterBar.x - 22; y: filterBar.y - 14
+                width: filterBar.width + 44; height: filterBar.height + 28
+                z: 49
+                radius: 26
+                color: Appearance.colors.colLayer0
+                opacity: filterBar.opacity * 0.94
+                visible: filterBar.visible
+                border.width: 1; border.color: Appearance.colors.colLayer0Border
+            }
             PickerFilterBar {
                 id: filterBar
                 anchors.horizontalCenter: parent.horizontalCenter
+                z: 50                              // over every look, or the wall and the cards cover it
                 y: stage.barOpen ? Appearance.sizes.barHeight + 26 : -height - 20
                 opacity: stage.barOpen ? 1 : 0
                 visible: opacity > 0.01
