@@ -196,7 +196,7 @@ Item {
                 readonly property real wd: view.widthOf(index)
                 readonly property real ctr: view.centreOf(index)
                 readonly property real off: Math.abs(ctr - hd.value)
-                readonly property real fade: Math.max(0, Math.min(1, (view.limit - off) / 0.25))
+                readonly property real fade: Math.min(Math.max(0, Math.min(1, (view.limit - off) / 0.25)), Math.max(0, Math.min(1, 7 - Math.abs(n))))   // and never more than six either side
                 readonly property real near: Math.max(0, 1 - Math.abs(n))
                 readonly property var entry: WallIndex.byPath[modelData] ?? WallIndex.blank
                 // the wedges near the chosen one show the real picture (a still; a video keeps its thumbnail)
@@ -255,6 +255,7 @@ Item {
                                     x: -hx.value; y: -hy.value
                                     width: view.width; height: view.height
                                     source: w.sharp ? "file://" + w.modelData : ""
+                                    cacheImage: false          // a picture you only pass is not kept
                                     decodeW: 1920; decodeH: 1080
                                 }
                             }
@@ -340,13 +341,10 @@ Item {
     readonly property var ringCols: {
         WallIndex.sortMode; WallIndex._stats;
         const n = items.length, s = ringSegs, out = [];
-        let par = 0, last = "";
         for (let i = 0; i < s; i++) {
-            const it = n > 0 ? items[Math.min(n - 1, Math.floor((i + 0.5) * n / s))] : "";
-            if (!WallIndex.boxed) { out.push({ c: n > 0 ? WallIndex.railColourOf(it) : "gray", g: "", par: 0 }); continue; }
-            const g = WallIndex.groupOf(it);
-            if (g !== last) { par = 1 - par; last = g; }
-            out.push({ c: "white", g: g, par: par });
+            if (!WallIndex.boxed) { out.push(n > 0 ? WallIndex.railColourOf(items[Math.min(n - 1, Math.floor((i + 0.5) * n / s))]) : "gray"); continue; }
+            const g = 1 - (i + 0.5) / s;          // white at the start (the top), black at the end
+            out.push(Qt.rgba(0.05 + 0.95 * g, 0.05 + 0.95 * g, 0.05 + 0.95 * g, 1));
         }
         return out;
     }
@@ -358,7 +356,6 @@ Item {
         opacity: Math.max(0, 1 - open.value * 1.6) * Math.min(1, intro.value * 4)
         scale: (hubMouse.pressed ? 1.04 : (hubMouse.containsMouse ? 1.06 : 1)) * (0.55 + 0.45 * Math.min(1, intro.value * 3))
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-        readonly property string groupHere: view.count > 0 && WallIndex.boxed ? WallIndex.groupOf(view.currentPath) : ""
         readonly property color here: WallIndex.boxed ? Appearance.colors.colPrimary : (view.count > 0 ? WallIndex.railColourOf(view.currentPath) : "white")
         readonly property real frac: view.count > 0 ? (((view.pos % view.count) + view.count) % view.count) / view.count : 0
 
@@ -373,14 +370,13 @@ Item {
         Repeater {
             model: view.ringCols
             delegate: Rectangle {
-                required property var modelData
+                required property color modelData
                 required property int index
-                readonly property bool lit: WallIndex.boxed && modelData.g === hub.groupHere
                 readonly property real a: -Math.PI / 2 + (index + 0.5) / view.ringSegs * 2 * Math.PI
                 readonly property real dist: Math.abs(((index + 0.5) / view.ringSegs) - hub.frac)
                 readonly property real lift: Math.max(0, 1 - Math.min(dist, 1 - dist) * 9)      // swells near the marker
-                width: 4.5; height: 10 + (WallIndex.boxed ? (lit ? 6 : 0) : lift * 9); radius: 2.2
-                color: !WallIndex.boxed ? modelData.c : lit ? Appearance.colors.colPrimary : Qt.rgba(1, 1, 1, modelData.par ? 0.34 : 0.16)
+                width: 4.5; height: 10 + lift * 9; radius: 2.2
+                color: modelData
                 x: 84 + Math.cos(a) * 75 - width / 2
                 y: 84 + Math.sin(a) * 75 - height / 2
                 rotation: a * 180 / Math.PI + 90
@@ -435,10 +431,9 @@ Item {
             }
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: hub.groupHere !== "" ? hub.groupHere : Translation.tr("of %1").arg(view.count)
-                font.pixelSize: hub.groupHere !== "" ? Appearance.font.pixelSize.small : Appearance.font.pixelSize.smaller
-                font.weight: hub.groupHere !== "" ? Font.DemiBold : Font.Normal
-                color: hub.groupHere !== "" ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                text: Translation.tr("of %1").arg(view.count)
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
             }
         }
         MouseArea {

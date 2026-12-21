@@ -232,25 +232,20 @@ Singleton {
         default: return root.colourOf(path);
         }
     }
-    // The boxes of the rail (and the label in the fan's hub) when the list is not sorted by colour: the
-    // group a wallpaper is in. By name the first letter, by date the month, by use how much it is used.
+    // Sorted by anything but colour the rail is a black and white ramp and only its two ends are named:
+    // by name the first and last letter, by date the newest and oldest day, by use the most and the
+    // least uses.
     readonly property bool boxed: root.sortMode !== "colour"
-    function groupOf(path) {
+    function endLabel(path, first) {
         const it = root.byPath[path];
         if (!it) return "";
         switch (root.sortMode) {
         case "name": { const c = (it.name.charAt(0) || "#").toUpperCase(); return /[A-Z]/.test(c) ? c : "#"; }
-        case "recent": {
-            const d = new Date(it.mtime * 1000);
-            const m = d.toLocaleString(Qt.locale(), "MMM");
-            return d.getFullYear() === new Date().getFullYear() ? m : m + " " + String(d.getFullYear()).slice(2);
-        }
-        case "used": { const a = it.applied; return a >= 10 ? "10+" : a >= 5 ? "5+" : a >= 3 ? "3+" : a >= 1 ? String(a) : "Never"; }
+        case "recent": return new Date(it.mtime * 1000).toLocaleDateString(Qt.locale(), "d MMM yyyy");
+        case "used": return first ? it.applied + (it.applied === 1 ? " use" : " uses") : "never";
         default: return "";
         }
     }
-    // the two ends of the list, so it is clear where it starts and which way it goes
-    readonly property var sortEnds: ({ name: ["A", "Z"], recent: ["Newest", "Oldest"], used: ["Most used", "Never used"] })[root.sortMode] ?? ["", ""]
     function itemAt(path) { return root.byPath[path] ?? null; }
     function indexOfPath(path) { return root.filtered.findIndex(i => i.path === path); }
 

@@ -223,7 +223,7 @@ Column {
         }
         PickerChip {
             sym: "linear_scale"
-            caption: Translation.tr("Rail")
+            caption: Translation.tr("Position bar")
             toggled: AshuraWallpapers.pickerRail
             onClicked: AshuraWallpapers.pickerRail = !AshuraWallpapers.pickerRail
         }

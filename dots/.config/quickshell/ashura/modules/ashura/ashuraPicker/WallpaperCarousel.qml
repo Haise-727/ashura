@@ -64,7 +64,19 @@ Scope {
         root.view.toIndex(Config.options.background.wallpaperPath);
     }
 
+    // A video wallpaper stands still while the picker is up (nothing is decoded and drawn behind it for
+    // nothing); it goes on when the picker closes. Not when its song is playing: the song would run on
+    // alone and be out of step with the picture afterwards.
+    property bool videoPaused: false
+    function pauseVideo(pause) {
+        const rt = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
+        const mon = Hyprland.focusedMonitor?.name ?? "";
+        Quickshell.execDetached(["sh", "-c", `echo '{"command":["set_property","pause",${pause}]}' | socat - UNIX-CONNECT:${rt}/ashura-mpvpaper-${mon}.sock`]);
+    }
+    Component.onDestruction: if (videoPaused) pauseVideo(false)
     onOpenChanged: {
+        if (open && !PaperMusic.playing && AshuraWallpapers.isVideo(Config.options.background.wallpaperPath)) { root.pauseVideo(true); root.videoPaused = true; }
+        else if (!open && root.videoPaused) { root.pauseVideo(false); root.videoPaused = false; }
         if (!open) { WallIndex.frozen = false; filterBar.settingsOpen = false; filterBar.tagsOpen = false; root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
         root.fanApplied = false;
         WallIndex.frozen = true;

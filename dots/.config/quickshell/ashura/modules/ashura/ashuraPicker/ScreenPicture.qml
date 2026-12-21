@@ -14,6 +14,7 @@ Item {
     property int decodeW: 1920
     property int decodeH: 1080
     property bool fadeIn: true
+    property bool cacheImage: true
     // the room the picture is shown in (the screen)
     property real roomW: width
     property real roomH: height
@@ -29,7 +30,7 @@ Item {
     Image {
         id: img
         source: pic.source
-        asynchronous: true; cache: true; mipmap: true; retainWhileLoading: true
+        asynchronous: true; cache: pic.cacheImage; mipmap: true; retainWhileLoading: true
         fillMode: Image.Stretch
         sourceSize: Qt.size(pic.decodeW, pic.decodeH)
         width: pic.iw * pic.s; height: pic.ih * pic.s
