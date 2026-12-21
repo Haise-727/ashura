@@ -293,21 +293,25 @@ Singleton {
         const named = w => !plain(w) && /^[A-Z\u00C0-\u024F0-9]/.test(w);
         const lead = [];
         for (const w of words) { if (!named(w) || lead.length >= 3) break; lead.push(w); }
-        let first, sub = "";
-        if (lead.length > 0) first = lead.join("\n");
-        else {
-            let k = 7;
-            for (const c of file) k = (k * 31 + c.charCodeAt(0)) >>> 0;
-            const pool = !it || it.hue === 99 ? root.greyWords : root.colourWords[Math.max(0, Math.min(11, it.hue))];
-            [first, sub] = pool[k % pool.length].split("|");
-        }
+        let k = 7;
+        for (const c of file) k = (k * 31 + c.charCodeAt(0)) >>> 0;
+        const pool = !it || it.hue === 99 ? root.greyWords : root.colourWords[Math.max(0, Math.min(11, it.hue))];
+        const [kanji, gloss] = pool[k % pool.length].split("|");
+        let first, sub;
+        if (lead.length > 0) {
+            // a name: the rest of the file name (the scene) is the subtitle, or the colour word when there is none
+            first = lead.join("\n");
+            let rest = words.slice(lead.length).join(" ").toUpperCase();
+            if (rest.length > 30) rest = rest.slice(0, 30).replace(/\s+\S*$/, "");
+            sub = rest !== "" ? rest : gloss;
+        } else { first = kanji; sub = gloss; }
         const hue = it ? it.hue : 99;
         const mood = hue === 99 ? "ash" : hue <= 2 ? "warm" : hue <= 5 ? "leaf" : hue <= 8 ? "sea" : "bloom";
         let h = 7;
         for (const ch of file) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-        const pool = root.quotes[mood], out = [];
+        const qpool = root.quotes[mood], out = [];
         for (let i = 0; out.length < 3 && i < 12; i++) {
-            const q = pool[(h + i * 3) % pool.length];
+            const q = qpool[(h + i * 3) % qpool.length];
             if (out.indexOf(q) < 0) out.push(q);
         }
         return { big: first.toUpperCase(), sub: sub, lines: out, name: file };
