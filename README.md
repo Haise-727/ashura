@@ -20,7 +20,7 @@ Pills and Classic.</sub>
 <table>
 <tr>
 <td width="50%"><img src="ashura/screenshots/wallpaper.webp" alt="Picking a wallpaper"><br>
-<sub>Super+Shift+W: the picker. The new wallpaper's character is outlined
+<sub>Super+W: the picker. The new wallpaper's character is outlined
 first, then the colours of the whole desktop follow it.</sub></td>
 <td width="50%"><img src="ashura/screenshots/edges.webp" alt="The screen edges"><br>
 <sub>The edges: volume and brightness on the right, tools on the left, the
@@ -65,7 +65,7 @@ queue.</sub></td>
 | **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking (the top edge when the bar is at the bottom). Each edge can be switched in Settings, Desktop and edges. |
 | **Music** | The music bar opens into a full player: YouTube and Spotify playlists and search, local files, SoundCloud and internet radio, liked songs and a queue you can reorder. While something plays: a wave round the focused window, thin bars along the bottom edge, synced lyrics on the desktop ([LRCLIB](https://lrclib.net)) as a karaoke line (a bouncing note in instrumental parts) or as stickers, and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. The player's Settings tab (the gear at the bottom of its list) sets the bars' height and thickness and the lyrics, with a live preview. |
 | **Who plays first** | A video, a game or a call comes first: it pauses Spotify and the player with a short fade, and they fade back in a few seconds after it goes quiet. Wallpaper music fades under both. Within each kind, one player plays at a time. A button on the music bar turns the coming back off. |
-| **Wallpapers** | Super+W picks a random one (a picture, a video or a shader, never the one in use or one you hid), Super+Shift+W opens the picker: five looks you can tick in Settings (slanted slices, hexagons, a depth stack, a justified wall, and a fan of wedges round a hub that can sit at eight places), with filters for kind, folder, favourites and tags in a bar that hangs from the top edge when the pointer goes there (the looks dim behind it), a colour rail under the list that shows where the wallpaper in use sits in the colours, a search box and a details card where you add tags. Changes are drawn: tick the ones you want in Settings (several are taken in turn, one fixes it) from the outline of the new wallpaper's character, dust (three swipes: the old pixels dust away, the character lands alone, then the background), sand swirl (the picture turns about the middle), sketch (the line art is drawn, then the colour fills in), photo cutout (a colour-coded box closes on the character), a layered outline, the wallpaper's name in big letters that dusts away into the new picture, and a few plainer ones, in three length classes (quick, standard, long) you set in Settings, and preview each there. The fan has a change of its own: the chosen wedge opens out over the screen. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
+| **Wallpapers** | Super+Shift+W picks a random one (a picture, a video or a shader, never the one in use or one you hid), Super+W opens the picker: five looks you can tick in Settings (slanted slices, hexagons, a depth stack, a justified wall, and a fan of wedges round a hub that can sit at eight places), with filters for kind, folder, favourites and tags in a bar that hangs from the top edge when the pointer goes there (the looks dim behind it), a colour rail under the list that shows where the wallpaper in use sits in the colours, a search box and a details card where you add tags. Changes are drawn: tick the ones you want in Settings (several are taken in turn, one fixes it) from the outline of the new wallpaper's character, dust (three swipes: the old pixels dust away, the character lands alone, then the background), sand swirl (the picture turns about the middle), sketch (the line art is drawn, then the colour fills in), photo cutout (a colour-coded box closes on the character), a layered outline, the wallpaper's name in big letters that dusts away into the new picture, and a few plainer ones, in three length classes (quick, standard, long) you set in Settings, and preview each there. The fan has a change of its own: the chosen wedge opens out over the screen. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
 | **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. It fades to silence when any other app makes sound, pauses on the lock screen, and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
 | **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, cockpits, lock and battery, and the system, with a search over every option. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
@@ -85,8 +85,8 @@ queue.</sub></td>
 | Super+D | Into the cockpit and back out |
 | Ctrl+Super+D | Close the repo on stage |
 | Ctrl+Super+Shift+D | Send a window to the same slot in the other space (3 and 103) |
-| Super+W | Random wallpaper |
-| Super+Shift+W | Wallpaper picker |
+| Super+Shift+W | Random wallpaper |
+| Super+W | Wallpaper picker |
 | Ctrl+Super+T | Grid wallpaper picker (any folder) |
 | Super+Backspace | Close a window |
 | Super+Shift+D | Maximize |
@@ -115,7 +115,7 @@ same Hyprland login entry.
 
 ### First login
 
-- **Super+W** picks a wallpaper, which sets the colours for everything.
+- **Super+Shift+W** picks a wallpaper, which sets the colours for everything.
 - Tap **Super** for search and the overview. **Super+/** shows every key.
 - Hover the screen edges: right for volume and brightness, left for a second
   for the translator and booru, bottom for the music bar, the edge above the
@@ -234,7 +234,7 @@ list for the picture's colour, by a hash of the file name. Its words are not in 
 
 ## Wallpaper picker
 
-Super+Shift+W opens it over the desktop. Arrow keys move, Enter applies, Esc closes.
+Super+W opens it over the desktop. Arrow keys move, Enter applies, Esc closes.
 
 | Key | What it does |
 |---|---|

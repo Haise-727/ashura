@@ -10,7 +10,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
-// Ashura wallpaper picker (Super+Shift+W): wallpapers over the desktop in one of
+// Ashura wallpaper picker (Super+W): wallpapers over the desktop in one of
 // six looks (slanted slices, a grid, hexagons, a depth stack, a hand of cards, a justified wall), with filters by kind, colour,
 // folder, favourites, tags and a search box. The list is services/WallIndex.
 //

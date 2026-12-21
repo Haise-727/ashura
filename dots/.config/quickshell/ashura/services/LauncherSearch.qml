@@ -103,7 +103,7 @@ Singleton {
         {
             action: "wallpaper",
             execute: () => {
-                // Ashura's picker (the coverflow, also Super+Shift+W). The grid
+                // Ashura's picker (the coverflow, also Super+W). The grid
                 // picker that browses any folder stays on Ctrl+Super+T.
                 Hyprland.dispatch(`hl.dsp.global("quickshell:ashuraWallpaperPicker")`)
             }

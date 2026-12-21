@@ -16,7 +16,7 @@ import Quickshell
  *               subfolders).
  *
  * With a kind's "hide" switch on, its pictures are left out of the wallpaper
- * picker (Super+Shift+W) and the random wallpaper (Super+W). Nothing else
+ * picker (Super+W) and the random wallpaper (Super+Shift+W). Nothing else
  * changes: the current wallpaper stays as it is.
  */
 Singleton {

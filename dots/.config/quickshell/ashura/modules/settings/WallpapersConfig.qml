@@ -52,7 +52,7 @@ ContentPage {
     ContentSection {
         icon: "image"
         title: Translation.tr("Wallpaper folders")
-        description: Translation.tr("Folders inside these folders count too. Super+W picks a random one, Super+Shift+W opens the picker.")
+        description: Translation.tr("Folders inside these folders count too. Super+Shift+W picks a random one, Super+W opens the picker.")
         FolderRow {
             which: "normal"
             label: Translation.tr("Wallpapers (images)")
@@ -148,7 +148,7 @@ ContentPage {
             wrapMode: Text.Wrap
             color: Appearance.colors.colSubtext
             font.pixelSize: Appearance.font.pixelSize.small
-            text: Translation.tr("Super+Shift+W opens it. Tags, favourites and use counts are in ~/.config/ashura/wallindex.json and follow a wallpaper when you move or rename it. Thumbnails and colours are made once, when a wallpaper first shows up, and kept in ~/.cache/ashura/wallindex.")
+            text: Translation.tr("Super+W opens it. Tags, favourites and use counts are in ~/.config/ashura/wallindex.json and follow a wallpaper when you move or rename it. Thumbnails and colours are made once, when a wallpaper first shows up, and kept in ~/.cache/ashura/wallindex.")
         }
         RowLayout {
             Layout.leftMargin: 8

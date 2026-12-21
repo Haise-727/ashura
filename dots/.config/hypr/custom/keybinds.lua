@@ -27,14 +27,15 @@ hl.bind("SUPER + Space", global("quickshell:cockpitPicker"), { description = "Co
 -- Q drops out on this keyboard, so closing has a key off the faulty matrix line.
 hl.bind("SUPER + BackSpace", hl.dsp.window.close(), { description = "Window: Close" })
 
--- Super+W is a random wallpaper (and palette), as it was in the first Ashura.
--- The base had the browser there; it moves to Super+R.
+-- Super+W opens the wallpaper picker (there are too many papers to roll dice);
+-- Super+Shift+W is the random wallpaper (and palette). The base had the browser
+-- on Super+W; it moves to Super+R.
 unbind("SUPER + W", "CTRL + SUPER + ALT + T")
-hl.bind("SUPER + W", global("quickshell:ashuraWallpaperRandom"), { description = "Appearance: Random wallpaper" })
+hl.bind("SUPER + W", global("quickshell:ashuraWallpaperPicker"), { description = "Appearance: Pick a wallpaper" })
 hl.bind("SUPER + R", hl.dsp.exec_cmd(browser), { description = "App: Browser" })
--- The coverflow picker on Super+Shift+W, next to the random one. The grid
--- picker stays on Ctrl+Super+T (it can browse any folder).
-hl.bind("SUPER + SHIFT + W", global("quickshell:ashuraWallpaperPicker"), { description = "Appearance: Pick a wallpaper" })
+-- The random one sits next to the picker. The grid picker stays on
+-- Ctrl+Super+T (it can browse any folder).
+hl.bind("SUPER + SHIFT + W", global("quickshell:ashuraWallpaperRandom"), { description = "Appearance: Random wallpaper" })
 
 -- Volume in steps of 5 (the base uses 2), up to 200%.
 unbind("XF86AudioRaiseVolume", "XF86AudioLowerVolume")

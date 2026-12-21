@@ -44,7 +44,7 @@ Scope {
     PanelLoader { component: SidebarLeft {} }
     PanelLoader { component: SidebarRight {} }
     PanelLoader { component: WallpaperSelector {} }
-    PanelLoader { component: WallpaperCarousel {} } // Ashura: coverflow picker (Super+Shift+W)
+    PanelLoader { component: WallpaperCarousel {} } // Ashura: coverflow picker (Super+W)
     PanelLoader { component: LoginThemePicker {} } // Ashura: login screen theme
     PanelLoader { component: StartupDashboard {} } // Ashura: startup workspace (ws10)
     PanelLoader { component: EdgeVisualizer {} } // Ashura: music along the bottom edge

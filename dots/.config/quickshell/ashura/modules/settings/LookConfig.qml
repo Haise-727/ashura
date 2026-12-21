@@ -90,7 +90,7 @@ ContentPage {
                     materialIcon: "view_carousel"
                     mainText: Translation.tr("Pick a wallpaper")
                     onClicked: page.shellShortcut("ashuraWallpaperPicker")
-                    StyledToolTip { text: Translation.tr("Ashura's wallpaper picker (Super+Shift+W)") }
+                    StyledToolTip { text: Translation.tr("Ashura's wallpaper picker (Super+W)") }
                 }
                 RippleButtonWithIcon {
                     Layout.fillWidth: true
@@ -98,7 +98,7 @@ ContentPage {
                     materialIcon: "shuffle"
                     mainText: Translation.tr("Random from my folder")
                     onClicked: page.shellShortcut("ashuraWallpaperRandom")
-                    StyledToolTip { text: Translation.tr("A random wallpaper from your folder (Super+W)") }
+                    StyledToolTip { text: Translation.tr("A random wallpaper from your folder (Super+Shift+W)") }
                 }
                 RippleButtonWithIcon {
                     Layout.fillWidth: true
