@@ -129,6 +129,12 @@ ContentPage {
             onValueChanged: AshuraWallpapers.pickerVeil = value / 100
         }
         ConfigSwitch {
+            buttonIcon: "visibility_off"
+            text: Translation.tr("An incognito button in the picker (shows the hidden pictures until the picker closes)")
+            checked: AshuraWallpapers.incognitoButton
+            onCheckedChanged: AshuraWallpapers.incognitoButton = checked
+        }
+        ConfigSwitch {
             buttonIcon: "play_circle"
             text: Translation.tr("The chosen slice plays its video (heavier; off by default)")
             checked: AshuraWallpapers.videoPreview

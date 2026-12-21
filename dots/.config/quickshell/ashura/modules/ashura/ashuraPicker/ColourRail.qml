@@ -15,6 +15,7 @@ Item {
     readonly property int segs: Math.max(1, Math.min(paths.length, 96))
     implicitWidth: 560
     implicitHeight: 34
+    signal indexRequested(int index)       // clicked or dragged to this wallpaper
 
     function colourOf(path) { return WallIndex.colourOf(path); }
     // one colour per segment (a bucket of the list is read at its middle)
@@ -76,5 +77,21 @@ Item {
         width: 18; height: 18; radius: 9
         color: rail.here
         border.width: 3; border.color: "white"
+    }
+
+    // Click or drag along the line to go there. A faint tick follows the pointer, with the colour under it.
+    MouseArea {
+        anchors { fill: parent; topMargin: -8; bottomMargin: -8 }
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        function at(x) { return Math.max(0, Math.min(rail.paths.length - 1, Math.floor(x / width * rail.paths.length))); }
+        onPressed: e => rail.indexRequested(at(e.x))
+        onPositionChanged: e => { if (pressed) rail.indexRequested(at(e.x)); }
+        Rectangle {
+            visible: parent.containsMouse && !parent.pressed
+            x: parent.mouseX - 1; y: 4; width: 2; height: parent.height - 8; radius: 1
+            color: rail.colourOf(rail.paths[parent.at(parent.mouseX)] ?? "")
+            opacity: 0.9
+        }
     }
 }

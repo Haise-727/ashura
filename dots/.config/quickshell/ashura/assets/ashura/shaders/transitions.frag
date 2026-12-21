@@ -203,60 +203,84 @@ vec3 sketch(vec2 uv, float p, float ar, float s) {
 }
 
 
-// ---------------------------------------------------------------- swipes (dust, title)
-// the front: 0 where the swipe starts to 1 where it ends, from the side the seed picks, a little slanted
-float wave(vec2 uv) {
-    float dir = s0 < 0.5 ? 1.0 : -1.0;
-    return clamp(dot(uv - 0.5, vec2(dir, 0.16 * dir)) * 0.9 + 0.5, 0.0, 1.0);
-}
-// is this fragment inside its grain when the grain shows `size` (0..1) of its cell, square, round the middle
-bool inGrain(vec2 P, float size) {
-    vec2 d = abs(fract(P / GRAIN) - 0.5) * 2.0;
-    return size > 0.0 && max(d.x, d.y) <= size;
-}
-float swipeQ(float t0, float len, float w, float n, float spread) {
-    return clamp((t - (t0 + spread * w + 0.03 * n)) / len, 0.0, 1.0);
-}
+bool onScreen(vec2 uv) { return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0; }
 
-// Dust: 1 the old pixels dust away in a swipe, 2 a second swipe puts the character alone on the
-// dark, 3 a third completes the background.
+// ---------------------------------------------------------------- dust and title
+// Every stage is a SWIPE that crosses the screen in one direction (left to right or right to
+// left), and the grains it reaches also drift a little along that direction as they go (or, for
+// grains arriving, come in from behind it). Dust: 1 the old pixels dust away, left to right;
+// 2 the character builds, right to left; 3 the background builds, left to right (the side it
+// starts from is chosen by the seed, the order of the three directions is fixed). A fragment
+// cannot ask "which grain is over me", so it asks, for each stage of a grain's drift (and each
+// of three speeds), which grain would have to be at that stage to be over it: the drift is the
+// same for every grain at one stage, so the inverse is exact.
+vec2 dMove(float q, float m, vec2 dir, float len) {
+    float k = 0.75 + 0.25 * m;
+    vec2 side = vec2(-dir.y, dir.x);
+    return dir * len * q * q * k + side * len * 0.18 * sin(q * 5.0 + m * 2.1) * q;
+}
+float wdir(vec2 uv, vec2 dir) { return clamp(dot(uv - 0.5, dir) * 0.9 + 0.5, 0.0, 1.0); }
+// src 0 the old picture, 1 the new one, 2 the title; grp 0 every grain, 1 the character's, 2 the rest
+vec4 gatherDir(vec2 P, bool leave, int src, int grp, vec2 dir, float len, float t0, float spread, float dur) {
+    for (int k = leave ? 0 : 1; k < NQ; k++) {
+        float q = float(k) / float(NQ - 1);
+        for (int mi = 0; mi < NM; mi++) {
+            vec2 home = leave ? P - dMove(q, float(mi), dir, len) : P + dMove(1.0 - q, float(mi), dir, len);
+            vec2 cell = floor(home / GRAIN);
+            if (dustClass(cell, s0) != float(mi)) continue;
+            vec2 cuv = (cell + 0.5) * GRAIN / vec2(sw, sh);
+            if (!onScreen(cuv)) continue;
+            if (grp != 0) {
+                float ch = charAt(cuv);
+                if (hasMask > 0.5 && ((grp == 1 && ch < 0.5) || (grp == 2 && ch > 0.5))) continue;
+                if (hasMask < 0.5 && grp == 1) continue;
+            }
+            float n = hash21(cell + s0 * 50.0);
+            float qc = clamp((t - (t0 + spread * wdir(cuv, dir) + 0.03 * n)) / dur, 0.0, 1.0);
+            if (abs(qc - q) > 0.5 / float(NQ - 1) + 1e-4) continue;
+            if (!leave && qc <= 0.0) continue;
+            vec2 huv = home / vec2(sw, sh);
+            float a = leave ? 1.0 - smoothstep(0.5, 1.0, qc) : smoothstep(0.0, 0.3, qc);
+            if (src == 0) { if (a > 0.0) return vec4(A(huv), a); continue; }
+            if (src == 1) return vec4(B(huv), a);
+            vec4 tx = texture(titleTex, huv);
+            if (tx.a < 0.04) continue;
+            return vec4(tx.rgb / tx.a, a * tx.a);
+        }
+    }
+    return vec4(0.0);
+}
+vec3 over(vec3 col, vec4 l) { return mix(col, l.rgb, l.a); }
+
 vec3 dust(vec2 uv) {
+    if (t >= 0.999) return B(uv);
     vec2 P = uv * vec2(sw, sh);
-    vec2 cell = floor(P / GRAIN);
-    vec2 cuv = (cell + 0.5) * GRAIN / vec2(sw, sh);
-    float w = wave(cuv), n = hash21(cell + s0 * 50.0);
-    float ch = charAt(cuv);
-    float qOld = swipeQ(0.0, 0.11, w, n, 0.24);
-    float qChar = swipeQ(0.38, 0.11, w, n, 0.20);
-    float qBack = hasMask > 0.5 ? swipeQ(0.64, 0.11, w, n, 0.22) : swipeQ(0.40, 0.11, w, n, 0.46);
-    float qNew = hasMask > 0.5 ? mix(qBack, qChar, ch) : qBack;
+    vec2 d1 = vec2(s0 < 0.5 ? 1.0 : -1.0, 0.0), d2 = -d1;
+    float L = 0.10 * sw;
     vec3 col = voidColour();
-    if (inGrain(P, qNew)) col = B(uv);
-    if (inGrain(P, 1.0 - qOld)) col = A(uv);
-    return col;
+    if (hasMask > 0.5) {
+        col = over(col, gatherDir(P, false, 1, 2, d1, L, 0.64, 0.22, 0.12));     // 3 the background, left to right
+        col = over(col, gatherDir(P, false, 1, 1, d2, L, 0.38, 0.20, 0.12));     // 2 the character, right to left
+    } else {
+        col = over(col, gatherDir(P, false, 1, 0, d2, L, 0.40, 0.46, 0.12));
+    }
+    return over(col, gatherDir(P, true, 0, 0, d1, L, 0.0, 0.26, 0.12));           // 1 the old pixels, left to right
 }
 
-// Title: the name in big letters on the dark (the old picture goes at once), the character lands
-// on it, the letters dust away in a swipe and the background grows in as they go.
+// Title (after skwd-wall's): the old picture dusts away; the name and the character build
+// together in one swipe; the name disintegrates into grains that blow off; and only then does
+// the background build, in a swipe of its own.
 vec3 title(vec2 uv) {
+    if (t >= 0.999) return B(uv);
     vec2 P = uv * vec2(sw, sh);
-    vec2 cell = floor(P / GRAIN);
-    vec2 cuv = (cell + 0.5) * GRAIN / vec2(sw, sh);
-    float w = wave(cuv), n = hash21(cell + s0 * 50.0);
-    float ch = charAt(cuv);
-    float qOld = swipeQ(0.0, 0.08, w, n, 0.12);
-    float appear = smoothstep(0.10, 0.28, t);
-    float qLetters = swipeQ(0.46, 0.11, w, n, 0.22);
-    float qChar = swipeQ(0.30, 0.10, w, n, 0.10);
-    float qBack = swipeQ(0.54, 0.11, w, n, 0.34);
+    vec2 d1 = vec2(s0 < 0.5 ? 1.0 : -1.0, 0.0), d2 = -d1;
+    float L = 0.10 * sw;
     vec3 col = voidColour();
-    vec4 tx = texture(titleTex, uv + vec2(0.0, (1.0 - appear) * 0.02));
-    if (tx.a > 0.04 && inGrain(P, 1.0 - qLetters)) col = mix(col, tx.rgb / tx.a, tx.a * appear);
-    if (ch < 0.5 && inGrain(P, qBack)) col = B(uv);
-    if (ch > 0.5 && inGrain(P, hasMask > 0.5 ? qChar : 0.0)) col = B(uv);
-    if (hasMask < 0.5 && inGrain(P, qBack)) col = B(uv);
-    if (inGrain(P, 1.0 - qOld)) col = A(uv);
-    return col;
+    col = over(col, t < 0.5 ? gatherDir(P, false, 2, 0, d2, L, 0.16, 0.12, 0.10)       // the name builds
+                            : gatherDir(P, true, 2, 0, d1, L * 1.3, 0.50, 0.14, 0.12));  // and disintegrates
+    col = over(col, gatherDir(P, false, 1, 2, d1, L, 0.66, 0.22, 0.10));               // the background builds last
+    if (hasMask > 0.5) col = over(col, gatherDir(P, false, 1, 1, d2, L, 0.16, 0.12, 0.10)); // with the character
+    return over(col, gatherDir(P, true, 0, 0, d1, L, 0.0, 0.12, 0.10));                // the old picture goes first
 }
 
 // ---------------------------------------------------------------- sand (swirl)
@@ -285,7 +309,6 @@ vec2 sandHomeNew(vec2 P, float q, float m) {
     float c = cos(tr.x), sn = sin(tr.x);
     return C + vec2(c * d.x - sn * d.y, sn * d.x + c * d.y);
 }
-bool onScreen(vec2 uv) { return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0; }
 vec3 sand(vec2 uv) {
     vec2 P = uv * vec2(sw, sh);
     if (t >= 0.999) return B(uv);
@@ -353,80 +376,92 @@ vec3 cutout(vec2 uv, float p, float ar, float s) {
 }
 
 // ---------------------------------------------------------------- layered outline
-vec3 halftone(vec2 uv) {
-    float C = max(2.0, 7.0 * min(sw, 1920.0) / 1920.0);
-    mat2 R = mat2(0.70710678, -0.70710678, 0.70710678, 0.70710678);
-    mat2 Rt = mat2(0.70710678, 0.70710678, -0.70710678, 0.70710678);
-    vec2 g = R * (uv * vec2(sw, sh)) / C;
-    vec2 id = floor(g), f = fract(g) - 0.5;
-    vec2 cuv = (Rt * ((id + 0.5) * C)) / vec2(sw, sh);
-    vec3 c = B(cuv);
-    float rad = sqrt(luma(c)) * 0.66 + 0.05;
-    vec3 ground = mix(vec3(0.04), ink.rgb, 0.08);
-    return mix(ground, c * 1.15, 1.0 - smoothstep(rad - 0.06, rad + 0.06, length(f)));
+// After skwd-wall's drawing change. Everything starts from one point on the character (its
+// head): a ring and cross-hairs mark it, a pen draws the outline from it, then the picture is
+// made again in five layers, each one drawn the same way: first over the character, spreading
+// sideways from that point in a slanted horizontal front, then, once the character is done and a
+// moment later, over the background from the same point. The next layer starts a little after
+// the character of the one before is finished (it does not wait for the whole screen).
+//   1 the outline, blue, 2 one flat colour with the outline, 3 line art (black on the character,
+//   blue on the background), 4 pastel watercolour, 5 the picture.
+// `dbgLayer` (ashuraWallpapers debugLayer N, 1 to 5; 0 = all) shows one layer alone.
+vec2 originPoint() {
+    if (hasMask > 0.5) return vec2((charBox.x + charBox.z) * 0.5, charBox.y + 0.14 * (charBox.w - charBox.y));
+    return vec2(0.5, 0.40);
 }
-// The layers, each started before the one before has finished. 0 the old picture sinks into
-// the dark, 1 a pen draws the outline round the character, 2 a flat tone fills the character
-// from its outline inwards, 3 line art on paper, 4 halftone dots, 5 the picture itself. The
-// last three do not spread as circles: the front is a SPIRAL (the radius grows with the angle),
-// so each fill winds out from the character. `dbgLayer` (ashuraWallpapers debugLayer) shows
-// one layer alone over the dark, for looking at it.
+// the reveal of one layer at this pixel: the character from s, the background from sb
+float layerReveal(float h, float maxH, float isChar, float s, float lc, float sb, float lb) {
+    float u = isChar > 0.5 ? clamp((t - s) / lc, 0.0, 1.0) : clamp((t - sb) / lb, 0.0, 1.0);
+    float front = u * (maxH + 0.12);
+    return 1.0 - smoothstep(front - 0.04, front + 0.004, h);
+}
 vec3 layers(vec2 uv, float p, float ar, float s) {
-    vec2 cc = boxCentre();
+    vec2 o = originPoint();
+    vec2 cc = hasMask > 0.5 ? (charBox.xy + charBox.zw) * 0.5 : vec2(0.5);
     vec4 f = fieldAt(uv);
     float ch = charAt(uv);
-    float sdv = hasMask > 0.5 ? (f.b - 0.5) * 2.0 : 1.0;          // + outside, - inside (only near the edge)
-    float depth = hasMask > 0.5 ? f.g : 1.0;                       // 0 on the outline, 1 deep inside
-    vec2 dd = (uv - cc) * vec2(ar, 1.0);
-    float rr = length(dd);
-    float maxR = length(vec2(max(cc.x, 1.0 - cc.x) * ar, max(cc.y, 1.0 - cc.y))) + 0.14;
-    float ang = atan(dd.y, dd.x) / (2.0 * PI) + 0.5;               // 0..1 round the character
-    float angS = fract(ang + s);                                   // where the spiral starts is different each time
-    float wob = 0.05 * (noise(uv * vec2(ar, 1.0) * 3.5 + s * 17.0) - 0.5);
-    // the spiral: one turn is 0.30 further out; where the turn closes the front drops back over 6% of
-    // the angle instead of in one step, so the seam is a steep slope, not a notch
-    float spiral = 0.30 * (angS < 0.94 ? angS / 0.94 : (1.0 - angS) / 0.06);
-    float r = rr + wob + spiral;
-    vec3 a = A(uv);
+    float sdv = hasMask > 0.5 ? (f.b - 0.5) * 2.0 : 1.0;
+    // the front: distance sideways from the origin, slanted a little like the reference
+    float h = abs((uv.x - o.x) * ar + 0.30 * (uv.y - o.y));
+    float maxH = ar * max(o.x, 1.0 - o.x) + 0.30 * max(o.y, 1.0 - o.y) + 0.05;
+    vec3 a = A(uv), b = B(uv);
     vec3 dark = voidColour();
-    vec3 base = mix(a, vec3(luma(a)) * 0.30 + dark * 0.5, smoothstep(0.0, 0.20, p));
-    // 1 the outline
-    float pen = smoothstep(0.02, 0.32, p) * 1.04;
-    float line = (1.0 - smoothstep(0.0, 0.05, abs(sdv) - 0.04)) * step(ang, pen) * hasMask * (1.0 - smoothstep(0.55, 0.8, p));
-    // 2 flat tone inside
-    float fillIn = smoothstep(0.12, 0.46, p) * 1.04;
-    float m2 = ch * step(depth, fillIn);
-    vec3 c2 = floor(B(uv) * 3.0 + 0.5) / 3.0;
-    // 3 line art on paper
-    vec3 paper = mix(vec3(0.93, 0.90, 0.83), ink.rgb, 0.10);
-    vec3 c3 = mix(paper, mix(vec3(0.25, 0.22, 0.2), ember.rgb, 0.25), smoothstep(0.12, 0.34, edgeB(uv)) * 0.9);
-    float r3 = smoothstep(0.26, 0.64, p) * (maxR + 0.4);
-    float m3 = 1.0 - smoothstep(r3 - 0.08, r3 + 0.01, r);
-    // 4 halftone
-    vec3 c4 = halftone(uv);
-    float r4 = smoothstep(0.42, 0.80, p) * (maxR + 0.4);
-    float m4 = 1.0 - smoothstep(r4 - 0.08, r4 + 0.01, r);
+    vec3 pen = mix(ember.rgb, vec3(0.30, 0.55, 1.0), 0.35);                 // the blue of the pen
+    vec3 paper = mix(vec3(0.95, 0.94, 0.92), ink.rgb, 0.06);
+
+    // 0 the old picture goes grey and dark under it all
+    vec3 base = mix(a, vec3(luma(a)) * 0.30 + dark * 0.5, smoothstep(0.0, 0.18, p));
+
+    // 1 the origin marker and the outline drawn from it
+    float ringR = 0.075;
+    float marker = 0.0;
+    vec2 dm = (uv - o) * vec2(ar, 1.0);
+    float rm = length(dm);
+    float mAppear = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.22, 0.34, p));
+    marker = (1.0 - smoothstep(0.0, 0.004, abs(rm - ringR))) + (1.0 - smoothstep(0.0, 0.0025, abs(dm.x))) * step(abs(dm.y), 0.20)
+           + (1.0 - smoothstep(0.0, 0.0025, abs(dm.y))) * step(abs(dm.x), 0.20);
+    marker = clamp(marker, 0.0, 1.0) * mAppear * 0.8;
+    float angO = atan((o.y - cc.y), (o.x - cc.x) * ar);
+    float angP = fract((atan((uv.y - cc.y), (uv.x - cc.x) * ar) - angO) / (2.0 * PI));
+    float penP = smoothstep(0.10, 0.34, p) * 1.04;
+    float outline = (1.0 - smoothstep(0.0, 0.05, abs(sdv) - 0.04)) * step(angP, penP) * hasMask * (1.0 - smoothstep(0.62, 0.84, p));
+
+    // 2 one flat colour, with the outline round the character
+    float m2 = layerReveal(h, maxH, ch, 0.12, 0.20, 0.30, 0.20);
+    vec3 c2 = paper;
+    // 3 line art
+    float m3 = layerReveal(h, maxH, ch, 0.30, 0.18, 0.46, 0.22);
+    float ln = smoothstep(0.12, 0.34, edgeB(uv));
+    vec3 c3 = mix(paper, ch > 0.5 ? vec3(0.10, 0.10, 0.12) : pen, ln * 0.92);
+    // 4 pastel watercolour: the picture softened towards white, in uneven patches
+    float m4 = layerReveal(h, maxH, ch, 0.48, 0.16, 0.62, 0.22);
+    float blot = fbm(uv * vec2(ar, 1.0) * 6.0 + s * 13.0);
+    vec3 q4 = floor(b * 4.0 + 0.5) / 4.0;
+    vec3 c4 = mix(paper, mix(q4, b, 0.35), mix(0.45, 0.80, smoothstep(0.30, 0.70, blot)));
+    c4 = mix(c4, vec3(0.08, 0.08, 0.10), ln * (ch > 0.5 ? 0.70 : 0.0)) ;
+    c4 = mix(c4, pen, ln * (ch > 0.5 ? 0.0 : 0.45));
     // 5 the picture
-    float r5 = smoothstep(0.62, 1.0, p) * (maxR + 0.45);
-    float m5 = 1.0 - smoothstep(r5 - 0.09, r5 + 0.012, r);
+    float m5 = layerReveal(h, maxH, ch, 0.66, 0.14, 0.76, 0.24);
+
     if (dbgLayer > 0.5) {
         vec3 col = dark;
-        if (dbgLayer < 1.5) col = mix(base, vec3(0.0), 0.0);
-        else if (dbgLayer < 2.5) col = mix(col, ink.rgb, line * 0.95);
-        else if (dbgLayer < 3.5) col = mix(col, c2, m2);
+        if (dbgLayer < 1.5) col = base;
+        else if (dbgLayer < 2.5) col = mix(col, pen, clamp(outline + marker, 0.0, 1.0));
+        else if (dbgLayer < 3.5) { col = mix(col, c2, m2); col = mix(col, pen, outline * m2); }
         else if (dbgLayer < 4.5) col = mix(col, c3, m3);
         else if (dbgLayer < 5.5) col = mix(col, c4, m4);
-        else col = mix(col, B(uv), m5);
+        else col = mix(col, b, m5);
         return col;
     }
     vec3 col = base;
     col = mix(col, c2, m2);
-    col = mix(col, ink.rgb, line * 0.95);
     col = mix(col, c3, m3);
     col = mix(col, c4, m4);
+    col = mix(col, pen, clamp(outline, 0.0, 1.0) * 0.95);
+    col = mix(col, pen, marker);
     if (p <= 0.0) return a;
-    if (p >= 1.0) return B(uv);
-    return mix(col, B(uv), m5);
+    if (p >= 1.0) return b;
+    return mix(col, b, m5);
 }
 
 void main() {

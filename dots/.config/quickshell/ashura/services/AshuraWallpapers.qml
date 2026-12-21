@@ -50,6 +50,7 @@ Singleton {
     property alias pickerLooks: settings.pickerLooks
     property alias fanHub: settings.fanHub
     property alias videoPreview: settings.videoPreview
+    property alias incognitoButton: settings.incognitoButton      // show the incognito button in the picker
     property alias pickerSort: settings.pickerSort
     property alias pickerVeil: settings.pickerVeil
     // The drawn changes that are switched on (names from fxList): one fixes it, several are
@@ -80,6 +81,7 @@ Singleton {
             property string pickerLooks: "slices,hex,depth,wall,fan"
             property string fanHub: "right"
             property bool videoPreview: false
+            property bool incognitoButton: true
             property string pickerSort: "colour"
             property real pickerVeil: 0
             property string transitionPool: "character,ripple,shatter,dust,sketch,sand,cutout,layers,title"
@@ -604,6 +606,11 @@ Singleton {
         onExited: (code) => root.prepareLog = code === 0 ? Translation.tr("All wallpapers are ready") : Translation.tr("Stopped (code %1)").arg(code)
     }
 
+    // where the background has the picture now (0-1 of the room its zoom leaves) and how much it is zoomed,
+    // told by the change layer, so the picker can show a picture exactly as the wallpaper is framed
+    property real fracX: 0.5
+    property real fracY: 0.5
+    readonly property real zoom: Config.options.background.parallax.workspaceZoom
     property real dbgLayer: 0                 // the layered outline's one-layer view (0 = off)
     property bool tracing: false
     property var traceLog: []

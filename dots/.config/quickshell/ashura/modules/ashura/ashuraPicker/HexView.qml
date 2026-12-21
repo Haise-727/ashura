@@ -8,12 +8,11 @@ import QtQuick.Effects
 
 // Hexagons in offset columns, curving away at the sides (after skwd-wall's hex
 // style, MIT, github.com/liixini/skwd-wall, itself after Horizon0427's hexagon selector).
-// Left and right move a column, up and down a row; the wheel moves a column.
+// Left and right move a column, up and down a row; the wheel moves a column. The columns are a
+// ring: past the last comes the first, sliding round.
 Item {
     id: view
     property var items: []
-    property int currentIndex: 0
-    readonly property string currentPath: items[currentIndex] ?? ""
     signal applyRequested(string path)
     signal detailsRequested(string path)
 
@@ -24,43 +23,48 @@ Item {
     readonly property real gap: 6
     readonly property real stepX: 1.5 * r + gap
     readonly property real stepY: hexH + gap
-    readonly property int colCount: Math.ceil(items.length / rows)
+    readonly property int count: items.length
+    readonly property int colCount: Math.ceil(count / rows)
+    readonly property real colH: (rows - 1) * stepY + hexH + hexH / 2 + 40
+    readonly property int colRange: Math.ceil(width / stepX / 2) + 2
 
-    // As in the slices: one number, `colPos` (the column in the middle, fractional
-    // while it moves) lays everything out; the keys only move the aim.
+    // As in the slices: one number, `colPos` (the column in the middle, fractional while it moves),
+    // lays everything out; the keys only move the aim, which is not kept inside the list (a ring).
+    property int curCol: 0
+    property int wantRow: 0               // the row you were on is kept through a short last column
+    readonly property int currentCol: colCount > 0 ? ((curCol % colCount) + colCount) % colCount : 0
+    readonly property int currentIndex: count > 0 ? Math.min(count - 1, currentCol * rows + Math.min(wantRow, rowsIn(currentCol) - 1)) : 0
+    readonly property string currentPath: items[currentIndex] ?? ""
     readonly property real colPos: spring.value
-    readonly property int aimCol: Math.floor(currentIndex / rows)
     Spring { id: spring }
 
-    // The row you were on is kept when you go left or right through a short last column
-    property int wantRow: 0
-    function _aim(i) {
-        view.currentIndex = i;
-        view.wantRow = i % view.rows;
-        spring.target = view.aimCol;
-    }
+    function rowsIn(c) { return Math.max(1, Math.min(rows, count - c * rows)); }
+    function wrapC(d) { return colCount > 1 ? d - colCount * Math.round(d / colCount) : d; }
+    function colDist(c) { return wrapC(c - colPos); }
+
     function step(dx, dy) {
-        const n = view.items.length;
-        if (n === 0) return;
-        let col = Math.floor(view.currentIndex / rows), row = view.currentIndex % rows;
-        col = Math.max(0, Math.min(colCount - 1, col + dx));
-        const inCol = Math.min(rows, n - col * rows);
-        row = dy !== 0 ? Math.max(0, Math.min(inCol - 1, row + dy)) : Math.min(view.wantRow, inCol - 1);
-        const i = col * rows + row;
-        const want = view.wantRow;
-        if (Math.abs(col - view.colPos) > 30) view.jumpTo(i); else view._aim(i);
-        if (dy === 0) view.wantRow = want;
+        if (count === 0) return;
+        if (dy !== 0) view.wantRow = Math.max(0, Math.min(rowsIn(currentCol) - 1, currentIndex % rows + dy));
+        if (dx !== 0 && colCount > 1) { view.curCol += dx; spring.target = view.curCol; settle.restart(); }
     }
-    // For the QA script (scripts/qa): where the chosen hexagon really is, on the screen
-    function probe() {
-        const col = cols.itemAtIndex(Math.floor(view.currentIndex / view.rows));
-        if (!col) return { ok: false, pos: view.colPos, index: view.currentIndex };
-        const c = col.mapToItem(null, view.hexW / 2, 0);
-        return { ok: true, pos: view.colPos, index: view.currentIndex, cx: c.x, w: view.hexW };
+    function _aim(i) {                                    // to the item i, the short way round
+        const c = Math.floor(i / rows);
+        view.curCol += wrapC(c - currentCol);
+        view.wantRow = i % rows;
+        spring.target = view.curCol;
+        settle.restart();
     }
+    function go(i) { view._aim(i); }
     function jumpTo(i) {
-        view._aim(i);
-        spring.snap(view.aimCol);
+        view.curCol = Math.max(0, Math.floor(i / rows));
+        view.wantRow = i % rows;
+        spring.snap(view.curCol);
+    }
+    Timer { id: settle; interval: 700; onTriggered: if (!spring.moving) view.renormalise(); else settle.restart() }
+    function renormalise() {
+        if (colCount < 1) return;
+        const k = Math.floor(view.curCol / colCount);
+        if (k !== 0) { view.curCol -= k * colCount; spring.snap(view.curCol); }
     }
     function setItems(arr) {
         const keep = view.currentPath;
@@ -71,6 +75,13 @@ Item {
     function toIndex(path) {
         const i = view.items.indexOf(path);
         view.jumpTo(i >= 0 ? i : 0);
+    }
+    // For the QA script (ashura/qa): where the chosen hexagon really is, on the screen
+    function probe() {
+        const col = colRep.itemAt(currentCol);
+        if (!col) return { ok: false, pos: view.colPos, index: view.currentIndex };
+        const c = col.mapToItem(null, view.hexW / 2, 0);
+        return { ok: true, pos: view.colPos, index: view.currentIndex, cx: c.x, w: view.hexW };
     }
 
     // one mask for every hexagon
@@ -91,102 +102,91 @@ Item {
         }
     }
 
-    ListView {
-        id: cols
-        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
-        height: (view.rows - 1) * view.stepY + view.hexH + view.hexH / 2 + 40
-        orientation: ListView.Horizontal
-        interactive: false
+    Repeater {
+        id: colRep
         model: view.colCount
-        cacheBuffer: 1600
-        clip: false
-        // room on both sides, so the first and the last can stand in the middle
-        leftMargin: width; rightMargin: width
-        contentX: originX + view.colPos * view.stepX + view.hexW / 2 - width / 2
-        // The list's own bounds handling can overwrite contentX (and with it the binding)
-        // while delegates are still being made; put the binding back whenever that can happen.
-        function anchorView() { cols.contentX = Qt.binding(() => cols.originX + view.colPos * view.stepX + view.hexW / 2 - cols.width / 2); }
-        onContentWidthChanged: anchorView()
-        onOriginXChanged: anchorView()      // the list moves its origin while it makes delegates
-        // changing a margin makes the Flickable shift contentX by itself, after the fact
-        onLeftMarginChanged: Qt.callLater(anchorView)
-        onRightMarginChanged: Qt.callLater(anchorView)
-        onWidthChanged: Qt.callLater(anchorView)
-        onCountChanged: anchorView()
-        Component.onCompleted: anchorView()
-
         delegate: Item {
             id: col
             required property int index
-            width: view.stepX
-            height: cols.height
+            readonly property real dcol: view.colDist(index)
             // how far this column is from the middle, -1 to 1 at the edges
-            readonly property real away: (col.index - view.colPos) * view.stepX / (cols.width / 2)
+            readonly property real away: dcol * view.stepX / (view.width / 2)
             readonly property real lift: Math.pow(Math.abs(away), 2) * 46
+            readonly property bool shown: Math.abs(dcol) < view.colRange
+            visible: shown
+            x: (view.width - view.hexW) / 2 + dcol * view.stepX
+            y: (view.height - view.colH) / 2
+            width: view.hexW; height: view.colH
 
-            Repeater {
-                model: view.rows
-                delegate: Item {
-                    id: cell
-                    required property int index
-                    readonly property int flat: col.index * view.rows + index
-                    readonly property string entryPath: view.items[flat] ?? ""
-                    readonly property var entry: entryPath !== "" ? (WallIndex.byPath[entryPath] ?? WallIndex.blank) : null
-                    readonly property bool cur: flat === view.currentIndex
-                    visible: entry !== null
-                    width: view.hexW; height: view.hexH
-                    x: 0
-                    y: index * view.stepY + (col.index % 2 === 1 ? view.stepY / 2 : 0) + 20 + col.lift
-                    opacity: Math.max(0.15, 1 - Math.pow(Math.abs(col.away), 3) * 0.9)
-                    scale: cur ? 1.1 : (hover.containsMouse ? 1.04 : 1)
-                    z: cur ? 10 : 0
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Loader {
+                anchors.fill: parent
+                active: col.shown
+                sourceComponent: Item {
+                    Repeater {
+                        model: view.rows
+                        delegate: Item {
+                            id: cell
+                            required property int index
+                            readonly property int flat: col.index * view.rows + index
+                            readonly property string entryPath: view.items[flat] ?? ""
+                            readonly property var entry: entryPath !== "" ? (WallIndex.byPath[entryPath] ?? WallIndex.blank) : null
+                            readonly property bool cur: flat === view.currentIndex
+                            visible: entry !== null
+                            width: view.hexW; height: view.hexH
+                            x: 0
+                            y: index * view.stepY + (col.index % 2 === 1 ? view.stepY / 2 : 0) + 20 + col.lift
+                            opacity: Math.max(0.15, 1 - Math.pow(Math.abs(col.away), 3) * 0.9)
+                            scale: cur ? 1.1 : (hover.containsMouse ? 1.04 : 1)
+                            z: cur ? 10 : 0
+                            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                     Item {
-                        anchors.fill: parent
-                        layer.enabled: true
-                        layer.effect: MultiEffect { maskEnabled: true; maskSource: hexMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
-                        Rectangle { anchors.fill: parent; color: Appearance.colors.colLayer0 }
-                        Image {
-                            anchors.centerIn: parent
-                            width: view.hexW; height: view.hexH
-                            fillMode: Image.PreserveAspectCrop
-                            source: cell.entry ? WallIndex.thumbOf(cell.entry) : ""
-                            asynchronous: true; cache: true
-                            sourceSize: Qt.size(Math.ceil(view.hexW * 1.3), Math.ceil(view.hexH * 1.3))
-                        }
-                    }
-                    Shape {
-                        anchors.fill: parent
-                        ShapePath {
-                            fillColor: "transparent"
-                            strokeColor: cell.cur ? Appearance.colors.colPrimary : "transparent"
-                            strokeWidth: 4
-                            joinStyle: ShapePath.RoundJoin
-                            startX: view.r / 2; startY: 0
-                            PathLine { x: view.r * 1.5; y: 0 }
-                            PathLine { x: view.r * 2; y: view.hexH / 2 }
-                            PathLine { x: view.r * 1.5; y: view.hexH }
-                            PathLine { x: view.r / 2; y: view.hexH }
-                            PathLine { x: 0; y: view.hexH / 2 }
-                            PathLine { x: view.r / 2; y: 0 }
-                        }
-                    }
-                    ItemBadges {
-                        item: cell.entry
-                        size: 22
-                        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 10 }
-                    }
-                    MouseArea {
-                        id: hover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: e => {
-                            view._aim(cell.flat);
-                            if (e.button === Qt.RightButton) view.detailsRequested(cell.entryPath);
-                            else view.applyRequested(cell.entryPath);
+                                anchors.fill: parent
+                                layer.enabled: true
+                                layer.effect: MultiEffect { maskEnabled: true; maskSource: hexMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                                Rectangle { anchors.fill: parent; color: Appearance.colors.colLayer0 }
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: view.hexW; height: view.hexH
+                                    fillMode: Image.PreserveAspectCrop
+                                    source: cell.entry ? WallIndex.thumbOf(cell.entry) : ""
+                                    asynchronous: true; cache: true
+                                    sourceSize: Qt.size(Math.ceil(view.hexW * 1.3), Math.ceil(view.hexH * 1.3))
+                                }
+                            }
+                            Shape {
+                                anchors.fill: parent
+                                ShapePath {
+                                    fillColor: "transparent"
+                                    strokeColor: cell.cur ? Appearance.colors.colPrimary : "transparent"
+                                    strokeWidth: 4
+                                    joinStyle: ShapePath.RoundJoin
+                                    startX: view.r / 2; startY: 0
+                                    PathLine { x: view.r * 1.5; y: 0 }
+                                    PathLine { x: view.r * 2; y: view.hexH / 2 }
+                                    PathLine { x: view.r * 1.5; y: view.hexH }
+                                    PathLine { x: view.r / 2; y: view.hexH }
+                                    PathLine { x: 0; y: view.hexH / 2 }
+                                    PathLine { x: view.r / 2; y: 0 }
+                                }
+                            }
+                            ItemBadges {
+                                item: cell.entry
+                                size: 22
+                                anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 10 }
+                            }
+                            MouseArea {
+                                id: hover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: e => {
+                                    view._aim(cell.flat);
+                                    if (e.button === Qt.RightButton) view.detailsRequested(cell.entryPath);
+                                    else view.applyRequested(cell.entryPath);
+                                }
+                            }
                         }
                     }
                 }

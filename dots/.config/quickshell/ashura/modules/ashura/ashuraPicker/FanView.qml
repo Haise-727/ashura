@@ -16,9 +16,11 @@ Item {
     id: view
     clip: true
     property var items: []
-    property int currentIndex: 0
-    readonly property real pos: spring.value
+    // a ring: past the last comes the first, sliding round (see SliceView)
+    property int cur: 0
     readonly property int count: items.length
+    readonly property int currentIndex: count > 0 ? ((cur % count) + count) % count : 0
+    readonly property real pos: spring.value
     readonly property string currentPath: items[currentIndex] ?? ""
     signal applyRequested(string path)
     signal detailsRequested(string path)
@@ -70,26 +72,45 @@ Item {
         return Math.abs(Math.cos(d)) >= Math.abs(Math.sin(d)) ? (Math.cos(d) >= 0 ? 1 : -1) : (-Math.sin(d) >= 0 ? 1 : -1);
     }
     onHubNameChanged: if (!dragging) placeHub(false)
-    onWidthChanged: placeHub(true)
-    onHeightChanged: placeHub(true)
-    Component.onCompleted: placeHub(true)
+    function startPlace() {                      // the hub starts alone in the middle of the screen
+        placeHub(true);
+        if (!slid) { hx.snap(view.width / 2); hy.snap(view.height / 2); }
+    }
+    onWidthChanged: startPlace()
+    onHeightChanged: startPlace()
+    Component.onCompleted: startPlace()
 
     // ---- the wedges
     readonly property real wSmall: corner ? 0.15 : 0.21      // radians, one narrow wedge
     readonly property real wFocus0: corner ? 0.70 : 0.95      // the chosen one
     // when a wallpaper is applied the chosen wedge opens out over the screen (the fan's own change)
-    Spring { id: open; duration: 0.62 }
+    Spring { id: open; duration: 0.80 }
+    // Opening: the hub appears alone in the middle of the screen, then slides to its place while
+    // the wedges unfold from it (intro runs 0 to 1)
+    Spring { id: intro; duration: 1.0 }
+    property bool slid: false
+    readonly property real fo: { const x = Math.max(0, Math.min(1, (intro.value - 0.30) / 0.70)); return x * x * (3 - 2 * x); }
+    Timer { id: startIntro; interval: 60; running: true; onTriggered: intro.target = 1 }
+    Connections {
+        target: intro
+        function onValueChanged() { if (!view.slid && intro.value > 0.26) { view.slid = true; view.placeHub(false); } }
+    }
     property bool applying: false
     property string applyPath: ""
-    readonly property real wFocus: wFocus0 + (1.95 - wFocus0) * open.value
+    readonly property real wFocus: wFocus0 + (2.4 - wFocus0) * open.value
     readonly property real grow: wFocus - wSmall
     readonly property real gap: 0.010
     readonly property real limit: corner ? 0.95 : 1.45          // how far from the axis they stay
     readonly property real radius: Math.hypot(Math.max(hubTx, width - hubTx), Math.max(hubTy, height - hubTy)) * 1.05
 
-    function widthOf(i) { return wSmall + grow * Math.max(0, 1 - Math.abs(i - pos)); }
+    function wrap(d) { return count > 1 ? d - count * Math.round(d / count) : d; }
+    // the fan unfolds when it opens: the wedges' widths grow from nothing (fo 0 to 1)
+    readonly property real wS: wSmall * fo
+    readonly property real gr: grow * fo
+    function widthOf(i) { return wS + gr * Math.max(0, 1 - Math.abs(wrap(i - pos))); }
     function centreOf(i) {
-        const rel = (i * wSmall + grow * Math.max(0, Math.min(1, i - pos))) - (pos * wSmall + wFocus / 2) + widthOf(i) / 2;
+        const d = wrap(i - pos);
+        const rel = d * wS + gr * Math.max(0, Math.min(1, d)) - (wS + gr) / 2 + widthOf(i) / 2;
         return hd.value + sgn * rel;
     }
     function leftEdge(i) { return centreOf(i) - widthOf(i) / 2; }
@@ -109,20 +130,26 @@ Item {
     }
 
     function go(i) {
-        i = Math.max(0, Math.min(view.count - 1, i));
-        view.currentIndex = i;
-        if (Math.abs(i - spring.value) > 30) spring.snap(i); else spring.target = i;
+        if (count < 1) return;
+        view.cur += wrap(i - view.currentIndex);
+        spring.target = view.cur;
+        settle.restart();
     }
     function step(dx, dy) {
-        if (view.count < 2) return;
-        const d = dx + dy;
-        const n = view.currentIndex + d;
-        if (n >= 0 && n < view.count) view.go(n);
-        else view.jumpTo((n + view.count) % view.count);
+        if (count < 2) return;
+        view.cur += dx + dy;
+        spring.target = view.cur;
+        settle.restart();
     }
     function jumpTo(i) {
-        view.currentIndex = Math.max(0, Math.min(view.count - 1, i));
-        spring.snap(view.currentIndex);
+        view.cur = Math.max(0, Math.min(count - 1, i));
+        spring.snap(view.cur);
+    }
+    Timer { id: settle; interval: 700; onTriggered: if (!spring.moving) view.renormalise(); else settle.restart() }
+    function renormalise() {
+        if (count < 1) return;
+        const k = Math.floor(view.cur / count);
+        if (k !== 0) { view.cur -= k * count; spring.snap(view.cur); }
     }
     function toIndex(path) { const i = view.items.indexOf(path); view.jumpTo(i >= 0 ? i : 0); }
     function setItems(arr) {
@@ -142,9 +169,10 @@ Item {
     }
     // which wedge is under a point
     function indexAt(x, y) {
+        if (view.count < 1) return -1;
         let a = Math.atan2(y - hy.value, x - hx.value);
-        const lo = Math.max(0, Math.floor(view.pos) - 14), hi = Math.min(view.count - 1, Math.ceil(view.pos) + 14);
-        for (let i = lo; i <= hi; i++) {
+        for (let k = -14; k <= 14; k++) {
+            const i = ((view.currentIndex + k) % view.count + view.count) % view.count;
             let l = view.leftEdge(i);
             let d = a - l;
             while (d < 0) d += 2 * Math.PI;
@@ -163,7 +191,7 @@ Item {
                 id: w
                 required property string modelData
                 required property int index
-                readonly property real n: index - view.pos
+                readonly property real n: view.wrap(index - view.pos)
                 readonly property real wd: view.widthOf(index)
                 readonly property real ctr: view.centreOf(index)
                 readonly property real off: Math.abs(ctr - hd.value)
@@ -171,7 +199,7 @@ Item {
                 readonly property real near: Math.max(0, 1 - Math.abs(n))
                 readonly property var entry: WallIndex.byPath[modelData] ?? WallIndex.blank
                 // the wedges near the chosen one show the real picture (a still; a video keeps its thumbnail)
-                readonly property bool sharp: entry.type === "image" && Math.abs(index - view.currentIndex) <= 2
+                readonly property bool sharp: entry.type === "image" && Math.abs(view.wrap(index - view.currentIndex)) <= 2
                 visible: fade > 0.01 && wd > 0.001
                 x: hx.value; y: hy.value
                 width: 1; height: 1
@@ -182,6 +210,7 @@ Item {
 
                 Loader {
                     active: w.visible
+                    asynchronous: true
                     sourceComponent: Item {
                         // the wedge: from the hub out along +x, `half` either side
                         readonly property real half: Math.max(0.0005, (w.wd - view.gap) / 2)
@@ -200,29 +229,30 @@ Item {
                             Rectangle { anchors.fill: parent; color: Appearance.colors.colLayer0 }
                             // the picture is upright when the wedge points along the fan's axis,
                             // and turns with the wedge as it moves off it
+                            // The screen's picture, framed exactly as the wallpaper is (ScreenPicture), set
+                            // so that the chosen wedge shows it at its true place and size: opening the fan
+                            // to apply it is then no jump. A wedge off the axis shows it turned about the
+                            // hub and enlarged (the further, the more), so it covers the whole wedge.
                             Item {
-                                x: Math.hypot(view.width / 2 - hx.value, view.height / 2 - hy.value); y: ey
+                                x: 0; y: ey
                                 width: 0; height: 0
                                 rotation: -hd.value * 180 / Math.PI
-                                // the thumbnail at once; the picture itself (decoded to the screen's size)
-                                // for the wedges you are looking at, so it is sharp
-                                Image {
-                                    id: thumbImg
-                                    x: -view.width * 0.6; y: -view.height * 0.6
-                                    width: view.width * 1.2; height: view.height * 1.2
-                                    fillMode: Image.PreserveAspectCrop
+                                scale: 1 + 1.3 * (1 - w.near)
+                                transformOrigin: Item.TopLeft
+                                ScreenPicture {
+                                    id: thumbPic
+                                    x: -hx.value; y: -hy.value
+                                    width: view.width; height: view.height
                                     source: WallIndex.thumbOf(w.entry)
-                                    asynchronous: true; cache: true; mipmap: true
-                                    sourceSize: Qt.size(1600, 900)
+                                    video: w.entry.type === "video"
+                                    decodeW: 1600; decodeH: 900
                                 }
-                                Image {
-                                    x: thumbImg.x; y: thumbImg.y; width: thumbImg.width; height: thumbImg.height
-                                    fillMode: Image.PreserveAspectCrop
+                                // the picture itself, decoded to the screen's size, for the wedges you are looking at
+                                ScreenPicture {
+                                    x: -hx.value; y: -hy.value
+                                    width: view.width; height: view.height
                                     source: w.sharp ? "file://" + w.modelData : ""
-                                    asynchronous: true; cache: true; mipmap: true
-                                    sourceSize: Qt.size(Math.ceil(view.width * 1.2), Math.ceil(view.height * 1.2))
-                                    opacity: status === Image.Ready ? 1 : 0
-                                    Behavior on opacity { NumberAnimation { duration: 220 } }
+                                    decodeW: 1920; decodeH: 1080
                                 }
                             }
                         }
@@ -310,11 +340,11 @@ Item {
         x: hx.value - 84; y: hy.value - 84
         width: 168; height: 168
         z: 1000
-        opacity: Math.max(0, 1 - open.value * 1.6)
-        scale: hubMouse.pressed ? 1.04 : (hubMouse.containsMouse ? 1.06 : 1)
+        opacity: Math.max(0, 1 - open.value * 1.6) * Math.min(1, intro.value * 4)
+        scale: (hubMouse.pressed ? 1.04 : (hubMouse.containsMouse ? 1.06 : 1)) * (0.55 + 0.45 * Math.min(1, intro.value * 3))
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
         readonly property color here: view.count > 0 ? WallIndex.colourOf(view.currentPath) : "white"
-        readonly property real frac: view.count > 1 ? view.pos / (view.count - 1) : 0
+        readonly property real frac: view.count > 0 ? (((view.pos % view.count) + view.count) % view.count) / view.count : 0
 
         // a soft glow of the colour you are at
         Rectangle {
@@ -396,24 +426,37 @@ Item {
         MouseArea {
             id: hubMouse
             anchors.centerIn: parent
-            width: 150; height: 150
+            width: 164; height: 164
             hoverEnabled: true
             preventStealing: true
-            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-            onPositionChanged: e => { if (pressed) { const p = mapToItem(view, e.x, e.y); view.dragTo(p.x, p.y); } }
-            onReleased: if (view.dragging) view.dropHub()
+            property bool scrub: false
+            // the rim (the ring of colours) scrubs through the list; the dial drags the whole hub
+            cursorShape: pressed ? (scrub ? Qt.PointingHandCursor : Qt.ClosedHandCursor)
+                : (Math.hypot(mouseX - 82, mouseY - 82) > 62 ? Qt.PointingHandCursor : Qt.OpenHandCursor)
+            function scrubTo(x, y) {
+                const frac = (Math.atan2(y - 82, x - 82) + Math.PI / 2) / (2 * Math.PI);
+                const f = ((frac % 1) + 1) % 1;
+                if (view.count > 0) view.go(Math.min(view.count - 1, Math.floor(f * view.count)));
+            }
+            onPressed: e => { scrub = Math.hypot(e.x - 82, e.y - 82) > 62; if (scrub) scrubTo(e.x, e.y); }
+            onPositionChanged: e => {
+                if (!pressed) return;
+                if (scrub) scrubTo(e.x, e.y);
+                else { const p = mapToItem(view, e.x, e.y); view.dragTo(p.x, p.y); }
+            }
+            onReleased: { if (view.dragging) view.dropHub(); scrub = false; }
         }
     }
 
-    // the picture that fills the screen as the wedge opens out
-    Image {
+    // the picture that fills the screen as the wedge opens out: framed as the wallpaper will be
+    ScreenPicture {
         anchors.fill: parent
         z: 900
-        fillMode: Image.PreserveAspectCrop
-        source: view.applyPath === "" ? "" : ((WallIndex.byPath[view.applyPath]?.type ?? "image") === "image" ? "file://" + view.applyPath : WallIndex.thumbOf(WallIndex.byPath[view.applyPath] ?? WallIndex.blank))
-        sourceSize: Qt.size(1920, 1080)
-        asynchronous: true
-        opacity: Math.max(0, Math.min(1, (open.value - 0.5) / 0.4))
+        readonly property var ent: WallIndex.byPath[view.applyPath] ?? null
+        source: view.applyPath === "" ? "" : (ent && ent.type === "image" ? "file://" + view.applyPath : WallIndex.thumbOf(ent ?? WallIndex.blank))
+        video: ent ? ent.type === "video" : false
+        decodeW: 1920; decodeH: 1080
+        opacity: Math.max(0, Math.min(1, (open.value - 0.35) / 0.35))
         visible: opacity > 0.01
     }
 

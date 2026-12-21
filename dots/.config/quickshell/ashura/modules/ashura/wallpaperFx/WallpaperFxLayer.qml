@@ -18,6 +18,8 @@ Item {
     // these, so a change in Settings carries over at once.
     property real fracX: 0.5
     property real fracY: 0.5
+    onFracXChanged: AshuraWallpapers.fracX = fracX
+    onFracYChanged: AshuraWallpapers.fracY = fracY
 
             // the pack needs only the two pictures; the character change also its maps
             // the outline and the colonies need both pictures and both maps; the pack's stage

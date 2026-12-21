@@ -80,6 +80,8 @@ Singleton {
 
     // ---------------------------------------------------------------- filters
     property string typeFilter: ""            // "", "image", "video", "shader"
+    // Incognito: the pictures Settings hides (WorkSafety) are listed too, until the picker closes.
+    property bool incognito: false
     property int colorFilter: -1              // -1 all, 0 to 11, 99
     property string folderFilter: ""
     property bool favOnly: false
@@ -156,6 +158,7 @@ Singleton {
         root.version;
         const words = root.search.toLowerCase().split(/\s+/).filter(w => w.length > 0);
         const ok = root.items.filter(i => root._matches(i, words));
+        if (root.incognito) return ok.sort(root._compare);
         const shown = new Set(WorkSafety.visible(ok.map(i => i.path)));
         return ok.filter(i => shown.has(i.path)).sort(root._compare);
     }

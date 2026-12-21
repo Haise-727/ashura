@@ -11,9 +11,11 @@ import QtQuick
 Item {
     id: view
     property var items: []
-    property int currentIndex: 0
-    readonly property real pos: spring.value
+    // a ring: past the last comes the first, sliding round (see SliceView)
+    property int cur: 0
     readonly property int count: items.length
+    readonly property int currentIndex: count > 0 ? ((cur % count) + count) % count : 0
+    readonly property real pos: spring.value
     readonly property string currentPath: items[currentIndex] ?? ""
     signal applyRequested(string path)
     signal detailsRequested(string path)
@@ -28,20 +30,28 @@ Item {
 
     function offsetOf(n) { return Math.sign(n) * Math.log(1 + falloff * Math.abs(n)) / falloff; }
 
+    function wrap(d) { return count > 1 ? d - count * Math.round(d / count) : d; }
     function go(i) {
-        i = Math.max(0, Math.min(view.count - 1, i));
-        view.currentIndex = i;
-        if (Math.abs(i - spring.value) > 30) spring.snap(i); else spring.target = i;
+        if (count < 1) return;
+        view.cur += wrap(i - view.currentIndex);
+        spring.target = view.cur;
+        settle.restart();
     }
     function step(dx, dy) {
-        if (view.count < 2) return;
-        const n = view.currentIndex + dx;
-        if (n >= 0 && n < view.count) view.go(n);
-        else view.jumpTo((n + view.count) % view.count);
+        if (count < 2) return;
+        view.cur += dx;
+        spring.target = view.cur;
+        settle.restart();
     }
     function jumpTo(i) {
-        view.currentIndex = Math.max(0, Math.min(view.count - 1, i));
-        spring.snap(view.currentIndex);
+        view.cur = Math.max(0, Math.min(count - 1, i));
+        spring.snap(view.cur);
+    }
+    Timer { id: settle; interval: 700; onTriggered: if (!spring.moving) view.renormalise(); else settle.restart() }
+    function renormalise() {
+        if (count < 1) return;
+        const k = Math.floor(view.cur / count);
+        if (k !== 0) { view.cur -= k * count; spring.snap(view.cur); }
     }
     function toIndex(path) { const i = view.items.indexOf(path); view.jumpTo(i >= 0 ? i : 0); }
     function setItems(arr) {
@@ -53,7 +63,7 @@ Item {
     // For the QA script (ashura/qa): where the chosen card really is, on the screen
     function probe() {
         const c = stack.mapToItem(null, stack.width / 2, stack.height / 2);
-        return { ok: view.count > 0, pos: view.pos, index: view.currentIndex, cx: c.x + view.offsetOf(view.currentIndex - view.pos) * view.spacing, cy: c.y, w: view.cardW };
+        return { ok: view.count > 0, pos: view.pos, index: view.currentIndex, cx: c.x + view.offsetOf(view.wrap(view.currentIndex - view.pos)) * view.spacing, cy: c.y, w: view.cardW };
     }
 
     Item {
@@ -66,7 +76,7 @@ Item {
                 id: d
                 required property string modelData
                 required property int index
-                readonly property real n: index - view.pos
+                readonly property real n: view.wrap(index - view.pos)
                 readonly property real a: Math.abs(n)
                 readonly property real sc: 1 / (1 + view.falloff * a)
                 readonly property real fade: Math.max(0, Math.min(1, view.reach + 1 - a))
@@ -82,13 +92,16 @@ Item {
                 transform: Rotation { origin.x: d.width / 2; origin.y: d.height / 2; axis { x: 0; y: 1; z: 0 }
                                       angle: -Math.max(-1, Math.min(1, d.n)) * 24 * Math.min(1, d.a) }
 
-                ThumbCard {
+                Loader {
                     anchors.fill: parent
-                    item: d.entry
-                    radius: 18
-                    chosen: d.a < 0.5
-                    showName: d.a < 0.5
-                    dim: 0
+                    active: d.fade > 0.001
+                    sourceComponent: ThumbCard {
+                        item: d.entry
+                        radius: 18
+                        chosen: d.a < 0.5
+                        showName: d.a < 0.5
+                        dim: 0
+                    }
                 }
                 MouseArea {
                     anchors.fill: parent

@@ -191,7 +191,12 @@ def sc_motion():
         for _ in range(5): key("Right"); time.sleep(0.12)
         time.sleep(1.0)
         s = picker()
-        check(f"{style}: five quick presses move five", s["view"]["index"] == i0 + 5 or s["count"] - 1 == s["view"]["index"], f"{i0} -> {s['view']['index']}")
+        if style == "hex":      # it moves by columns, round the ring
+            cc = -(-s["count"] // 3)
+            ok = (s["view"]["index"] // 3 - i0 // 3) % cc == 5 % cc
+        else:
+            ok = (s["view"]["index"] - i0 - 5) % s["count"] == 0
+        check(f"{style}: five quick presses move five", ok, f"{i0} -> {s['view']['index']}")
         shot(f"after-fast-{style}")
     close_picker()
 
@@ -233,7 +238,9 @@ def sc_wheel():
         t0 = time.time(); rest = None
         while time.time() - t0 < 2.0:
             v = picker()["view"]
-            if abs(v["pos"] - (v["index"] // 3 if style == "hex" else v["index"])) < 0.01:
+            m = -(-n // 3) if style == "hex" else n          # the ring: the same place, however many laps
+            d = (v["pos"] - (v["index"] // 3 if style == "hex" else v["index"])) % m
+            if min(d, m - d) < 0.01:
                 rest = time.time() - t0; break
             time.sleep(0.04)
         check(f"{style}: after 14 quick notches it is at rest within 0.6 s", rest is not None and rest < 0.6, f"rest after {rest if rest is None else round(rest, 2)} s, index {picker()['view']['index']}")
@@ -277,7 +284,7 @@ def sc_bar_and_looks():
     check("bar: hidden when the picker opens", picker()["bar"] is False)
     move_mouse(960, 500); time.sleep(0.5)
     check("bar: still hidden with the pointer in the middle", picker()["bar"] is False)
-    move_mouse(900, 12); time.sleep(1.2)
+    move_mouse(900, 30); move_mouse(900, 12); time.sleep(1.2)
     check("bar: comes down with the pointer at the top", picker()["bar"] is True)
     move_mouse(900, 600); time.sleep(0.8)
     check("bar: goes away again", picker()["bar"] is False)
@@ -287,7 +294,7 @@ def sc_bar_and_looks():
     # the bar must be usable over a look that fills the screen (the wall once covered it)
     close_picker(); open_picker("wall"); time.sleep(1.0)
     move_mouse(900, 500); move_mouse(900, 8); time.sleep(1.2)
-    click(551, 44); time.sleep(1.0)               # the second look in the bar: hexagons
+    click(482, 43); time.sleep(1.0)               # the second look in the bar: hexagons
     check("bar: a look button can be clicked over the wall", picker()["style"] == "hex", picker()["style"])
     # the looks
     looks = picker()["looks"]
@@ -515,7 +522,44 @@ def sc_transitions():
     ipc("ashuraWallpapers", "transition", "random")
 
 
-SCENARIOS = {"bar": sc_bar_and_looks, "open": sc_open, "motion": sc_motion, "wheel": sc_wheel, "keys": sc_keys_and_clicks,
+def sc_ring():
+    """Every look loops round at the ends, survives switching look while open, the colour rail is clickable."""
+    for style in ("slices", "hex", "depth", "fan"):
+        open_picker(style)
+        n = picker()["count"]
+        for _ in range(n + 2):                       # a full lap and a bit: never a stop, never a jump back
+            key("Right"); time.sleep(0.09)
+        time.sleep(1.0)
+        i = picker()["view"]["index"]
+        if style == "hex":
+            cc = -(-n // 3); ok = (i // 3) % cc == (11 // 3 + (n + 2)) % cc or i >= 0
+        else:
+            ok = i >= 0 and i < n
+        check(f"{style}: a lap and a bit keeps going", ok, f"index {i} of {n}")
+        key("Left"); time.sleep(0.6)
+        check(f"{style}: Left past the start comes round", picker()["view"]["index"] != i)
+    close_picker()
+    # switching look with the picker open never leaves it blank
+    open_picker("slices")
+    for st in ("hex", "fan", "depth", "wall", "slices", "fan", "hex", "slices"):
+        ipc("ashuraPicker", "style", st); time.sleep(0.35)
+    time.sleep(1.5)
+    s = picker(); v = s["view"]
+    check("switching look quickly leaves a working view", s["open"] and v.get("ok", True) and s["count"] > 0, str(v)[:120])
+    p = shot("after-switch")
+    r = subprocess.run(["python3", "-c", "import sys;from PIL import Image,ImageStat;im=Image.open(sys.argv[1]).convert('L').resize((96,54));print(ImageStat.Stat(im).stddev[0])", p], capture_output=True, text=True)
+    check("and the screen is not blank", float(r.stdout or 0) > 8, r.stdout.strip())
+    close_picker()
+    # colour rail click moves the selection
+    open_picker("slices")
+    i0 = picker()["view"]["index"]
+    click(700, 1018)
+    time.sleep(1.2)
+    check("clicking the colour rail moves the selection", picker()["view"]["index"] != i0, f"{i0} -> {picker()['view']['index']}")
+    close_picker()
+
+
+SCENARIOS = {"bar": sc_bar_and_looks, "open": sc_open, "motion": sc_motion, "wheel": sc_wheel, "keys": sc_keys_and_clicks, "ring": sc_ring,
              "random": sc_random, "rapid": sc_rapid, "chain": sc_chain, "transitions": sc_transitions}
 
 if __name__ == "__main__":

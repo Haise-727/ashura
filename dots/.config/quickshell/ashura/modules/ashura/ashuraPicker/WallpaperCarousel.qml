@@ -63,7 +63,7 @@ Scope {
     }
 
     onOpenChanged: {
-        if (!open) { root.detailsPath = ""; root.recolourPath = ""; return; }
+        if (!open) { root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; return; }
         WallIndex.scan();
         PaperMusic.refreshLinks();            // the note badges
         root.needCenter = true;
@@ -367,6 +367,7 @@ Scope {
                 visible: root.style !== "fan" && root.list.length > 1
                 paths: root.list
                 currentIndex: root.view?.currentIndex ?? 0
+                onIndexRequested: i => root.view?.go(i)
                 opacity: root.open && root.detailsPath === "" ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 200 } }
             }
