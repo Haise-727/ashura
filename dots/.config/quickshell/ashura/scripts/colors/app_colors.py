@@ -41,6 +41,31 @@ def alpha(h, a):
     return f"#{r:02x}{g:02x}{b:02x}{round(a * 255):02x}"
 
 
+# How much of the wallpaper's main colour the backgrounds of Spotify, Firefox and
+# Luciole take (0 = Material's neutral greys, 0.3 = loud). VS Code keeps the plain palette.
+TINT = 0.18
+
+
+def mix(a, b, t):
+    """Give colour `a` the hue of `b`, keeping a's lightness (t = how much saturation to add)."""
+    import colorsys
+    ha, la, sa = colorsys.rgb_to_hls(*[x / 255 for x in rgb(a)])
+    hb, _, sb = colorsys.rgb_to_hls(*[x / 255 for x in rgb(b)])
+    r, g, bl = colorsys.hls_to_rgb(hb, la, sa + (min(sb, 0.7) - sa) * t * 2.2)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(bl * 255))
+
+
+def tinted(c):
+    out = dict(c)
+    for k in ("surface", "background", "surface_dim", "surface_bright", "surface_container_lowest",
+              "surface_container_low", "surface_container", "surface_container_high",
+              "surface_container_highest", "surface_variant"):
+        if k in c:
+            out[k] = mix(c[k], c["primary"], TINT)
+    out["outline_variant"] = mix(c["outline_variant"], c["primary"], TINT * 1.2)
+    return out
+
+
 def write_if_changed(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,8 +104,8 @@ def luciole(c):
     for k in LUCIOLE_ROLES:
         lines.append(f'{k} = "{c[k]}"')
     lines += [
-        f'hover = "{c["secondary_container"]}"',
-        f'on_hover = "{c["on_secondary_container"]}"',
+        f'hover = "{c["primary_container"]}"',
+        f'on_hover = "{c["on_primary_container"]}"',
         'shadow = "#000000"',
         'scrim = "#000000"',
     ]
@@ -365,13 +390,14 @@ def spicetify(c, apply):
 
 def main():
     c = load()
-    for fn in (luciole, firefox, vscode):
+    t = tinted(c)
+    for fn, pal in ((luciole, t), (firefox, t), (vscode, c)):
         try:
-            fn(c)
+            fn(pal)
         except Exception as e:  # one app failing must not stop the others
             print(f"{fn.__name__}: {e}", file=sys.stderr)
     try:
-        spicetify(c, "--spicetify" in sys.argv)
+        spicetify(t, "--spicetify" in sys.argv)
     except Exception as e:
         print(f"spicetify: {e}", file=sys.stderr)
 
