@@ -51,7 +51,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 ember;       // the new palette's most vivid colour
     vec4 ink;         // its lightest tone
     vec4 charBox;     // the character's box in screen uv: x0, y0, x1, y1
-    vec4 head;        // where the crosshairs go, screen uv: cx, cy, w, h; w = 0 for an unused one
+    vec4 head;        // where the marks go, screen uv: cx, cy, w, h; z = 0 for an unused one,
+                      // h below 0 for an eye that gets a painted X instead of a crosshair
     vec4 head2;
     vec4 head3;
     vec4 head4;
@@ -64,6 +65,7 @@ layout(binding = 4) uniform sampler2D titleTex;
 layout(binding = 5) uniform sampler2D lineTex;    // the new picture's line art (dark on white), when hasLines
 layout(binding = 6) uniform sampler2D washTex;    // the new picture as watercolour, when hasWash
 layout(binding = 7) uniform sampler2D strokeTex;  // R: how far along the outline, when hasStroke
+layout(binding = 8) uniform sampler2D xTex;       // brush-x.png: three takes of a painted X
 
 const float PI = 3.14159265;
 
@@ -396,7 +398,7 @@ vec3 cutout(vec2 uv, float p, float ar, float s) {
 // as a slanted band spreading both ways from its head, over the background. A layer does not
 // wait for the one before to finish its background: as soon as it has the character, the next
 // one starts there, so several bands travel at once. The bands slow down as they finish.
-//   1 the outline and crosshair, 2 coloured line art on pale paper, 3 black line art on cream,
+//   1 the outline, with a crosshair round each head or a painted X on the eyes of a close-up, 2 coloured line art on pale paper, 3 black line art on cream,
 //   4 watercolour, 5 the picture.
 // `dbgLayer` (ashuraWallpapers debugLayer N, 1 to 5; 0 = all) shows one layer alone.
 vec2 originPoint() {
@@ -431,13 +433,29 @@ float inkAt(float d) { float k = max(sh / 1080.0, 0.6); return 1.0 - smoothstep(
 // a ring round the head, a line down from its top to the foot of the screen and a short one
 // across; `grow` 0..1 draws them
 float crosshair(vec4 at, vec2 uv, float ar, float grow, float foot) {
-    if (at.z <= 0.0 || grow <= 0.0) return 0.0;
+    if (at.z <= 0.0 || at.w <= 0.0 || grow <= 0.0) return 0.0;
     vec2 d = (uv - at.xy) * vec2(ar, 1.0) * sh;                    // px from its middle
     float r = max(at.z * ar, at.w) * sh * 0.60;
     float down = inkAt(abs(d.x)) * step(-r, d.y) * step(d.y, -r + grow * mix(2.25 * r, sh + r, foot));
     float across = inkAt(abs(d.y)) * step(abs(d.x), grow * r * 1.25);
     float ring = inkAt(abs(length(d) - r)) * step(fract(atan(d.x, -d.y) / (2.0 * PI)), grow);
     return max(max(down, across), ring) * 0.85;
+}
+// a dry-brush X slapped on an eye, redrawn about eight times a second from three takes.
+// `n` sets the eyes apart: one lands a moment after the other, mirrored and a take ahead
+float brushX(vec4 at, vec2 uv, float ar, float n) {
+    if (at.z <= 0.0 || at.w >= 0.0) return 0.0;
+    float other = mod(n, 2.0);
+    float since = t - (0.02 + 0.045 * other);
+    if (since <= 0.0) return 0.0;
+    float side = max(at.z * ar, -at.w) * sh * 0.62 * 200.0 / 66.0;   // the take's board, px
+    side *= 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.045, since));       // lands from a little large
+    vec2 q = (uv - at.xy) * vec2(ar, 1.0) * sh / side;
+    if (other > 0.5) q.x = -q.x;
+    q += 0.5;
+    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0) return 0.0;
+    float takeNo = mod(floor(t * 32.0) + n, 3.0);
+    return texture(xTex, vec2((q.x + takeNo) / 3.0, q.y)).r;
 }
 // the new character's outline, drawn by two pens from its top (the map's `line` says where along
 // the outline each pixel is; 0 where there is no line to draw)
@@ -457,6 +475,7 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     if (p <= 0.0) return a;
     if (p >= 1.0) return b;
     if (head.z > 0.0 || (hasMask > 0.5 && hasStroke > 0.5)) { LT0 = 0.17; LBG = 0.31; }
+    if (min(min(head.w, head2.w), min(head3.w, head4.w)) < 0.0) { LT0 = 0.22; LBG = 0.26; }   // the X gets its moment
     vec2 o = originPoint();
     float ch = charAt(uv);
     float sdv = hasMask > 0.5 ? (fieldAt(uv).b - 0.5) * 2.0 : 1.0;
@@ -492,6 +511,8 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     float first = max(outlineStroke(uv, grow), crosshair(head, uv, ar, grow, 1.0));
     first = max(first, max(crosshair(head2, uv, ar, grow, 0.0),
                     max(crosshair(head3, uv, ar, grow, 0.0), crosshair(head4, uv, ar, grow, 0.0))));
+    first = max(first, max(max(brushX(head, uv, ar, 0.0), brushX(head2, uv, ar, 1.0)),
+                           max(brushX(head3, uv, ar, 2.0), brushX(head4, uv, ar, 3.0))));
     if (dbgLayer > 0.5) {
         vec3 none = voidColour();
         if (dbgLayer < 1.5) return mix(none, tint, first);

@@ -193,7 +193,7 @@ Singleton {
         { key: "sketch", speed: "standard", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
         { key: "sand", speed: "long", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
         { key: "cutout", speed: "standard", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
-        { key: "layers", speed: "long", name: "Layered outline", note: "the outline and a crosshair on each head, then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
+        { key: "layers", speed: "long", name: "Layered outline", note: "the outline with a crosshair on each head (painted Xs on the eyes in a close-up), then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
     // The picker's looks, in the order of its bar and keys 1 to 5

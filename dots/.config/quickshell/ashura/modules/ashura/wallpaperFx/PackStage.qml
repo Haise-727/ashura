@@ -66,6 +66,9 @@ Item {
     Image { id: strokeImg; visible: false; asynchronous: true; cache: false; smooth: true
         source: stage.strokePath ? "file://" + stage.strokePath : "" }
 
+    Image { id: xImg; visible: false; asynchronous: true; cache: true; smooth: true; mipmap: true
+        source: Quickshell.shellPath("assets/ashura/shaders/brush-x.png") }
+
     function crop(img, video) {
         const iw = Math.max(img.implicitWidth, 1), ih = Math.max(img.implicitHeight, 1);
         const s = Math.max(stage.width / iw, stage.height / ih) * (video ? 1 : stage.zoom);
@@ -110,8 +113,9 @@ Item {
     // a crosshair's box through the same crop (w = 0 when there is none)
     function headUv(i) {
         const f = stage.heads[i], c = stage.crop(newImg, stage.newIsVideo);
-        if (!f || f.length !== 4) return Qt.vector4d(0, 0, 0, 0);
-        return Qt.vector4d((f[0] - c.x) / c.z, (f[1] - c.y) / c.w, f[2] / c.z, f[3] / c.w);
+        if (!f || f.length < 4) return Qt.vector4d(0, 0, 0, 0);
+        const h = f[3] / c.w;                       // below 0 marks an eye: a painted X
+        return Qt.vector4d((f[0] - c.x) / c.z, (f[1] - c.y) / c.w, f[2] / c.z, f[4] === 1 ? -h : h);
     }
 
     ShaderEffect {
@@ -124,6 +128,7 @@ Item {
         property var lineTex: linesImg
         property var washTex: washImg
         property var strokeTex: strokeImg
+        property var xTex: xImg
         property real hasStroke: stage.strokePath !== "" && strokeImg.status === Image.Ready ? 1 : 0
         property real mapPx: stage.width / Math.max(1, stage.crop(newImg, stage.newIsVideo).z * fieldImg.implicitWidth)
         property real hasWash: stage.washPath !== "" && washImg.status === Image.Ready ? 1 : 0
@@ -146,7 +151,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v20.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v21.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {
