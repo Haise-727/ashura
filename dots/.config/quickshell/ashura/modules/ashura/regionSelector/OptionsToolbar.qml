@@ -35,36 +35,52 @@ Toolbar {
         }
     }
 
-    // Ashura: one toggle. On, the shot goes to Google Lens; off, it is
-    // copied. Hidden for text recognition and recording.
-    // Its own on look: filled with the accent when on (a lone tab button has
-    // no tab bar to draw the highlight behind it).
-    RippleButton {
-        id: lensToggle
-        readonly property bool on: root.action === RegionSelection.SnipAction.Search
-        visible: root.action === RegionSelection.SnipAction.Copy || root.action === RegionSelection.SnipAction.Search
+    // A lone on/off button with its own look: filled with the accent when on
+    // (a lone tab button has no tab bar to draw the highlight behind it).
+    component ToggleChip: RippleButton {
+        id: chip
+        property bool on: false
+        property string symbol
+        property string label
         implicitHeight: 40
-        implicitWidth: lensRow.implicitWidth + 20
+        implicitWidth: chipRow.implicitWidth + 20
         buttonRadius: height / 2
         colBackground: on ? Appearance.colors.colPrimary : ColorUtils.transparentize(Appearance.colors.colSurfaceContainer)
         colBackgroundHover: on ? Appearance.colors.colPrimaryHover : ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.95)
-        onClicked: root.action = on ? RegionSelection.SnipAction.Copy : RegionSelection.SnipAction.Search
         contentItem: Row {
-            id: lensRow
+            id: chipRow
             anchors.centerIn: parent
             spacing: 6
             MaterialSymbol {
                 anchors.verticalCenter: parent.verticalCenter
                 iconSize: 22
-                text: "image_search"
-                fill: lensToggle.on ? 1 : 0
-                color: lensToggle.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+                text: chip.symbol
+                fill: chip.on ? 1 : 0
+                color: chip.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
             }
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: Translation.tr("Lens")
-                color: lensToggle.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
+                text: chip.label
+                color: chip.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurface
             }
         }
+    }
+
+    // Screenshots: on, the shot goes to Google Lens; off, it is copied.
+    ToggleChip {
+        visible: root.action === RegionSelection.SnipAction.Copy || root.action === RegionSelection.SnipAction.Search
+        on: root.action === RegionSelection.SnipAction.Search
+        symbol: "image_search"
+        label: Translation.tr("Lens")
+        onClicked: root.action = on ? RegionSelection.SnipAction.Copy : RegionSelection.SnipAction.Search
+    }
+
+    // Recording: on, what the speakers play is recorded too.
+    ToggleChip {
+        visible: root.action === RegionSelection.SnipAction.Record || root.action === RegionSelection.SnipAction.RecordWithSound
+        on: root.action === RegionSelection.SnipAction.RecordWithSound
+        symbol: on ? "volume_up" : "volume_off"
+        label: Translation.tr("Sound")
+        onClicked: root.action = on ? RegionSelection.SnipAction.Record : RegionSelection.SnipAction.RecordWithSound
     }
 }
