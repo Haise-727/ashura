@@ -65,7 +65,8 @@ PKGS=(
     pavucontrol-qt                                  # volume mixer app
     songrec                                         # music recognition button
     ydotool                                         # on-screen keyboard presses keys through it
-    nautilus kdialog                                # file manager, dialogs
+    luciole                                         # file manager and the Open/Save dialogs
+    nautilus kdialog                                # fallbacks for both
     bc ripgrep rsync wget xdg-user-dirs go-yq eza jq
     adw-gtk-theme                                   # GTK theme the palette recolours
     uv                                              # builds the colour venv

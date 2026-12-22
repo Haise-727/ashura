@@ -298,7 +298,7 @@ Each line says what the thing is, where it comes from, and what it does here.
 - **Wallpaper selector and transitions**: designs and ideas from [skwd-wall](https://github.com/liixini/skwd-wall) and [skwd-wall v2](https://github.com/liixini/skwd-wall/tree/v2) by liixini ([MIT](licenses/skwd-wall-MIT.txt)). The picker's looks, slice layout, spring, colour groups, filter bar and details card, playlists and schedules, and the layered outline, title, sand, drawing and photo cutout changes (the changes are written again here).
 - **First wallpaper transitions and coverflow picker**: [pocket-dots](https://github.com/diegoMalagrida/pocket-dots) by diegoMalagrida (GPL-3.0).
 - **Shader transitions**: [gl-transitions](https://github.com/gl-transitions/gl-transitions) (MIT), their ideas and names.
-- **File manager and file picker**: [Luciole](https://github.com/noctalia-dev/luciole) by Noctalia (MIT). Browses files and can show the Open and Save dialogs, in the wallpaper's colours. Installed separately.
+- **File manager and file picker**: [Luciole](https://github.com/noctalia-dev/luciole) by Noctalia (MIT). Browses files and shows the Open and Save dialogs, in the wallpaper's colours. The installer adds it.
 - **Shapes**: [rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs) (Apache-2.0), copied into `modules/common/widgets/shapes` with its licence.
 - **Services, sliders and pets**: [caelestia-dots/shell](https://github.com/caelestia-dots/shell) (GPL-3.0). Parts of the network, brightness and icon services, the edge sliders, the kurukuru gif and the bongo cat.
 - **Recolouring**: [gowall](https://github.com/Achno/gowall) (MIT), its palettes.
