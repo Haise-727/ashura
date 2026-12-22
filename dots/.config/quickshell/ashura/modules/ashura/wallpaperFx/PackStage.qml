@@ -17,6 +17,7 @@ Item {
     property bool oldIsVideo: false
     property bool newIsVideo: false
     property string fieldPath: ""           // the new picture's character map, "" when it has none
+    property string linesPath: ""           // the new picture's line art (sketch), "" for none
     property var charBox: []                // [x0, y0, x1, y1] in the new picture's fractions, [] when none
     property string titleBig: ""
     property string titleSub: ""
@@ -39,6 +40,7 @@ Item {
 
     readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
         && (stage.fieldPath === "" || fieldImg.status === Image.Ready)
+        && (stage.linesPath === "" || linesImg.status !== Image.Loading)
 
     // Decoded whole and at full size, exactly as the background decodes the wallpaper
     // (see WallpaperFxLayer): crop() needs the picture's real shape.
@@ -48,6 +50,9 @@ Item {
         source: stage.newStill ? "file://" + stage.newStill : ""; smooth: true; mipmap: true }
     Image { id: fieldImg; visible: false; asynchronous: true; cache: false; smooth: true
         source: stage.fieldPath ? "file://" + stage.fieldPath : "" }
+
+    Image { id: linesImg; visible: false; asynchronous: true; cache: false; smooth: true; mipmap: true
+        source: stage.linesPath ? "file://" + stage.linesPath : "" }
 
     function crop(img, video) {
         const iw = Math.max(img.implicitWidth, 1), ih = Math.max(img.implicitHeight, 1);
@@ -97,6 +102,8 @@ Item {
         property var newTex: newImg
         property var fieldTex: fieldImg
         property var titleTex: titleSrc
+        property var lineTex: linesImg
+        property real hasLines: stage.linesPath !== "" && linesImg.status === Image.Ready ? 1 : 0
         property real t: stage.t
         property real fx: stage.fx
         property real sw: stage.width
@@ -110,7 +117,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v14.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v15.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {

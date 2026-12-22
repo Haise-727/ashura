@@ -33,11 +33,19 @@ Item {
         }
     }
     // Clipped to round corners with a mask-free trick: the stage is inset by the border radius
+    OutlineStage {
+        id: outline
+        anchors.fill: parent
+        anchors.margins: 1
+        visible: pv.fx === "character" && loaded
+        ember: stage.ember
+        ink: stage.ink
+    }
     PackStage {
         id: stage
         anchors.fill: parent
         anchors.margins: 1
-        visible: pv.fx !== "" && loaded
+        visible: pv.fx !== "" && pv.fx !== "character" && loaded
         margin: 8; topInset: 0
         ember: AshuraWallpapers.lifted(Appearance.colors.colPrimary)
         ink: Appearance.m3colors.m3onSurface
@@ -70,10 +78,12 @@ Item {
         stage.seed = Math.random() * 100;
         const t = AshuraWallpapers.titleFor(pv.pickedNew);
         stage.titleBig = t.big; stage.titleSub = t.sub; stage.titleLines = t.lines; stage.titleName = t.name;
-        stage.fieldPath = ""; stage.charBox = [];
+        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = "";
+        outline.t = 0; outline.fieldPath = ""; outline.linePath = "";
+        outline.oldPath = old; outline.newStill = pv.pickedNew;
         if (AshuraWallpapers.mapKeys.indexOf(key) >= 0) {
             pv.status = Translation.tr("Reading the character…");      // a new picture can take ~10 s the first time
-            elige.command = ["python3", AshuraWallpapers.wallfx, "elige", pv.pickedNew];
+            elige.command = ["python3", AshuraWallpapers.wallfx, "elige", pv.pickedNew].concat(key === "sketch" ? ["--traco"] : []);
             elige.running = true;
         } else {
             pv.start();
@@ -81,18 +91,25 @@ Item {
     }
     function start() {
         pv.status = "";
-        if (!stage.loaded) { waitLoad.restart(); return; }
+        if (!(pv.fx === "character" ? outline : stage).loaded) { waitLoad.restart(); return; }
         anim.duration = AshuraWallpapers.lengthFor(pv.fx);
         anim.restart();
     }
     Timer { id: waitLoad; interval: 80; repeat: true; running: false
-        onTriggered: if (stage.loaded) { running = false; pv.start(); } }
+        onTriggered: if ((pv.fx === "character" ? outline : stage).loaded) { running = false; pv.start(); } }
 
     Process {
         id: elige
         stdout: StdioCollector {
             onStreamFinished: {
-                const p = text.trim().split(/\s+/);
+                const words = text.trim().split(/\s+/);
+                const p = words.filter(w => !w.startsWith("traco="));
+                stage.linesPath = words.find(w => w.startsWith("traco="))?.slice(6) ?? "";
+                if (pv.fx === "character") {
+                    outline.contagion = p[0] !== "perfil";
+                    outline.fieldPath = p[1] ?? "";
+                    outline.linePath = p[2] ?? "";
+                }
                 // "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
                 if (p.length >= 4 && p[0] === "perfil") {
                     stage.fieldPath = p[1];
@@ -105,8 +122,8 @@ Item {
     SequentialAnimation {
         id: anim
         property real duration: 1800
-        NumberAnimation { target: stage; property: "t"; from: 0; to: 1; duration: anim.duration; easing.type: Easing.Linear }
+        NumberAnimation { target: pv.fx === "character" ? outline : stage; property: "t"; from: 0; to: 1; duration: anim.duration; easing.type: Easing.Linear }
         PauseAnimation { duration: 900 }
-        ScriptAction { script: { stage.t = 0; } }          // back to the first picture, ready to play again
+        ScriptAction { script: { stage.t = 0; outline.t = 0; } }          // back to the first picture, ready to play again
     }
 }

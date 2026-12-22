@@ -235,7 +235,7 @@ ContentPage {
                 Layout.fillWidth: true
                 spacing: 6
                 Repeater {
-                    model: AshuraWallpapers.fxList.filter(f => f.key !== "character")
+                    model: AshuraWallpapers.fxList
                     delegate: RippleButtonWithIcon {
                         required property var modelData
                         materialIcon: preview.fx === modelData.key && preview.busy ? "hourglass_top" : "play_arrow"

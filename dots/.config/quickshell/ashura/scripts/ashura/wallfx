@@ -23,8 +23,10 @@ reads them. Two kinds:
     wallfx warm [DIR]                      precomputes the outline maps of a folder
                                            (pictures and videos)
     wallfx frame VIDEO                     path to VIDEO's first frame (a still, cached)
-    wallfx elige NEW                       "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
-                                           (<box>: the character's box as x0,y0,x1,y1, fractions 0..1)
+    wallfx elige NEW [--traco]             "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
+                                           (<box>: the character's box as x0,y0,x1,y1, fractions 0..1);
+                                           --traco adds "traco=<line art>" as a last word
+    wallfx traco IMG                       path to IMG's line art, for the sketch change
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
     wallfx focus WALLPAPER L T R B         cut the character out of that box only
@@ -61,6 +63,13 @@ BIREFNET = os.path.join(VENV, "models", "birefnet_fp16.onnx")
 MODEL = TOONOUT if os.path.exists(TOONOUT) else BIREFNET
 MASKS = "perfil-toonout" if MODEL == TOONOUT else "perfil"
 VENV_PY = os.path.join(VENV, "venv", "bin", "python")
+# The sketch change draws real line art: Informative Drawings, "anime" weights (MIT,
+# carolineec/informative-drawings; ONNX export hironow/informative-drawings-anime-ONNX).
+# Without the file the shader falls back to plain edge detection.
+LINEART = os.path.join(VENV, "models", "lineart_anime.onnx")
+LINEART_URL = "https://huggingface.co/hironow/informative-drawings-anime-ONNX/resolve/main/onnx/anime_fp32.onnx"
+LINEART_SHA = "aee6918092a9e685f17c3149267faf27e7e883b8efac4607d966fd5ec685b1c0"
+LINEART_SIDE = 1600                        # long side of the line art
 WALLS = os.path.join(HOME, "Pictures", "Wallpapers")
 
 # The contagion grid: 240x135 cells, i.e. 8 px cells on a 1920x1080 screen:
@@ -712,6 +721,48 @@ def set_focus(wallpaper, box):
     return perfil(img, force=True)
 
 
+def traco(img):
+    """IMG's line art (dark lines on white, grey PNG), made once and cached by content.
+    None without the model or its venv."""
+    base = _base(img)
+    out = base + "-traco.png"
+    if os.path.exists(out):
+        return out
+    if not os.path.exists(LINEART):
+        return None
+    try:
+        import numpy as np
+        import onnxruntime as ort
+        from PIL import Image
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        im = Image.open(img).convert("RGB")
+        k = LINEART_SIDE / max(im.size)
+        # the network halves the picture twice: sides must be multiples of 4
+        size = [max(4, int(round(v * k / 4)) * 4) for v in im.size]
+        x = np.asarray(im.resize(size, Image.BICUBIC), np.float32).transpose(2, 0, 1)[None] / 255.0
+
+        def run(providers):
+            s = ort.InferenceSession(LINEART, providers=providers)
+            return s.run(None, {s.get_inputs()[0].name: x})[0][0, 0]
+
+        try:
+            try:
+                ort.preload_dlls()
+            except Exception:
+                pass
+            gpu = [p for p in ("CUDAExecutionProvider",) if p in ort.get_available_providers()]
+            y = run(gpu + ["CPUExecutionProvider"])
+        except Exception:                  # GPU memory full: slower on the CPU
+            y = run(["CPUExecutionProvider"])
+        tmp = f"{out}.{os.getpid()}.tmp.png"
+        Image.fromarray((np.clip(y, 0, 1) * 255).astype(np.uint8), "L").save(tmp)
+        os.replace(tmp, out)
+        return out
+    except Exception as e:
+        print(f"wallfx: line art failed for {img}: {e}", file=sys.stderr)
+        return None
+
+
 def warm(folder):
     import fcntl
     os.makedirs(CACHE, exist_ok=True)
@@ -758,7 +809,9 @@ def warm(folder):
         for name, _, _ in now:
             try:
                 path = os.path.join(folder, name)
-                r = perfil(frame(path) if is_video(path) else path)
+                pic = frame(path) if is_video(path) else path
+                r = perfil(pic)
+                traco(pic)
                 print(("perfil  " if r else "contagio") + "  " + name, flush=True)
             except Exception as e:                       # one bad file must not stop the rest
                 print(f"error     {name}: {e}", file=sys.stderr, flush=True)
@@ -773,7 +826,7 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm", "focus", "banner"):
+    if cmd in ("perfil", "warm", "focus", "banner", "traco") or (cmd == "elige" and "--traco" in rest):
         _reexec_in_venv()
     if cmd == "banner":
         print(json.dumps(banner(rest[0])))
@@ -794,6 +847,12 @@ def main(argv):
         if not r:
             return 1
         print(*r)
+        return 0
+    if cmd == "traco":
+        r = traco(frame(rest[0]) if is_video(rest[0]) else rest[0])
+        if not r:
+            return 1
+        print(r)
         return 0
     if cmd == "warm":
         warm(rest[0] if rest else WALLS)
@@ -847,10 +906,15 @@ def main(argv):
             finally:
                 signal.alarm(0)
                 aviso.cancel()
+        more = list(still)
+        if "--traco" in rest:
+            lines = traco(img)
+            if lines:
+                more.append("traco=" + lines)
         if r:
-            print("perfil", *r, _bbox(_base(img)), *still)
+            print("perfil", *r, _bbox(_base(img)), *more)
         else:
-            print("contagio", *contagio(img), "-", *still)
+            print("contagio", *contagio(img), "-", *more)
         return 0
     if cmd == "mascara":
         # Ashura: the character's cut-out mask for IMG (for the desktop
@@ -881,6 +945,17 @@ def main(argv):
         # the desktop parallax (scripts/ashura/depthcut).
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthcut"), "install"], check=True)
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthlayers"), "install"], check=True)
+        # the line art of the sketch change (17 MB), checked against its published hash
+        if not os.path.exists(LINEART):
+            os.makedirs(os.path.dirname(LINEART), exist_ok=True)
+            subprocess.run(["curl", "-fL", "--retry", "3", "-o", LINEART + ".part", LINEART_URL], check=True)
+            with open(LINEART + ".part", "rb") as f:
+                got = hashlib.sha256(f.read()).hexdigest()
+            if got != LINEART_SHA:
+                os.remove(LINEART + ".part")
+                print("wallfx: the line-art model did not match its hash, not installed", file=sys.stderr)
+                return 1
+            os.replace(LINEART + ".part", LINEART)
         print(tr("listo. `wallfx warm` recorta tus fondos (la primera vez baja el modelo, ~210 MB)",
                  "done. `wallfx warm` cuts out your wallpapers (the first run downloads the model, ~210 MB)"))
         return 0

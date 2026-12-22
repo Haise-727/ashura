@@ -41,6 +41,7 @@ layout(std140, binding = 0) uniform buf {
     float seed;       // a different one every change
     float hasMask;    // 1: fieldTex holds the new picture's character map, charBox its box
     float hasTitle;   // 1: titleTex holds the title (a transparent picture the size of the screen)
+    float hasLines;   // 1: lineTex holds the new picture's line art (sketch)
     float dbg;        // the layered outline's debug view (0 = off, 1 to 6 = one layer alone)
     vec4 cropOld;     // image uv = xy + screen uv * zw (cover, centred, as the background draws it)
     vec4 cropNew;
@@ -52,6 +53,7 @@ layout(binding = 1) uniform sampler2D oldTex;
 layout(binding = 2) uniform sampler2D newTex;
 layout(binding = 3) uniform sampler2D fieldTex;   // character map in the new picture's space: B < 0.5 inside
 layout(binding = 4) uniform sampler2D titleTex;
+layout(binding = 5) uniform sampler2D lineTex;    // the new picture's line art (dark on white), when hasLines
 
 const float PI = 3.14159265;
 
@@ -187,8 +189,11 @@ vec3 sketch(vec2 uv, float p, float ar, float s) {
     float order = mix(0.25 + 0.75 * noise(uv * vec2(ar, 1.0) * 5.0 + s * 20.0), 0.0 + 0.3 * noise(uv * vec2(ar, 1.0) * 9.0), ch);
     float drawP = clamp((p - 0.10) / 0.42, 0.0, 1.0);
     float on = smoothstep(order - 0.02, order + 0.02, drawP * 1.05);
-    float e = smoothstep(0.10, 0.30, edgeB(uv));
-    col = mix(col, pen, e * on * 0.85);
+    // drawn line art when the model made some, else plain edge detection
+    float e = hasLines > 0.5
+        ? smoothstep(0.02, 0.40, 1.0 - texture(lineTex, cropNew.xy + clamp(uv, 0.0, 1.0) * cropNew.zw).r)
+        : smoothstep(0.10, 0.30, edgeB(uv));
+    col = mix(col, pen, e * on * (hasLines > 0.5 ? 0.95 : 0.85));
     // the colour fills in as a blot that spreads out from the character (or the middle)
     vec2 d = (uv - vec2(0.5, 0.5)) * vec2(ar, 1.0);
     float r = length(d) + 0.07 * (noise(uv * vec2(ar, 1.0) * 4.0 + s * 9.0) - 0.5);

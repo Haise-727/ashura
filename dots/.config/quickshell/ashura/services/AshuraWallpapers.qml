@@ -458,10 +458,12 @@ Singleton {
     // and the newer one is prepared instead.
     function startChoose(path) {
         choose.forPath = path;
-        choose.command = ["python3", root.wallfx, "elige", path];
+        choose.command = ["python3", root.wallfx, "elige", path].concat(root.packKey === "sketch" ? ["--traco"] : []);
         choose.running = true;
         chooseWatchdog.restart();
     }
+    property string linesPath: ""             // the new picture's line art, for the sketch change
+    property string pendingLines: ""
     property string pendingBox: ""            // the new picture's character box, as elige gave it ("x0,y0,x1,y1")
     property var charBox: []                  // the same as numbers (fractions of the picture), [] when there is none
     property string pendingOld: ""
@@ -478,7 +480,9 @@ Singleton {
                     return;
                 }
                 // "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
-                const p = text.trim().split(/\s+/);
+                const words = text.trim().split(/\s+/);
+                const p = words.filter(w => !w.startsWith("traco="));
+                root.pendingLines = words.find(w => w.startsWith("traco="))?.slice(6) ?? "";
                 if (p.length < 4 || !root.pendingNew) { root.plain(root.pendingNew); return; }
                 const still = p[4] ?? "";
                 // A video: the last word is its first frame, which is what gets drawn.
@@ -563,6 +567,8 @@ Singleton {
         root.fieldPath = f; root.linePath = l || f;
         root.charBox = root.pendingBox === "" || root.pendingBox === "-" ? [] : root.pendingBox.split(",").map(Number);
         root.pendingBox = "";
+        root.linesPath = root.pendingLines;
+        root.pendingLines = "";
         if (root.packKey === "title" || root.packKey === "cutout") root.setTitle(n);
         root.t = 0; root.swapped = false; root.screensReady = 0;
         if (!chained) root.fade = 0;              // chained: the effect keeps covering
@@ -605,7 +611,7 @@ Singleton {
     function finish() {
         fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop();
         root.phase = "idle"; root.fade = 0; root.t = 0;
-        root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = "";
+        root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = ""; root.linesPath = "";
         root.pendingNew = "";
         root.retarget = "";
         root.chaining = false;
