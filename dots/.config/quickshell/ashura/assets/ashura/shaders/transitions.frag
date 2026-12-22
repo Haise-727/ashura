@@ -414,7 +414,10 @@ float layerReveal(float h, float maxBg, float maxCh, float ch, float k) {
     float ub = clamp((t - charStart(k) - LCH) / LBG, 0.0, 1.0);
     uc = uc * uc * (3.0 - 2.0 * uc);
     ub = 1.0 - pow(1.0 - ub, 2.6);                       // quick out, then settles
-    float front = mix(ub * (maxBg + 0.02), uc * (maxCh + 0.02), ch);
+    float front = ub * (maxBg + 0.02);
+    // characters go first. The box holds only the main ones: whoever stands outside it is
+    // reached by the background's band, never left unpainted
+    if (ch > 0.5) front = max(front, uc * (maxCh + 0.02));
     return 1.0 - smoothstep(front - 0.006, front + 0.002, h);
 }
 // how dark the new picture's line is here (0 = bare paper)
