@@ -849,7 +849,7 @@ def _boxes(model, im, sure):
 
 
 HEADS_MAX = 4       # crosshairs on one picture at most
-HEAD_BIG = 0.40     # a head taller than this much of the screen gets its crosshair on an eye
+HEAD_BIG = 0.60     # a head taller than this much of the screen gets its crosshair on an eye
 
 
 def mira(img):
