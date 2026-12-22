@@ -3,10 +3,11 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
+import QtMultimedia
 import Quickshell
 
 // One big picture over a strip of thumbnails. Moving along the strip turns the big picture
-// into sand that streams away while the next streams in (after skwd-wall v2's Sandy look,
+// to dust that drifts off the next one; a video plays once it has settled (after skwd-wall v2's Sandy look,
 // MIT, github.com/liixini/skwd-wall; the grains are assets/ashura/shaders/sandy.frag).
 Item {
     id: view
@@ -92,7 +93,7 @@ Item {
             if (!run.running || p > 0.3) { fromPath = toPath; seed = Math.random() * 100; toPath = path; p = 0; run.restart(); }
             else toPath = path;
         }
-        NumberAnimation { id: run; target: sand; property: "p"; from: 0; to: 1; duration: 850 }
+        NumberAnimation { id: run; target: sand; property: "p"; from: 0; to: 1; duration: 700 }
 
         Image { id: fromImg; visible: false; asynchronous: true; cache: true; mipmap: true; source: view.thumb(sand.fromPath) }
         Image { id: toImg; visible: false; asynchronous: true; cache: true; mipmap: true; source: view.thumb(sand.toPath) }
@@ -116,6 +117,21 @@ Item {
             property vector4d cropA: sand.crop(fromImg.status === Image.Ready ? fromImg : toImg)
             property vector4d cropB: sand.crop(toImg)
             fragmentShader: Quickshell.shellPath("assets/ashura/shaders/sandy.frag.qsb")
+        }
+    }
+    // a video plays in the big picture once the dust is gone (muted: no audio output)
+    Loader {
+        x: heroArea.x; y: heroArea.y; width: heroArea.width; height: heroArea.height
+        readonly property var entry: WallIndex.byPath[view.currentPath] ?? WallIndex.blank
+        active: entry.type === "video" && sand.p >= 1 && sand.toPath === view.currentPath
+        sourceComponent: Item {
+            MediaPlayer {
+                source: "file://" + view.currentPath
+                videoOutput: out
+                loops: MediaPlayer.Infinite
+                Component.onCompleted: play()
+            }
+            VideoOutput { id: out; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectCrop }
         }
     }
     StyledText {

@@ -11,7 +11,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 // Ashura wallpaper picker (Super+W): wallpapers over the desktop in one of
-// seven looks (slanted slices, hexagons, a depth stack, a justified wall, a fan, sand, a card drawer), with filters by kind, colour,
+// five looks (slanted slices, hexagons, sand, a justified wall, a fan), with filters by kind, colour,
 // folder, favourites, tags and a search box. The list is services/WallIndex.
 //
 // The slices' card engine is pocket-dots' WallpaperPicker.qml (GPL-3.0,
@@ -22,7 +22,7 @@ import Quickshell.Hyprland
 //
 // Keys: arrows move (up and down too in the grid and the hexagons), Enter applies,
 // Shift+Down the
-// tag strip, / search, F favourite, I or a right click the details, 1-7 the looks that are on (H moves the fan's hub),
+// tag strip, / search, F favourite, I or a right click the details, 1-5 the looks that are on (H moves the fan's hub),
 // Esc closes (first the search, the tags, the details). The filter bar slides down when the
 // pointer is near the top of the screen, or while you search.
 Scope {
@@ -31,7 +31,7 @@ Scope {
     // the look in use: the one it was last left on, if that is still switched on
     readonly property string style: AshuraWallpapers.lookOn(AshuraWallpapers.pickerStyle) ? AshuraWallpapers.pickerStyle : (AshuraWallpapers.looksOn[0]?.key ?? "slices")
     readonly property var list: WallIndex.filteredPaths
-    readonly property var view: ({ hex: hexLoader, depth: depthLoader, wall: wallLoader, fan: fanLoader, sandy: sandyLoader, collection: collectionLoader })[style]?.item ?? sliceLoader.item
+    readonly property var view: ({ hex: hexLoader, wall: wallLoader, fan: fanLoader, sandy: sandyLoader })[style]?.item ?? sliceLoader.item
     property string detailsPath: ""
     property string recolourPath: ""
     property bool needCenter: false
@@ -179,7 +179,6 @@ Scope {
                 if (root.recolourPath !== "") { root.recolourPath = ""; return; }
                 if (root.detailsPath !== "") { root.detailsPath = ""; return; }
                 if (root.style === "slices" && root.view?.flipped) { root.view.flipped = false; return; }
-                if (root.style === "collection" && root.view?.close()) return;
                 if (filterBar.tagsOpen) { filterBar.tagsOpen = false; return; }
                 if (filterBar.settingsOpen) { filterBar.settingsOpen = false; return; }
                 if (WallIndex.search !== "") { WallIndex.search = ""; filterBar.searchField.text = ""; return; }
@@ -204,8 +203,8 @@ Scope {
                     if (it && it.type === "image") root.recolourPath = it.path;
                     e.accepted = true; break;
                 }
-                // 1 to 7: the looks that are switched on, in the bar's order
-                case Qt.Key_1: case Qt.Key_2: case Qt.Key_3: case Qt.Key_4: case Qt.Key_5: case Qt.Key_6: case Qt.Key_7:
+                // 1 to 5: the looks that are switched on, in the bar's order
+                case Qt.Key_1: case Qt.Key_2: case Qt.Key_3: case Qt.Key_4: case Qt.Key_5:
                     root.setStyle(AshuraWallpapers.looksOn[e.key - Qt.Key_1]?.key ?? ""); e.accepted = true; break;
                 case Qt.Key_H: AshuraWallpapers.fanHub = AshuraWallpapers.hubList[(AshuraWallpapers.hubList.indexOf(AshuraWallpapers.fanHub) + 1) % AshuraWallpapers.hubList.length]; e.accepted = true; break;
                 }
@@ -333,16 +332,6 @@ Scope {
                     }
                 }
                 Loader {
-                    id: depthLoader
-                    anchors.fill: parent
-                    active: root.style === "depth" && win.visible      // nothing is kept once the picker has faded out
-                    sourceComponent: DepthView {
-                        Component.onCompleted: setItems(root.list)
-                        onApplyRequested: path => root.apply(path)
-                        onDetailsRequested: path => root.detailsPath = path
-                    }
-                }
-                Loader {
                     id: wallLoader
                     anchors { fill: parent; leftMargin: 60; rightMargin: 60 }
                     active: root.style === "wall" && win.visible      // nothing is kept once the picker has faded out
@@ -367,16 +356,6 @@ Scope {
                     anchors.fill: parent
                     active: root.style === "sandy" && win.visible
                     sourceComponent: SandyView {
-                        Component.onCompleted: setItems(root.list)
-                        onApplyRequested: path => root.apply(path)
-                        onDetailsRequested: path => root.detailsPath = path
-                    }
-                }
-                Loader {
-                    id: collectionLoader
-                    anchors.fill: parent
-                    active: root.style === "collection" && win.visible
-                    sourceComponent: CollectionView {
                         Component.onCompleted: setItems(root.list)
                         onApplyRequested: path => root.apply(path)
                         onDetailsRequested: path => root.detailsPath = path
@@ -417,7 +396,7 @@ Scope {
                 color: "white"; opacity: root.view?.applied ? 0 : 0.7
                 Behavior on opacity { NumberAnimation { duration: 150 } }
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   C recolour   ·   1-7 look   ·   H fan hub")
+                text: Translation.tr("Enter apply   ·   F favourite   ·   I details   ·   / search   ·   C recolour   ·   1-5 look   ·   H fan hub")
             }
 
             StyledText {

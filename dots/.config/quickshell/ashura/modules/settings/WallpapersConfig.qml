@@ -73,7 +73,7 @@ ContentPage {
 
         ContentSubsection {
             title: Translation.tr("Looks")
-            // Tick the looks you want: the picker's bar and the keys 1 to 7 cover only these.
+            // Tick the looks you want: the picker's bar and the keys 1 to 5 cover only these.
             Flow {
                 Layout.fillWidth: true
                 spacing: 2

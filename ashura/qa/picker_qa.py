@@ -117,7 +117,7 @@ def log_errors(since):
 # ----------------------------------------------------------------------------- scenarios
 def sc_open():
     """Each look opens on the wallpaper in use, centred, with plenty of items shown."""
-    for style in ("slices", "hex", "depth", "wall", "fan"):
+    for style in ("slices", "hex", "sandy", "wall", "fan"):
         open_picker(style)
         s = picker()
         v = s["view"] or {}
@@ -173,7 +173,7 @@ def style_is_hex():
 
 def sc_motion():
     """Going right and going left move the same way (slices, hexagons)."""
-    for style in ("slices", "hex", "depth"):
+    for style in ("slices", "hex", "sandy"):
         open_picker(style)
         s = picker()
         to_middle()
@@ -204,7 +204,7 @@ def sc_motion():
 def sc_wheel():
     """The wheel and a sideways swipe move the row; the grid scrolls by rows."""
     # the scroll unit of wlrctl: find how many 'clicks' make a notch by trying
-    for style in ("slices", "hex", "depth", "fan"):
+    for style in ("slices", "hex", "sandy", "fan"):
         open_picker(style)
         to_middle()
         move_mouse(960, 600)
@@ -230,7 +230,7 @@ def sc_wheel():
         check(f"{style}: a sideways touchpad swipe moves too", i5 != i4, f"{i4} -> {i5}")
     close_picker()
     # a long burst of notches: at rest soon after the last one (no slow glide on)
-    for style in ("slices", "hex", "depth", "fan"):
+    for style in ("slices", "hex", "sandy", "fan"):
         open_picker(style)
         move_mouse(960, 600)
         n = picker()["count"]
@@ -278,7 +278,7 @@ def sc_keys_and_clicks():
 
 
 def sc_bar_and_looks():
-    """The filter bar comes down only near the top; keys 1-7 pick the ticked looks; H moves the fan's hub."""
+    """The filter bar comes down only near the top; keys 1-5 pick the ticked looks; H moves the fan's hub."""
     open_picker("slices")
     time.sleep(1.6)
     check("bar: hidden when the picker opens", picker()["bar"] is False)
@@ -294,12 +294,12 @@ def sc_bar_and_looks():
     # the bar must be usable over a look that fills the screen (the wall once covered it)
     close_picker(); open_picker("wall"); time.sleep(1.0)
     move_mouse(900, 500); move_mouse(900, 8); time.sleep(1.2)
-    click(433, 42); time.sleep(1.0)               # the second look in the bar: hexagons
+    click(482, 43); time.sleep(1.0)               # the second look in the bar: hexagons
     check("bar: a look button can be clicked over the wall", picker()["style"] == "hex", picker()["style"])
     # the looks
     looks = picker()["looks"]
     check("looks: the ticked ones are listed", len(looks) >= 2, str(looks))
-    for i, name in enumerate(looks[:7]):
+    for i, name in enumerate(looks[:5]):
         run("wtype", "-k", str(i + 1)); time.sleep(0.9)
         check(f"looks: key {i + 1} gives {name}", picker()["style"] == name, picker()["style"])
     run("wtype", "-k", "8"); time.sleep(0.5)          # a key past the last: nothing changes
@@ -524,7 +524,7 @@ def sc_transitions():
 
 def sc_ring():
     """Every look loops round at the ends, survives switching look while open, the colour rail is clickable."""
-    for style in ("slices", "hex", "depth", "fan", "sandy", "collection"):
+    for style in ("slices", "hex", "sandy", "fan"):
         open_picker(style)
         n = picker()["count"]
         for _ in range(n + 2):                       # a full lap and a bit: never a stop, never a jump back
@@ -541,7 +541,7 @@ def sc_ring():
     close_picker()
     # switching look with the picker open never leaves it blank
     open_picker("slices")
-    for st in ("hex", "fan", "depth", "wall", "slices", "fan", "hex", "slices"):
+    for st in ("hex", "fan", "sandy", "wall", "slices", "fan", "hex", "slices"):
         ipc("ashuraPicker", "style", st); time.sleep(0.35)
     time.sleep(1.5)
     s = picker(); v = s["view"]

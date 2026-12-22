@@ -6,7 +6,7 @@ import QtQuick
 import QtQuick.Effects
 
 // One wallpaper as a rounded card: its picture, a dimming for the ones that are not
-// chosen, the name when asked, the little badges. Used by the depth, hand and wall looks.
+// chosen, the name when asked, the little badges. Used by the wall and sand looks.
 Item {
     id: card
     property var item: null
@@ -15,7 +15,6 @@ Item {
     property bool chosen: false
     property bool showName: false
     property real badgeSize: 22
-    property real decodeW: 0            // a fixed decode width, for a card whose size is animating
 
     Item {
         anchors.fill: parent
@@ -27,10 +26,8 @@ Item {
             fillMode: Image.PreserveAspectCrop
             source: card.visible && card.item ? WallIndex.thumbOf(card.item) : ""
             asynchronous: true; cache: true; mipmap: true
-            sourceSize: card.decodeW > 0 ? Qt.size(Math.ceil(card.decodeW), Math.ceil(card.decodeW))
-                : Qt.size(Math.ceil(card.width * 1.4), Math.ceil(card.height * 1.4))
-            retainWhileLoading: true    // the last picture stays until the next is in
-            opacity: status === Image.Ready || (card.decodeW > 0 && status === Image.Loading) ? 1 : 0
+            sourceSize: Qt.size(Math.ceil(card.width * 1.4), Math.ceil(card.height * 1.4))
+            opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 180 } }
         }
         Rectangle { anchors.fill: parent; color: "black"; opacity: card.dim }
