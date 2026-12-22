@@ -108,6 +108,14 @@ ashura/install.sh --dry-run   # see what it would do
 ashura/install.sh
 ```
 
+Two big extras are left out unless you ask for them (both also have an Install
+button in Settings, Wallpapers):
+
+```sh
+ashura/install.sh --models    # wallpaper transition models, about 5 GB
+ashura/install.sh --upscale   # wallpaper upscaler, about 8 GB
+```
+
 The installer adds the packages it needs, then backs up everything it replaces
 into `~/.local/state/ashura/backup-<time>/` with a `rollback.sh`. Your own
 `kitty.conf` and fish config stay. Log out and back in afterwards, using the
@@ -169,12 +177,32 @@ Gelbooru needs an API key: copy `~/.config/ashura/booru-keys.json.example` to
 `/mode gelbooru`. Tags you never want to see go in
 `~/.config/ashura/booru-blacklist.txt`, one per line.
 
-## Wallpaper outlines
+## Wallpaper changes and their models
 
-A wallpaper change outlines the new wallpaper's character first. The character
-is cut out by a model once per wallpaper (a few seconds on a GPU) and kept in
-`~/.cache/wallfx`; the picker prepares new wallpapers in the background. The
-script is `~/.config/quickshell/ashura/scripts/ashura/wallfx`.
+Several changes are drawn from what is in the new wallpaper: the outline, photo
+cutout and dust changes (and the desktop parallax) need its character cut out,
+the sketch and layered outline changes need its line art, and the layered
+outline puts a crosshair on each head, or a painted X over the eyes in a
+close-up. Small models do this on your own computer. Install them from Settings,
+Wallpapers, with `ashura/install.sh --models`, or later with:
+
+```sh
+~/.config/quickshell/ashura/scripts/ashura/wallfx instalar
+```
+
+| Model | Used for | Licence |
+|---|---|---|
+| [ToonOut](https://huggingface.co/joelseytre/toonout), [BiRefNet](https://huggingface.co/onnx-community/BiRefNet-ONNX) | cutting the character out | MIT |
+| [LaMa](https://huggingface.co/Carve/LaMa-ONNX) | filling in behind the character | Apache-2.0 |
+| [Depth Anything V2 Base](https://huggingface.co/onnx-community/depth-anything-v2-base) | desktop parallax layers | CC-BY-NC-4.0 |
+| [Informative Drawings](https://github.com/carolineec/informative-drawings) | line art | MIT |
+| [deepghs head](https://huggingface.co/deepghs/anime_head_detection) and [eye detection](https://huggingface.co/deepghs/anime_eye_detection) | crosshairs and X marks | MIT, OpenRAIL |
+
+They take about 5 GB with their Python environment, and `uv` is needed (the
+installer adds it). An Nvidia card makes them quick; on other graphics they run
+on the processor, which is slow. None of the models is stored in this repo.
+Each wallpaper is prepared once and kept in `~/.cache/wallfx`; the picker
+prepares new ones in the background.
 
 When it outlines the wrong thing (in a wide scene with a small figure it can
 pick a big object in the foreground), give it a box around the character, as

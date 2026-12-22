@@ -680,6 +680,35 @@ Singleton {
     // first frames of the live wallpapers), so no change has to wait for it.
     // Settings has a button for this; it also runs when a folder setting
     // changes. The maps are cached by content, so moving files keeps them.
+    // The models those maps need (wallfx instalar). Settings asks with checkModels().
+    property bool modelsReady: true           // until the first answer, so nothing flashes "missing"
+    property bool modelsPartial: false
+    property bool modelsInstalling: false
+    function checkModels() { if (!modelCheck.running) modelCheck.running = true; }
+    // Install opens a terminal; Settings keeps asking until it is all there.
+    function installModels() {
+        Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} -e python3 '${root.wallfx}' instalar --pause`]);
+        root.modelsInstalling = true;
+    }
+    Timer {
+        interval: 4000; repeat: true
+        running: root.modelsInstalling
+        onTriggered: root.checkModels()
+    }
+    Process {
+        id: modelCheck
+        command: ["python3", root.wallfx, "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const s = JSON.parse(text);
+                    root.modelsReady = s.ready;
+                    root.modelsPartial = s.partial;
+                    if (s.ready) root.modelsInstalling = false;
+                } catch (e) {}
+            }
+        }
+    }
     property bool preparing: preparer.running
     property string prepareLog: ""
     function prepareAll() {

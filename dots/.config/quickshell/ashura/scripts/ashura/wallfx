@@ -32,7 +32,8 @@ reads them. Two kinds:
     wallfx aguada IMG                      path to IMG painted as flat watercolour washes
     wallfx mira IMG                        IMG's marks (heads, or the eyes in a close-up)
     wallfx tinta IMG                       the colour (rrggbb) IMG's first line art is drawn in
-    wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
+    wallfx instalar                        sets up the venv and the models (about 5 GB)
+    wallfx status                          what of that is here, as JSON
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
     wallfx focus WALLPAPER L T R B         cut the character out of that box only
                                            (fractions 0..1), then redo its outline;
@@ -1036,11 +1037,61 @@ def warm(folder):
         seen = now
 
 
+def status():
+    """What `instalar` has put here: {"ready": bool, "partial": bool}. Looks at files only,
+    so it is cheap enough to ask every few seconds while an install runs."""
+    import glob
+    models = [TOONOUT, BIREFNET, os.path.join(VENV, "models", "lama_fp32.onnx"),
+              os.path.join(VENV, "models", "depth_anything_v2_base_fp16.onnx"), LINEART, HEAD, EYE]
+    site = os.path.join(VENV, "venv", "lib", "python*", "site-packages")
+    have = [os.path.exists(p) for p in models]
+    have += [bool(glob.glob(os.path.join(site, m))) for m in ("onnxruntime", "rembg", "cv2", "numpy", "PIL")]
+    return {"ready": all(have), "partial": not all(have) and any(have)}
+
+
+def install():
+    """The venv and every model, about 5 GB. What is already there is kept."""
+    import shutil
+    import subprocess
+    uv = shutil.which("uv")
+    if not uv:
+        print(tr("wallfx: hace falta uv (sudo pacman -S uv)", "wallfx: uv is needed (sudo pacman -S uv)"), file=sys.stderr)
+        return 1
+    os.makedirs(VENV, exist_ok=True)
+    if not os.path.exists(VENV_PY):
+        subprocess.run([uv, "venv", "-q", os.path.join(VENV, "venv")], check=True)
+    # The GPU build with its CUDA libraries: without an Nvidia card it runs on the processor.
+    subprocess.run([uv, "pip", "install", "-q", "--python", VENV_PY, "rembg", "onnxruntime-gpu[cuda,cudnn]",
+                    "opencv-python-headless", "numpy", "pillow"], check=True)
+    # Ashura: the full BiRefNet (fp16) and LaMa models, for the outlines and
+    # the desktop parallax (scripts/ashura/depthcut).
+    subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthcut"), "install"], check=True)
+    subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthlayers"), "install"], check=True)
+    # the line art (17 MB) and the head and eye finders (45 MB), checked against their published hashes
+    for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (HEAD, HEAD_URL, HEAD_SHA), (EYE, EYE_URL, EYE_SHA)):
+        if os.path.exists(dest):
+            continue
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        subprocess.run(["curl", "-fL", "--retry", "3", "-o", dest + ".part", url], check=True)
+        with open(dest + ".part", "rb") as f:
+            got = hashlib.sha256(f.read()).hexdigest()
+        if got != sha:
+            os.remove(dest + ".part")
+            print(f"wallfx: {os.path.basename(dest)} did not match its hash, not installed", file=sys.stderr)
+            return 1
+        os.replace(dest + ".part", dest)
+    print("done. `wallfx warm` (or Settings, Wallpapers, Prepare transitions now) prepares your wallpapers")
+    return 0
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
     cmd, rest = argv[0], argv[1:]
+    if cmd == "status":
+        print(json.dumps(status()))
+        return 0
     if cmd == "spread":
         print(*contagio(None))
         return 0
@@ -1152,38 +1203,15 @@ def main(argv):
             return 0
         return 1
     if cmd == "instalar":
-        import shutil
-        import subprocess
-        uv = shutil.which("uv")
-        if not uv:
-            print(tr("wallfx: hace falta uv (sudo pacman -S uv)", "wallfx: uv is needed (sudo pacman -S uv)"), file=sys.stderr)
-            return 1
-        os.makedirs(VENV, exist_ok=True)
-        subprocess.run([uv, "venv", "-q", os.path.join(VENV, "venv")], check=True)
-        # onnxruntime-openvino IS onnxruntime plus the Intel GPU; plain
-        # onnxruntime would be CPU only (3x slower here).
-        subprocess.run([uv, "pip", "install", "-q", "--python", VENV_PY, "rembg", "onnxruntime-gpu[cuda,cudnn]",
-                        "opencv-python-headless", "numpy", "pillow"], check=True)
-        # Ashura: the full BiRefNet (fp16) and LaMa models, for the outlines and
-        # the desktop parallax (scripts/ashura/depthcut).
-        subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthcut"), "install"], check=True)
-        subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthlayers"), "install"], check=True)
-        # the line art (17 MB) and the head and eye finders (45 MB), checked against their published hashes
-        for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (HEAD, HEAD_URL, HEAD_SHA), (EYE, EYE_URL, EYE_SHA)):
-            if os.path.exists(dest):
-                continue
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            subprocess.run(["curl", "-fL", "--retry", "3", "-o", dest + ".part", url], check=True)
-            with open(dest + ".part", "rb") as f:
-                got = hashlib.sha256(f.read()).hexdigest()
-            if got != sha:
-                os.remove(dest + ".part")
-                print(f"wallfx: {os.path.basename(dest)} did not match its hash, not installed", file=sys.stderr)
-                return 1
-            os.replace(dest + ".part", dest)
-        print(tr("listo. `wallfx warm` recorta tus fondos (la primera vez baja el modelo, ~210 MB)",
-                 "done. `wallfx warm` cuts out your wallpapers (the first run downloads the model, ~210 MB)"))
-        return 0
+        # --pause: opened from Settings in its own terminal, which would close on the last line
+        try:
+            code = install()
+        except Exception as e:
+            print(f"wallfx: the install stopped: {e}", file=sys.stderr)
+            code = 1
+        if "--pause" in rest:
+            input("\nPress Enter to close.")
+        return code
     print(tr(f"wallfx: no conozco «{cmd}»", f"wallfx: unknown command '{cmd}'"), file=sys.stderr)
     return 2
 

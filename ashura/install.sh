@@ -15,6 +15,8 @@
 #   ashura/install.sh --dry-run    print what would happen, change nothing
 #   ashura/install.sh --upscale    also install the wallpaper upscaler (about 8 GB:
 #                                  PyTorch with CUDA, CLIP, two default models)
+#   ashura/install.sh --models     also install the wallpaper transition models (about
+#                                  5 GB: character cut-out, line art, head and eye finders)
 #   ashura/install.sh --no-packages --home DIR
 #                                  rehearse the file steps on another folder
 set -euo pipefail
@@ -27,6 +29,7 @@ PACKAGES=1
 FONTS=1
 VENV=1
 UPSCALE=0
+MODELS=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -35,8 +38,9 @@ while [ $# -gt 0 ]; do
         --no-fonts) FONTS=0 ;;
         --no-venv) VENV=0 ;;
         --upscale) UPSCALE=1 ;;
+        --models) MODELS=1 ;;
         --home) TARGET="$(readlink -f "$2")"; shift ;;
-        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -65,6 +69,7 @@ PKGS=(
     bc ripgrep rsync wget xdg-user-dirs go-yq eza jq
     adw-gtk-theme                                   # GTK theme the palette recolours
     uv                                              # builds the colour venv
+    python-numpy python-pillow                      # wallpaper changes work before the models are in
     gnome-system-monitor                            # Ctrl+Shift+Esc, task manager button
     blueman nm-connection-editor                    # Bluetooth and network buttons
     mpv-mpris                                       # lofi stream in the player card
@@ -392,6 +397,17 @@ if [ "$UPSCALE" = 1 ]; then
     run env HOME="$TARGET" "$TARGET/.config/quickshell/ashura/scripts/ashura/ashura-upscale" install
 else
     note "Wallpaper upscaling not installed (about 8 GB): Settings, Wallpapers, Install, or rerun with --upscale. Or pick the Upscayl engine there (about 50 MB, any graphics card)"
+fi
+
+# ----------------------------------------------------------------- 9. transition models (optional)
+# The character cut-out, line art and head and eye finders behind the wallpaper
+# changes and the desktop parallax. Settings, Wallpapers has the same Install button.
+if [ "$MODELS" = 1 ]; then
+    say "Wallpaper transition models (about 5 GB)"
+    [ "$DRY" = 1 ] || [ -e "$TARGET/.local/share/wallfx" ] || printf 'rm -rf "$T/.local/share/wallfx" "$T/.cache/wallfx"\n' >> "$ROLLBACK"
+    run env HOME="$TARGET" python3 "$TARGET/.config/quickshell/ashura/scripts/ashura/wallfx" instalar
+else
+    note "Character cut-out models not installed (about 5 GB): Settings, Wallpapers, Install, or rerun with --models"
 fi
 
 # ----------------------------------------------------------------- done

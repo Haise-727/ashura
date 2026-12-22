@@ -11,7 +11,10 @@ import qs.modules.ashura.wallpaperFx
 // ~/.config/ashura/wallpapers.json (services/AshuraWallpapers).
 ContentPage {
     forceWidth: true
-    Component.onCompleted: WallIndex.scan()       // the counts in the Picker section
+    Component.onCompleted: {
+        WallIndex.scan();                         // the counts in the Picker section
+        AshuraWallpapers.checkModels();           // the Transition models section
+    }
 
     // Ashura's folder picker (FolderChooser, drawn in this window).
     function choose(which, start) {
@@ -305,6 +308,59 @@ ContentPage {
             checked: AshuraWallpapers.spreadStyle === "pixels"
             onCheckedChanged: AshuraWallpapers.spreadStyle = checked ? "pixels" : "ink"
         }
+    }
+
+    ContentSection {
+        icon: "person_search"
+        title: Translation.tr("Character cut-out and drawings")
+        description: Translation.tr("Small AI models find the character in each wallpaper. They run on your own computer and nothing is sent anywhere.")
+
+        Repeater {
+            model: [
+                { name: Translation.tr("Outline, photo cutout, dust, desktop parallax"), text: Translation.tr("cut the character out of the picture (ToonOut, BiRefNet, LaMa, Depth Anything)") },
+                { name: Translation.tr("Sketch and layered outline"), text: Translation.tr("draw the line art (Informative Drawings)") },
+                { name: Translation.tr("Layered outline"), text: Translation.tr("put a crosshair on each head, or a painted X over the eyes in a close-up (deepghs head and eye finders)") }
+            ]
+            delegate: StyledText {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                wrapMode: Text.Wrap
+                textFormat: Text.StyledText
+                text: `<b>${modelData.name}</b>: ${modelData.text}`
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colOnLayer1
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            spacing: 12
+            MaterialSymbol {
+                text: AshuraWallpapers.modelsReady ? "check_circle" : "download"
+                iconSize: Appearance.font.pixelSize.larger
+                color: AshuraWallpapers.modelsReady ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+            }
+            StyledText {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: Appearance.colors.colOnLayer1
+                text: AshuraWallpapers.modelsReady ? Translation.tr("Installed.")
+                    : AshuraWallpapers.modelsPartial ? Translation.tr("Some parts are missing (an older install, or one that stopped half way). Install adds what is missing and keeps the rest.")
+                    : Translation.tr("Not installed. Without them the changes above that need a character or line art look plain. Install opens a terminal and downloads about 5 GB. An Nvidia card makes it quick; on other graphics it runs on the processor and is slow.")
+            }
+            RippleButtonWithIcon {
+                visible: !AshuraWallpapers.modelsReady
+                materialIcon: AshuraWallpapers.modelsInstalling ? "hourglass_top" : "download"
+                mainText: AshuraWallpapers.modelsInstalling ? Translation.tr("Installing…") : Translation.tr("Install")
+                onClicked: AshuraWallpapers.installModels()
+            }
+        }
+
         StyledText {
             Layout.fillWidth: true
             Layout.leftMargin: 8
@@ -313,7 +369,7 @@ ContentPage {
             wrapMode: Text.Wrap
             color: Appearance.colors.colSubtext
             font.pixelSize: Appearance.font.pixelSize.small
-            text: Translation.tr("A wallpaper's character is cut out once and remembered (for a live wallpaper, from its first frame), which takes about 10 s per new wallpaper. It stays remembered when files are moved or renamed. Prepare them all now after adding wallpapers, so no change has to wait.")
+            text: Translation.tr("Each wallpaper is prepared once and remembered (for a live wallpaper, from its first frame), which takes some seconds per new wallpaper. It stays remembered when files are moved or renamed. Prepare them all now after adding wallpapers, so no change has to wait.")
         }
         RowLayout {
             Layout.leftMargin: 8
@@ -323,7 +379,7 @@ ContentPage {
             RippleButtonWithIcon {
                 materialIcon: AshuraWallpapers.preparing ? "hourglass_top" : "cached"
                 mainText: AshuraWallpapers.preparing ? Translation.tr("Preparing…") : Translation.tr("Prepare transitions now")
-                enabled: !AshuraWallpapers.preparing
+                enabled: !AshuraWallpapers.preparing && AshuraWallpapers.modelsReady
                 onClicked: AshuraWallpapers.prepareAll()
             }
             StyledText {
