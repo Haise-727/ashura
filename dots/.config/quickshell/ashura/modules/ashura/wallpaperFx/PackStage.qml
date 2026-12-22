@@ -19,8 +19,9 @@ Item {
     property string fieldPath: ""           // the new picture's character map, "" when it has none
     property string linesPath: ""           // the new picture's line art (sketch), "" for none
     property string washPath: ""            // the new picture as watercolour (layered outline), "" for none
-    property var face: []                   // [cx, cy, w, h] of its main face, in its fractions, [] when none
+    property var head: []                   // [cx, cy, w, h] of its main head, in its fractions, [] when none
     property color lineTint: "#3d7aed"      // the layered outline's first line art
+    property string strokePath: ""          // the outline's pen order (the character's line map)
     property var charBox: []                // [x0, y0, x1, y1] in the new picture's fractions, [] when none
     property string titleBig: ""
     property string titleSub: ""
@@ -45,6 +46,7 @@ Item {
         && (stage.fieldPath === "" || fieldImg.status === Image.Ready)
         && (stage.linesPath === "" || linesImg.status !== Image.Loading)
         && (stage.washPath === "" || washImg.status !== Image.Loading)
+        && (stage.strokePath === "" || strokeImg.status !== Image.Loading)
 
     // Decoded whole and at full size, exactly as the background decodes the wallpaper
     // (see WallpaperFxLayer): crop() needs the picture's real shape.
@@ -60,6 +62,9 @@ Item {
 
     Image { id: washImg; visible: false; asynchronous: true; cache: false; smooth: true; mipmap: true
         source: stage.washPath ? "file://" + stage.washPath : "" }
+
+    Image { id: strokeImg; visible: false; asynchronous: true; cache: false; smooth: true
+        source: stage.strokePath ? "file://" + stage.strokePath : "" }
 
     function crop(img, video) {
         const iw = Math.max(img.implicitWidth, 1), ih = Math.max(img.implicitHeight, 1);
@@ -102,9 +107,9 @@ Item {
         return Qt.vector4d(m(b[0], c.x, c.z), m(b[1], c.y, c.w), m(b[2], c.x, c.z), m(b[3], c.y, c.w));
     }
 
-    // the face, through the same crop (w = 0 when there is none)
-    readonly property vector4d faceUv: {
-        const f = stage.face, c = stage.crop(newImg, stage.newIsVideo);
+    // the head, through the same crop (w = 0 when there is none)
+    readonly property vector4d headUv: {
+        const f = stage.head, c = stage.crop(newImg, stage.newIsVideo);
         if (f.length !== 4) return Qt.vector4d(0, 0, 0, 0);
         return Qt.vector4d((f[0] - c.x) / c.z, (f[1] - c.y) / c.w, f[2] / c.z, f[3] / c.w);
     }
@@ -118,8 +123,11 @@ Item {
         property var titleTex: titleSrc
         property var lineTex: linesImg
         property var washTex: washImg
+        property var strokeTex: strokeImg
+        property real hasStroke: stage.strokePath !== "" && strokeImg.status === Image.Ready ? 1 : 0
+        property real mapPx: stage.width / Math.max(1, stage.crop(newImg, stage.newIsVideo).z * fieldImg.implicitWidth)
         property real hasWash: stage.washPath !== "" && washImg.status === Image.Ready ? 1 : 0
-        property vector4d face: stage.faceUv
+        property vector4d head: stage.headUv
         property color lineTint: stage.lineTint
         property real hasLines: stage.linesPath !== "" && linesImg.status === Image.Ready ? 1 : 0
         property real t: stage.t
@@ -135,7 +143,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v17.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v18.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {

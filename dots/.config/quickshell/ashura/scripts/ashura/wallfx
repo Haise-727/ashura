@@ -27,10 +27,10 @@ reads them. Two kinds:
                                            (<box>: the character's box as x0,y0,x1,y1, fractions 0..1);
                                            --traco adds "traco=<line art>" as a last word;
                                            --capas (the layered change) adds that, "aguada=<watercolour>",
-                                           "cara=<cx,cy,w,h>" (the face, fractions) and "tinta=<rrggbb>"
+                                           "head=<cx,cy,w,h>" (the head, fractions) and "tinta=<rrggbb>"
     wallfx traco IMG                       path to IMG's line art, for the sketch and layered changes
     wallfx aguada IMG                      path to IMG painted as flat watercolour washes
-    wallfx cara IMG                        IMG's main face as cx,cy,w,h; exit 1 if none is found
+    wallfx head IMG                        IMG's main head as cx,cy,w,h; exit 1 if none is found
     wallfx tinta IMG                       the colour (rrggbb) IMG's first line art is drawn in
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
@@ -75,11 +75,11 @@ LINEART = os.path.join(VENV, "models", "lineart_anime.onnx")
 LINEART_URL = "https://huggingface.co/hironow/informative-drawings-anime-ONNX/resolve/main/onnx/anime_fp32.onnx"
 LINEART_SHA = "aee6918092a9e685f17c3149267faf27e7e883b8efac4607d966fd5ec685b1c0"
 LINEART_SIDE = 2400                        # long side of the line art (lines come out thin)
-# The layered change's crosshair sits on the face: deepghs/anime_face_detection (MIT), v1.4 s.
-FACE = os.path.join(VENV, "models", "anime_face.onnx")
-FACE_URL = ("https://huggingface.co/deepghs/anime_face_detection/resolve/"
-            "784dc4c0bb692351ddcdbe6131a050b17d3025d5/face_detect_v1.4_s/model.onnx")
-FACE_SHA = "403b5bc93b6ff789b7d183418df4a1364049bac00c24acd927604a7ff6891483"
+# The layered change's crosshair rings the head: deepghs/anime_head_detection (MIT), v2.0 s.
+HEAD = os.path.join(VENV, "models", "anime_head.onnx")
+HEAD_URL = ("https://huggingface.co/deepghs/anime_head_detection/resolve/"
+            "06604feee81983792a57c21081e539c0ae229833/head_detect_v2.0_s/model.onnx")
+HEAD_SHA = "6679f9b71192298bbf174d82e9e5581c3237b0c3dc67deace7cdbf686b070a00"
 WALLS = os.path.join(HOME, "Pictures", "Wallpapers")
 
 # The contagion grid: 240x135 cells, i.e. 8 px cells on a 1920x1080 screen:
@@ -818,15 +818,15 @@ def aguada(img):
         return None
 
 
-def cara(img):
-    """IMG's main face as "cx,cy,w,h" (fractions), or None. The answer, either way, is cached."""
+def head(img):
+    """IMG's main head as "cx,cy,w,h" (fractions), or None. The answer, either way, is cached."""
     base = _base(img)
-    out = base + "-cara.txt"
+    out = base + "-head.txt"
     if os.path.exists(out):
         with open(out) as f:
             r = f.read().strip()
         return None if r == "-" else r
-    if not os.path.exists(FACE):
+    if not os.path.exists(HEAD):
         return None
     try:
         import numpy as np
@@ -838,8 +838,8 @@ def cara(img):
         pad = Image.new("RGB", ((w + 31) // 32 * 32, (h + 31) // 32 * 32), (114, 114, 114))
         pad.paste(im.resize((w, h), Image.BILINEAR))
         x = np.asarray(pad, np.float32).transpose(2, 0, 1)[None] / 255.0
-        y = _onnx(FACE, x)[0]                  # rows: cx, cy, w, h, confidence; one column each
-        keep = np.nonzero(y[4] > 0.3)[0]
+        y = _onnx(HEAD, x)[0]                  # rows: cx, cy, w, h, confidence; one column each
+        keep = np.nonzero((y[4] > 0.4) & (np.maximum(y[2], y[3]) > 0.025 * 640))[0]   # not a speck
         r = "-"
         if len(keep):
             i = keep[(y[4, keep] * np.sqrt(y[2, keep] * y[3, keep])).argmax()]       # sure and big
@@ -848,7 +848,7 @@ def cara(img):
             f.write(r + "\n")
         return None if r == "-" else r
     except Exception as e:
-        print(f"wallfx: face search failed for {img}: {e}", file=sys.stderr)
+        print(f"wallfx: head search failed for {img}: {e}", file=sys.stderr)
         return None
 
 
@@ -928,7 +928,7 @@ def warm(folder):
                 r = perfil(pic)
                 traco(pic)
                 aguada(pic)
-                cara(pic)
+                head(pic)
                 print(("perfil  " if r else "contagio") + "  " + name, flush=True)
             except Exception as e:                       # one bad file must not stop the rest
                 print(f"error     {name}: {e}", file=sys.stderr, flush=True)
@@ -943,7 +943,7 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "cara", "tinta") or (
+    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "head", "tinta") or (
             cmd == "elige" and ("--traco" in rest or "--capas" in rest)):
         _reexec_in_venv()
     if cmd == "banner":
@@ -966,8 +966,8 @@ def main(argv):
             return 1
         print(*r)
         return 0
-    if cmd in ("traco", "aguada", "cara", "tinta"):
-        make = {"traco": traco, "aguada": aguada, "cara": cara, "tinta": tinta}[cmd]
+    if cmd in ("traco", "aguada", "head", "tinta"):
+        make = {"traco": traco, "aguada": aguada, "head": head, "tinta": tinta}[cmd]
         r = make(frame(rest[0]) if is_video(rest[0]) else rest[0])
         if not r:
             return 1
@@ -1028,7 +1028,7 @@ def main(argv):
         more = list(still)
         wanted = [("traco", traco)] if "--traco" in rest else []
         if "--capas" in rest:
-            wanted = [("traco", traco), ("aguada", aguada), ("cara", cara), ("tinta", tinta)]
+            wanted = [("traco", traco), ("aguada", aguada), ("head", head), ("tinta", tinta)]
         for name, make in wanted:
             got = make(img)
             if got:
@@ -1067,8 +1067,8 @@ def main(argv):
         # the desktop parallax (scripts/ashura/depthcut).
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthcut"), "install"], check=True)
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthlayers"), "install"], check=True)
-        # the line art (17 MB) and the face finder (45 MB), checked against their published hashes
-        for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (FACE, FACE_URL, FACE_SHA)):
+        # the line art (17 MB) and the head finder (45 MB), checked against their published hashes
+        for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (HEAD, HEAD_URL, HEAD_SHA)):
             if os.path.exists(dest):
                 continue
             os.makedirs(os.path.dirname(dest), exist_ok=True)

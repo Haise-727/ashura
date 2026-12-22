@@ -193,7 +193,7 @@ Singleton {
         { key: "sketch", speed: "standard", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
         { key: "sand", speed: "long", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
         { key: "cutout", speed: "standard", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
-        { key: "layers", speed: "long", name: "Layered outline", note: "a crosshair on the face, then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
+        { key: "layers", speed: "long", name: "Layered outline", note: "the outline and a crosshair on the head, then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
     // The picker's looks, in the order of its bar and keys 1 to 5
@@ -475,8 +475,8 @@ Singleton {
     property string pendingLines: ""
     property string washPath: ""              // the new picture as watercolour (layered outline)
     property string pendingWash: ""
-    property var face: []                     // its main face [cx, cy, w, h] in fractions, [] when none
-    property var pendingFace: []
+    property var head: []                     // its main head [cx, cy, w, h] in fractions, [] when none
+    property var pendingHead: []
     property color lineTint: "#3d7aed"        // the colour of its first line art
     property string pendingTint: ""
     property string pendingBox: ""            // the new picture's character box, as elige gave it ("x0,y0,x1,y1")
@@ -501,14 +501,15 @@ Singleton {
                 root.pendingLines = extra("traco");
                 root.pendingWash = extra("aguada");
                 root.pendingTint = extra("tinta");
-                root.pendingFace = extra("cara") ? extra("cara").split(",").map(Number) : [];
+                root.pendingHead = extra("head") ? extra("head").split(",").map(Number) : [];
                 if (p.length < 4 || !root.pendingNew) { root.plain(root.pendingNew); return; }
                 const still = p[4] ?? "";
                 // A video: the last word is its first frame, which is what gets drawn.
                 if (root.isVideo(root.pendingNew) && still === "") { root.plain(root.pendingNew); return; }
                 root.pendingBox = p[0] === "perfil" ? p[3] : "";
                 // A pack change that wants the character map takes it if there is one (else it is blind to it)
-                if (root.packKey !== "character") root.prepare(root.pendingOld, root.pendingNew, "pack", p[0] === "perfil" ? p[1] : "", "", still);
+                if (root.packKey !== "character") root.prepare(root.pendingOld, root.pendingNew, "pack", p[0] === "perfil" ? p[1] : "",
+                    p[0] === "perfil" && root.packKey === "layers" ? p[2] : "", still);
                 else root.prepare(root.pendingOld, root.pendingNew, p[0], p[1], p[2], still);
             }
         }
@@ -588,10 +589,10 @@ Singleton {
         root.pendingBox = "";
         root.linesPath = root.pendingLines;
         root.washPath = root.pendingWash;
-        root.face = root.pendingFace;
+        root.head = root.pendingHead;
         root.lineTint = root.pendingTint ? "#" + root.pendingTint : "#3d7aed";
         root.pendingTint = "";
-        root.pendingLines = ""; root.pendingWash = ""; root.pendingFace = [];
+        root.pendingLines = ""; root.pendingWash = ""; root.pendingHead = [];
         if (root.packKey === "title" || root.packKey === "cutout") root.setTitle(n);
         root.t = 0; root.swapped = false; root.screensReady = 0;
         if (!chained) root.fade = 0;              // chained: the effect keeps covering
@@ -635,7 +636,7 @@ Singleton {
         fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop();
         root.phase = "idle"; root.fade = 0; root.t = 0;
         root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = ""; root.linesPath = "";
-        root.washPath = ""; root.face = [];
+        root.washPath = ""; root.head = [];
         root.pendingNew = "";
         root.retarget = "";
         root.chaining = false;

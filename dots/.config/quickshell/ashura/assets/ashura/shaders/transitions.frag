@@ -20,7 +20,7 @@
 //                picture swirls in (no character)
 //   8 cutout     the character steps out with a white frame (the box round it is drawn
 //                by the layer, over this); the world follows
-//   9 layers     a crosshair on the face, then coloured line art, black line art, watercolour and
+//   9 layers     the outline and a crosshair on the head, then coloured line art, black line art, watercolour and
 //                the picture, one over the other, each starting before the last has finished
 //  10 title      the wallpaper's name in big letters; the character lands on it; the
 //                letters dust away in a swipe and the background grows in as they go
@@ -44,12 +44,14 @@ layout(std140, binding = 0) uniform buf {
     float hasLines;   // 1: lineTex holds the new picture's line art (sketch)
     float dbg;        // the layered outline's debug view (0 = off, 1 to 5 = one layer alone)
     float hasWash;    // 1: washTex holds the new picture as watercolour (layered outline)
+    float hasStroke;  // 1: strokeTex holds the outline's pen order (layered outline)
+    float mapPx;      // screen px in one pixel of the character map
     vec4 cropOld;     // image uv = xy + screen uv * zw (cover, centred, as the background draws it)
     vec4 cropNew;
     vec4 ember;       // the new palette's most vivid colour
     vec4 ink;         // its lightest tone
     vec4 charBox;     // the character's box in screen uv: x0, y0, x1, y1
-    vec4 face;        // the main face in screen uv: cx, cy, w, h; w = 0 when none was found
+    vec4 head;        // the main head in screen uv: cx, cy, w, h; w = 0 when none was found
     vec4 lineTint;    // the colour of the first line art, taken from the new picture
 };
 layout(binding = 1) uniform sampler2D oldTex;
@@ -58,6 +60,7 @@ layout(binding = 3) uniform sampler2D fieldTex;   // character map in the new pi
 layout(binding = 4) uniform sampler2D titleTex;
 layout(binding = 5) uniform sampler2D lineTex;    // the new picture's line art (dark on white), when hasLines
 layout(binding = 6) uniform sampler2D washTex;    // the new picture as watercolour, when hasWash
+layout(binding = 7) uniform sampler2D strokeTex;  // R: how far along the outline, when hasStroke
 
 const float PI = 3.14159265;
 
@@ -385,21 +388,20 @@ vec3 cutout(vec2 uv, float p, float ar, float s) {
 }
 
 // ---------------------------------------------------------------- layered outline
-// After skwd-wall's drawing change. First a crosshair finds the face on the old picture (skipped
-// when there is no face). Then four layers wipe over it, each drawn first over the character and then,
+// After skwd-wall's drawing change. First the new character's outline is drawn over the old
+// picture, and a crosshair round its head (each only when there is one). Then four layers wipe over it, each drawn first over the character and then,
 // as a slanted band spreading both ways from its head, over the background. A layer does not
 // wait for the one before to finish its background: as soon as it has the character, the next
 // one starts there, so several bands travel at once. The bands slow down as they finish.
-//   1 the crosshair, 2 coloured line art on pale paper, 3 black line art on cream,
+//   1 the outline and crosshair, 2 coloured line art on pale paper, 3 black line art on cream,
 //   4 watercolour, 5 the picture.
 // `dbgLayer` (ashuraWallpapers debugLayer N, 1 to 5; 0 = all) shows one layer alone.
 vec2 originPoint() {
-    if (face.z > 0.0) return face.xy;
     if (hasMask > 0.5) return vec2((charBox.x + charBox.z) * 0.5, charBox.y + 0.14 * (charBox.w - charBox.y));
     return vec2(0.5, 0.40);
 }
 const float LCH = 0.13;
-float LT0 = 0.03, LBG = 0.42;      // with a face, the line art waits for the crosshair (set in layers)
+float LT0 = 0.03, LBG = 0.42;      // the line art waits for layer 1, when there is one (set in layers)
 // distance sideways from the origin, slanted a little
 float bandAt(vec2 uv, vec2 o, float ar) { return abs((uv.x - o.x) * ar + 0.32 * (uv.y - o.y)); }
 float charStart(float k) { return LT0 + LCH * (k - 1.0); }
@@ -418,29 +420,37 @@ float lineAt(vec2 uv) {
         return smoothstep(0.06, 0.50, 1.0 - texture(lineTex, cropNew.xy + clamp(uv, 0.0, 1.0) * cropNew.zw).r);
     return smoothstep(0.16, 0.45, edgeB(uv));
 }
-// lines across the screen through the face and a ring round it; `grow` 0..1 draws them out from
-// the centre. x is the line itself, y a wider rim that keeps it readable over any picture
-vec2 crosshair(vec2 uv, float ar, float grow) {
-    if (face.z <= 0.0 || grow <= 0.0) return vec2(0.0);
-    vec2 d = (uv - face.xy) * vec2(ar, 1.0) * sh;                  // px from the face
-    float k = sh / 1080.0;
-    float r = max(face.z * ar, face.w) * sh * 0.85;
-    float turn = fract(atan(d.x, -d.y) / (2.0 * PI));
-    float onV = step(abs(d.y), grow * sh * 1.2), onH = step(abs(d.x), grow * sw * 1.2), onR = step(turn, grow);
-    float ring = abs(length(d) - r);
-    float line = max((1.0 - smoothstep(0.8 * k, 1.8 * k, abs(d.x))) * onV,
-                     (1.0 - smoothstep(0.8 * k, 1.8 * k, abs(d.y))) * onH);
-    float rim = max((1.0 - smoothstep(2.0 * k, 5.0 * k, abs(d.x))) * onV,
-                    (1.0 - smoothstep(2.0 * k, 5.0 * k, abs(d.y))) * onH);
-    line = max(line, (1.0 - smoothstep(1.6 * k, 2.8 * k, ring)) * onR);
-    rim = max(rim, (1.0 - smoothstep(3.0 * k, 7.0 * k, ring)) * onR);
-    return vec2(line, rim);
+// Layer 1's pen: thin lines, `d` px from the middle of a line
+float inkAt(float d) { float k = max(sh / 1080.0, 0.6); return 1.0 - smoothstep(0.7 * k, 1.7 * k, d); }
+// a ring round the head, a line down from its top to the foot of the screen and a short one
+// across; `grow` 0..1 draws them
+float crosshair(vec2 uv, float ar, float grow) {
+    if (head.z <= 0.0 || grow <= 0.0) return 0.0;
+    vec2 d = (uv - head.xy) * vec2(ar, 1.0) * sh;                  // px from the head's middle
+    float r = max(head.z * ar, head.w) * sh * 0.60;
+    float down = inkAt(abs(d.x)) * step(-r, d.y) * step(d.y, -r + grow * (sh + r));
+    float across = inkAt(abs(d.y)) * step(abs(d.x), grow * r * 1.25);
+    float ring = inkAt(abs(length(d) - r)) * step(fract(atan(d.x, -d.y) / (2.0 * PI)), grow);
+    return max(max(down, across), ring) * 0.85;
+}
+// the new character's outline, drawn by two pens from its top (the map's `line` says where along
+// the outline each pixel is; 0 where there is no line to draw)
+float outlineStroke(vec2 uv, float grow) {
+    if (hasStroke < 0.5 || hasMask < 0.5 || grow <= 0.0) return 0.0;
+    float along = texture(strokeTex, cropNew.xy + clamp(uv, 0.0, 1.0) * cropNew.zw).r;
+    if (along < 0.5 / 255.0 || along > grow * 1.02) return 0.0;
+    // four taps round the pixel even out the cut-out's steps
+    vec2 o = vec2(0.8 * mapPx) / vec2(sw, sh);
+    float sd = (fieldAt(uv + o).b + fieldAt(uv - o).b + fieldAt(uv + vec2(o.x, -o.y)).b
+                + fieldAt(uv + vec2(-o.x, o.y)).b) * 0.25 - 0.5;
+    // the map holds +-16 of its pixels, and climbs twice as fast across the edge itself
+    return inkAt(abs(sd) * 32.0 * mapPx * 0.6);
 }
 vec3 layers(vec2 uv, float p, float ar, float s) {
     vec3 a = A(uv), b = B(uv);
     if (p <= 0.0) return a;
     if (p >= 1.0) return b;
-    if (face.z > 0.0) { LT0 = 0.15; LBG = 0.32; }
+    if (head.z > 0.0 || (hasMask > 0.5 && hasStroke > 0.5)) { LT0 = 0.17; LBG = 0.31; }
     vec2 o = originPoint();
     float ch = charAt(uv);
     float sdv = hasMask > 0.5 ? (fieldAt(uv).b - 0.5) * 2.0 : 1.0;
@@ -472,19 +482,18 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     float m3 = layerReveal(h, maxBg, maxCh, ch, 3.0);
     float m4 = layerReveal(h, maxBg, maxCh, ch, 4.0);
 
-    float grow = smoothstep(0.0, 0.11, t);
-    vec2 hair = crosshair(uv, ar, grow);
+    float grow = smoothstep(0.0, 0.14, t);
+    float first = max(outlineStroke(uv, grow), crosshair(uv, ar, grow));
     if (dbgLayer > 0.5) {
         vec3 none = voidColour();
-        if (dbgLayer < 1.5) return mix(mix(none, vec3(1.0), hair.y * 0.6), tint, hair.x);
+        if (dbgLayer < 1.5) return mix(none, tint, first);
         if (dbgLayer < 2.5) return mix(none, c1, m1);
         if (dbgLayer < 3.5) return mix(none, c2, m2);
         if (dbgLayer < 4.5) return mix(none, c3, m3);
         return mix(none, b, m4);
     }
-    // the crosshair is drawn on the old picture, so the line art wipes it away
-    vec3 col = face.z > 0.0 ? a * (1.0 - 0.22 * grow) : a;
-    col = mix(mix(col, vec3(1.0), hair.y * 0.6), tint, hair.x);
+    // layer 1 is drawn on the old picture as it is, and the line art wipes it away
+    vec3 col = mix(a, tint, first);
     col = mix(col, c1, m1);
     col = mix(col, c2, m2);
     col = mix(col, c3, m3);

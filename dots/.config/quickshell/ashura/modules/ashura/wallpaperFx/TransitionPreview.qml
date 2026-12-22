@@ -78,7 +78,7 @@ Item {
         stage.seed = Math.random() * 100;
         const t = AshuraWallpapers.titleFor(pv.pickedNew);
         stage.titleBig = t.big; stage.titleSub = t.sub; stage.titleLines = t.lines; stage.titleName = t.name;
-        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = ""; stage.washPath = ""; stage.face = [];
+        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = ""; stage.washPath = ""; stage.head = []; stage.strokePath = "";
         outline.t = 0; outline.fieldPath = ""; outline.linePath = "";
         outline.oldPath = old; outline.newStill = pv.pickedNew;
         if (AshuraWallpapers.mapKeys.indexOf(key) >= 0) {
@@ -107,7 +107,7 @@ Item {
                 const extra = k => words.find(w => w.startsWith(k + "="))?.slice(k.length + 1) ?? "";
                 stage.linesPath = extra("traco");
                 stage.washPath = extra("aguada");
-                stage.face = extra("cara") ? extra("cara").split(",").map(Number) : [];
+                stage.head = extra("head") ? extra("head").split(",").map(Number) : [];
                 if (pv.fx === "character") {
                     outline.contagion = p[0] !== "perfil";
                     outline.fieldPath = p[1] ?? "";
@@ -116,6 +116,7 @@ Item {
                 // "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
                 if (p.length >= 4 && p[0] === "perfil") {
                     stage.fieldPath = p[1];
+                    stage.strokePath = pv.fx === "layers" ? p[2] : "";
                     stage.charBox = p[3] === "-" ? [] : p[3].split(",").map(Number);
                 }
                 stage.lineTint = extra("tinta") ? "#" + extra("tinta") : "#3d7aed";
