@@ -20,6 +20,7 @@ Item {
     property string linesPath: ""           // the new picture's line art (sketch), "" for none
     property string washPath: ""            // the new picture as watercolour (layered outline), "" for none
     property var face: []                   // [cx, cy, w, h] of its main face, in its fractions, [] when none
+    property color lineTint: "#3d7aed"      // the layered outline's first line art
     property var charBox: []                // [x0, y0, x1, y1] in the new picture's fractions, [] when none
     property string titleBig: ""
     property string titleSub: ""
@@ -119,6 +120,7 @@ Item {
         property var washTex: washImg
         property real hasWash: stage.washPath !== "" && washImg.status === Image.Ready ? 1 : 0
         property vector4d face: stage.faceUv
+        property color lineTint: stage.lineTint
         property real hasLines: stage.linesPath !== "" && linesImg.status === Image.Ready ? 1 : 0
         property real t: stage.t
         property real fx: stage.fx
@@ -133,7 +135,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v16.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v17.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {

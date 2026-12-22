@@ -193,7 +193,7 @@ Singleton {
         { key: "sketch", speed: "standard", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
         { key: "sand", speed: "long", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
         { key: "cutout", speed: "standard", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
-        { key: "layers", speed: "long", name: "Layered outline", note: "blue line art, black line art, watercolour and the picture, each starting before the last has finished" },
+        { key: "layers", speed: "long", name: "Layered outline", note: "a crosshair on the face, then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
     // The picker's looks, in the order of its bar and keys 1 to 5
@@ -346,6 +346,7 @@ Singleton {
     function lengthFor(key) {
         const f = root.fxList.find(x => x.key === key);
         const sp = f?.speed ?? "standard";
+        if (key === "layers") return Math.round(root.msLong * 1.2);      // one step more than the others
         return sp === "quick" ? root.msQuick : sp === "long" ? root.msLong : root.msStandard;
     }
 
@@ -476,6 +477,8 @@ Singleton {
     property string pendingWash: ""
     property var face: []                     // its main face [cx, cy, w, h] in fractions, [] when none
     property var pendingFace: []
+    property color lineTint: "#3d7aed"        // the colour of its first line art
+    property string pendingTint: ""
     property string pendingBox: ""            // the new picture's character box, as elige gave it ("x0,y0,x1,y1")
     property var charBox: []                  // the same as numbers (fractions of the picture), [] when there is none
     property string pendingOld: ""
@@ -497,6 +500,7 @@ Singleton {
                 const extra = k => words.find(w => w.startsWith(k + "="))?.slice(k.length + 1) ?? "";
                 root.pendingLines = extra("traco");
                 root.pendingWash = extra("aguada");
+                root.pendingTint = extra("tinta");
                 root.pendingFace = extra("cara") ? extra("cara").split(",").map(Number) : [];
                 if (p.length < 4 || !root.pendingNew) { root.plain(root.pendingNew); return; }
                 const still = p[4] ?? "";
@@ -585,6 +589,8 @@ Singleton {
         root.linesPath = root.pendingLines;
         root.washPath = root.pendingWash;
         root.face = root.pendingFace;
+        root.lineTint = root.pendingTint ? "#" + root.pendingTint : "#3d7aed";
+        root.pendingTint = "";
         root.pendingLines = ""; root.pendingWash = ""; root.pendingFace = [];
         if (root.packKey === "title" || root.packKey === "cutout") root.setTitle(n);
         root.t = 0; root.swapped = false; root.screensReady = 0;

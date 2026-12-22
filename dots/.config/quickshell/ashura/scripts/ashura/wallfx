@@ -26,11 +26,12 @@ reads them. Two kinds:
     wallfx elige NEW [--traco|--capas]     "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
                                            (<box>: the character's box as x0,y0,x1,y1, fractions 0..1);
                                            --traco adds "traco=<line art>" as a last word;
-                                           --capas (the layered change) adds that, "aguada=<watercolour>"
-                                           and "cara=<cx,cy,w,h>" (the face, fractions)
+                                           --capas (the layered change) adds that, "aguada=<watercolour>",
+                                           "cara=<cx,cy,w,h>" (the face, fractions) and "tinta=<rrggbb>"
     wallfx traco IMG                       path to IMG's line art, for the sketch and layered changes
     wallfx aguada IMG                      path to IMG painted as flat watercolour washes
     wallfx cara IMG                        IMG's main face as cx,cy,w,h; exit 1 if none is found
+    wallfx tinta IMG                       the colour (rrggbb) IMG's first line art is drawn in
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
     wallfx focus WALLPAPER L T R B         cut the character out of that box only
@@ -851,6 +852,32 @@ def cara(img):
         return None
 
 
+def tinta(img):
+    """The colour of the layered change's line art, as rrggbb: the hue IMG shows most strongly,
+    made deep enough to read on pale paper. A blue for a picture that is nearly grey."""
+    import colorsys
+    from PIL import Image
+    im = Image.open(img).convert("RGB")
+    im.thumbnail((160, 160))
+    bins = [0.0] * 24
+    hues = [0.0] * 24
+    for rgb in zip(*[iter(im.tobytes())] * 3):
+        h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
+        if s > 0.30 and v > 0.25:
+            k = int(h * 24) % 24
+            weight = (s * v) ** 2
+            bins[k] += weight
+            hues[k] += weight * h
+    k = max(range(24), key=lambda i: bins[i] + 0.5 * (bins[i - 1] + bins[(i + 1) % 24]))
+    if bins[k] < 0.0012 * im.width * im.height:
+        return "3d7aed"
+    r, g, b = colorsys.hsv_to_rgb(hues[k] / bins[k], 0.74, 0.93)
+    light = 0.299 * r + 0.587 * g + 0.114 * b
+    if light > 0.50:                            # yellows, greens and cyans: darker, or they vanish
+        r, g, b = (c * 0.50 / light for c in (r, g, b))
+    return "%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
 def warm(folder):
     import fcntl
     os.makedirs(CACHE, exist_ok=True)
@@ -916,7 +943,7 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "cara") or (
+    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "cara", "tinta") or (
             cmd == "elige" and ("--traco" in rest or "--capas" in rest)):
         _reexec_in_venv()
     if cmd == "banner":
@@ -939,8 +966,8 @@ def main(argv):
             return 1
         print(*r)
         return 0
-    if cmd in ("traco", "aguada", "cara"):
-        make = {"traco": traco, "aguada": aguada, "cara": cara}[cmd]
+    if cmd in ("traco", "aguada", "cara", "tinta"):
+        make = {"traco": traco, "aguada": aguada, "cara": cara, "tinta": tinta}[cmd]
         r = make(frame(rest[0]) if is_video(rest[0]) else rest[0])
         if not r:
             return 1
@@ -1001,7 +1028,7 @@ def main(argv):
         more = list(still)
         wanted = [("traco", traco)] if "--traco" in rest else []
         if "--capas" in rest:
-            wanted = [("traco", traco), ("aguada", aguada), ("cara", cara)]
+            wanted = [("traco", traco), ("aguada", aguada), ("cara", cara), ("tinta", tinta)]
         for name, make in wanted:
             got = make(img)
             if got:

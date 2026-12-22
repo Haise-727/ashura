@@ -118,6 +118,7 @@ Item {
                     stage.fieldPath = p[1];
                     stage.charBox = p[3] === "-" ? [] : p[3].split(",").map(Number);
                 }
+                stage.lineTint = extra("tinta") ? "#" + extra("tinta") : "#3d7aed";
                 pv.start();
             }
         }
