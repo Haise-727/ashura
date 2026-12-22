@@ -80,7 +80,7 @@ Singleton {
             property bool transitions: true
             property string spreadStyle: "ink"
             property string pickerStyle: "slices"
-            property string pickerLooks: "slices,hex,depth,wall,fan"
+            property string pickerLooks: "slices,hex,depth,wall,fan,sandy,collection"
             property string fanHub: "right"
             property bool videoPreview: false
             property bool incognitoButton: true
@@ -89,7 +89,7 @@ Singleton {
             property bool pickerRail: true
             property real pickerVeil: 0
             property string transitionPool: "character,ripple,shatter,dust,sketch,sand,cutout,layers,title"
-            property int poolVersion: 1          // 5 once migrate() has run
+            property int poolVersion: 1          // 6 once migrate() has run
             property int msQuick: 1300
             property int msStandard: 2200
             property int msLong: 3400
@@ -109,6 +109,10 @@ Singleton {
         if (settings.poolVersion < 5) {                // v5: three lengths instead of one
             settings.msQuick = 1300; settings.msStandard = 2200; settings.msLong = 3400;
             settings.poolVersion = 5;
+        }
+        if (settings.poolVersion < 6) {                // v6: the Sandy and Collection looks, ticked like the rest
+            settings.pickerLooks = settings.pickerLooks + ",sandy,collection";
+            settings.poolVersion = 6;
         }
     }
 
@@ -190,13 +194,15 @@ Singleton {
         { key: "layers", speed: "long", name: "Layered outline", note: "the outline, then several render styles over it, overlapping, then the whole picture" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
-    // The picker's looks, in the order of its bar and keys 1 to 5
+    // The picker's looks, in the order of its bar and keys 1 to 7
     readonly property var lookList: [
         { key: "slices", name: "Slices", icon: "view_carousel" },
         { key: "hex", name: "Hexagons", icon: "hexagon" },
         { key: "depth", name: "Depth", icon: "layers" },
         { key: "wall", name: "Wall", icon: "dashboard" },
-        { key: "fan", name: "Fan", icon: "radar" }
+        { key: "fan", name: "Fan", icon: "radar" },
+        { key: "sandy", name: "Sandy", icon: "grain" },
+        { key: "collection", name: "Collection", icon: "style" }
     ]
     readonly property var looksOn: lookList.filter(l => pickerLooks.split(",").indexOf(l.key) >= 0)
     function lookOn(key) { return root.looksOn.some(l => l.key === key); }
