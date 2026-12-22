@@ -171,6 +171,8 @@ ContentPage {
         }
     }
 
+    PlaylistSettings {}
+
     ContentSection {
         icon: "auto_awesome"
         title: Translation.tr("Transitions")

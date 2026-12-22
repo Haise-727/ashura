@@ -83,6 +83,36 @@ Item {
             }
         }
 
+        StyledText { text: Translation.tr("Playlists"); color: Appearance.colors.colSubtext }
+        Flow {
+            width: parent.width
+            spacing: 6
+            Repeater {
+                model: WallPlaylists.playlists.filter(p => p.kind === "manual")
+                delegate: PickerChip {
+                    required property var modelData
+                    readonly property bool inside: modelData.paths.indexOf(back.path) >= 0
+                    implicitHeight: 30
+                    buttonRadius: 15
+                    sym: inside ? "check" : "add"
+                    iconSize: Appearance.font.pixelSize.normal
+                    caption: modelData.name
+                    colBackground: Appearance.colors.colLayer1
+                    toggled: inside
+                    onClicked: WallPlaylists.toggleIn(modelData.id, back.path)
+                }
+            }
+            PickerChip {
+                implicitHeight: 30
+                buttonRadius: 15
+                sym: "playlist_add"
+                iconSize: Appearance.font.pixelSize.normal
+                caption: Translation.tr("New playlist")
+                colBackground: Appearance.colors.colLayer1
+                onClicked: WallPlaylists.create("", { paths: [back.path] })
+            }
+        }
+
         StyledText { text: Translation.tr("Tags"); color: Appearance.colors.colSubtext }
         Flow {
             width: parent.width

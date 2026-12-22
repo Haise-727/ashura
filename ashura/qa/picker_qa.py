@@ -278,7 +278,7 @@ def sc_keys_and_clicks():
 
 
 def sc_bar_and_looks():
-    """The filter bar comes down only near the top; keys 1-5 pick the ticked looks; H moves the fan's hub."""
+    """The filter bar comes down only near the top; keys 1-7 pick the ticked looks; H moves the fan's hub."""
     open_picker("slices")
     time.sleep(1.6)
     check("bar: hidden when the picker opens", picker()["bar"] is False)
@@ -294,15 +294,15 @@ def sc_bar_and_looks():
     # the bar must be usable over a look that fills the screen (the wall once covered it)
     close_picker(); open_picker("wall"); time.sleep(1.0)
     move_mouse(900, 500); move_mouse(900, 8); time.sleep(1.2)
-    click(482, 43); time.sleep(1.0)               # the second look in the bar: hexagons
+    click(433, 42); time.sleep(1.0)               # the second look in the bar: hexagons
     check("bar: a look button can be clicked over the wall", picker()["style"] == "hex", picker()["style"])
     # the looks
     looks = picker()["looks"]
     check("looks: the ticked ones are listed", len(looks) >= 2, str(looks))
-    for i, name in enumerate(looks[:5]):
+    for i, name in enumerate(looks[:7]):
         run("wtype", "-k", str(i + 1)); time.sleep(0.9)
         check(f"looks: key {i + 1} gives {name}", picker()["style"] == name, picker()["style"])
-    run("wtype", "-k", str(len(looks) + 1)); time.sleep(0.5)          # a key past the last: nothing changes
+    run("wtype", "-k", "8"); time.sleep(0.5)          # a key past the last: nothing changes
     check("looks: a key with no look behind it changes nothing", picker()["style"] == looks[-1])
     # the fan's hub
     if "fan" in looks:
@@ -524,7 +524,7 @@ def sc_transitions():
 
 def sc_ring():
     """Every look loops round at the ends, survives switching look while open, the colour rail is clickable."""
-    for style in ("slices", "hex", "depth", "fan"):
+    for style in ("slices", "hex", "depth", "fan", "sandy", "collection"):
         open_picker(style)
         n = picker()["count"]
         for _ in range(n + 2):                       # a full lap and a bit: never a stop, never a jump back
@@ -564,7 +564,7 @@ def sc_ring():
     # colour rail click moves the selection
     open_picker("slices")
     i0 = picker()["view"]["index"]
-    click(700, picker()["screenH"] - 67)
+    click(1150, picker()["screenH"] - 67)
     time.sleep(1.2)
     check("clicking the colour rail moves the selection", picker()["view"]["index"] != i0, f"{i0} -> {picker()['view']['index']}")
     close_picker()

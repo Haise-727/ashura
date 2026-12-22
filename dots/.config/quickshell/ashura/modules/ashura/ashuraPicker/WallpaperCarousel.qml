@@ -448,7 +448,7 @@ Scope {
                 MouseArea { anchors.fill: parent; onClicked: root.detailsPath = "" }
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 640; height: 520
+                    width: 640; height: 600
                     radius: 24
                     color: Appearance.colors.colLayer0
                     border.width: 1; border.color: Appearance.colors.colLayer0Border

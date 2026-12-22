@@ -17,6 +17,7 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions as CF
 import qs.modules.ashura.wallpaperFx
+import qs.modules.settings
 // Pages load by path, which the module scanner does not follow: a module a
 // page needs must be imported here (WallpaperMusicConfig: the grid tiles).
 import qs.modules.ashura.wallpaperSelector

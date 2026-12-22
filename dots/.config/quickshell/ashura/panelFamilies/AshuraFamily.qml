@@ -1,3 +1,4 @@
+import qs.services
 import QtQuick
 import Quickshell
 
@@ -29,6 +30,8 @@ import qs.modules.ashura.upscalePrompt // Ashura
 import qs.modules.ashura.musicPlayer // Ashura
 
 Scope {
+    Component.onCompleted: WallPlaylists.start() // the playlist and schedule clock
+
     PanelLoader { component: Bar {} }
     PanelLoader { component: Background {} }
     PanelLoader { component: ShaderWallpaperLayer {} } // shader live wallpaper, above the background
