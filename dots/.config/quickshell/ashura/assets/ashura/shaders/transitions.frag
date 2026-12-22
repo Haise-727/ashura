@@ -51,7 +51,10 @@ layout(std140, binding = 0) uniform buf {
     vec4 ember;       // the new palette's most vivid colour
     vec4 ink;         // its lightest tone
     vec4 charBox;     // the character's box in screen uv: x0, y0, x1, y1
-    vec4 head;        // the main head in screen uv: cx, cy, w, h; w = 0 when none was found
+    vec4 head;        // where the crosshairs go, screen uv: cx, cy, w, h; w = 0 for an unused one
+    vec4 head2;
+    vec4 head3;
+    vec4 head4;
     vec4 lineTint;    // the colour of the first line art, taken from the new picture
 };
 layout(binding = 1) uniform sampler2D oldTex;
@@ -424,11 +427,11 @@ float lineAt(vec2 uv) {
 float inkAt(float d) { float k = max(sh / 1080.0, 0.6); return 1.0 - smoothstep(0.7 * k, 1.7 * k, d); }
 // a ring round the head, a line down from its top to the foot of the screen and a short one
 // across; `grow` 0..1 draws them
-float crosshair(vec2 uv, float ar, float grow) {
-    if (head.z <= 0.0 || grow <= 0.0) return 0.0;
-    vec2 d = (uv - head.xy) * vec2(ar, 1.0) * sh;                  // px from the head's middle
-    float r = max(head.z * ar, head.w) * sh * 0.60;
-    float down = inkAt(abs(d.x)) * step(-r, d.y) * step(d.y, -r + grow * (sh + r));
+float crosshair(vec4 at, vec2 uv, float ar, float grow, float foot) {
+    if (at.z <= 0.0 || grow <= 0.0) return 0.0;
+    vec2 d = (uv - at.xy) * vec2(ar, 1.0) * sh;                    // px from its middle
+    float r = max(at.z * ar, at.w) * sh * 0.60;
+    float down = inkAt(abs(d.x)) * step(-r, d.y) * step(d.y, -r + grow * mix(2.25 * r, sh + r, foot));
     float across = inkAt(abs(d.y)) * step(abs(d.x), grow * r * 1.25);
     float ring = inkAt(abs(length(d) - r)) * step(fract(atan(d.x, -d.y) / (2.0 * PI)), grow);
     return max(max(down, across), ring) * 0.85;
@@ -483,7 +486,9 @@ vec3 layers(vec2 uv, float p, float ar, float s) {
     float m4 = layerReveal(h, maxBg, maxCh, ch, 4.0);
 
     float grow = smoothstep(0.0, 0.14, t);
-    float first = max(outlineStroke(uv, grow), crosshair(uv, ar, grow));
+    float first = max(outlineStroke(uv, grow), crosshair(head, uv, ar, grow, 1.0));
+    first = max(first, max(crosshair(head2, uv, ar, grow, 0.0),
+                    max(crosshair(head3, uv, ar, grow, 0.0), crosshair(head4, uv, ar, grow, 0.0))));
     if (dbgLayer > 0.5) {
         vec3 none = voidColour();
         if (dbgLayer < 1.5) return mix(none, tint, first);

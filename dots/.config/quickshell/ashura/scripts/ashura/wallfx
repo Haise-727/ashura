@@ -27,10 +27,10 @@ reads them. Two kinds:
                                            (<box>: the character's box as x0,y0,x1,y1, fractions 0..1);
                                            --traco adds "traco=<line art>" as a last word;
                                            --capas (the layered change) adds that, "aguada=<watercolour>",
-                                           "head=<cx,cy,w,h>" (the head, fractions) and "tinta=<rrggbb>"
+                                           "mira=<cx,cy,w,h;...>" (the crosshairs) and "tinta=<rrggbb>"
     wallfx traco IMG                       path to IMG's line art, for the sketch and layered changes
     wallfx aguada IMG                      path to IMG painted as flat watercolour washes
-    wallfx head IMG                        IMG's main head as cx,cy,w,h; exit 1 if none is found
+    wallfx mira IMG                        IMG's crosshair boxes (heads, or an eye in a close-up)
     wallfx tinta IMG                       the colour (rrggbb) IMG's first line art is drawn in
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
@@ -80,6 +80,11 @@ HEAD = os.path.join(VENV, "models", "anime_head.onnx")
 HEAD_URL = ("https://huggingface.co/deepghs/anime_head_detection/resolve/"
             "06604feee81983792a57c21081e539c0ae229833/head_detect_v2.0_s/model.onnx")
 HEAD_SHA = "6679f9b71192298bbf174d82e9e5581c3237b0c3dc67deace7cdbf686b070a00"
+# Close-ups get it on an eye instead: deepghs/anime_eye_detection (OpenRAIL), v1.0 s.
+EYE = os.path.join(VENV, "models", "anime_eye.onnx")
+EYE_URL = ("https://huggingface.co/deepghs/anime_eye_detection/resolve/"
+           "ba69e3ee3b0b23e7c948994e182f06cd46e534f1/eye_detect_v1.0_s/model.onnx")
+EYE_SHA = "7c5f0259103cc407e2a0f0b047a51271246b9525d27920315295a54367c5c583"
 WALLS = os.path.join(HOME, "Pictures", "Wallpapers")
 
 # The contagion grid: 240x135 cells, i.e. 8 px cells on a 1920x1080 screen:
@@ -818,10 +823,41 @@ def aguada(img):
         return None
 
 
-def head(img):
-    """IMG's main head as "cx,cy,w,h" (fractions), or None. The answer, either way, is cached."""
+def _boxes(model, im, sure):
+    """What a deepghs YOLO detector finds in IMG: [(confidence, x0, y0, x1, y1)] in IM's pixels,
+    best first, overlapping answers for one thing merged."""
+    import numpy as np
+    from PIL import Image
+    k = 640 / max(im.size)
+    w, h = (max(1, int(round(v * k))) for v in im.size)
+    pad = Image.new("RGB", ((w + 31) // 32 * 32, (h + 31) // 32 * 32), (114, 114, 114))
+    pad.paste(im.resize((w, h), Image.BILINEAR))
+    x = np.asarray(pad, np.float32).transpose(2, 0, 1)[None] / 255.0
+    y = _onnx(model, x)[0]                     # rows: cx, cy, w, h, confidence; one column each
+    found = []
+    for i in sorted(np.nonzero(y[4] > sure)[0], key=lambda i: -y[4, i]):
+        cx, cy, bw, bh = (float(v) / k for v in y[:4, i])
+        box = (float(y[4, i]), cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
+        for o in found:
+            over = max(0, min(box[3], o[3]) - max(box[1], o[1])) * max(0, min(box[4], o[4]) - max(box[2], o[2]))
+            smaller = min(bw * bh, (o[3] - o[1]) * (o[4] - o[2]))
+            if over > 0.5 * smaller:
+                break
+        else:
+            found.append(box)
+    return found
+
+
+HEADS_MAX = 4       # crosshairs on one picture at most
+HEAD_BIG = 0.40     # a head taller than this much of the screen gets its crosshair on an eye
+
+
+def mira(img):
+    """Where the layered change puts its crosshairs: "cx,cy,w,h" boxes (fractions), one per head,
+    joined with ";". A head too big on screen for a ring round it (a close-up) is traded for one
+    of its eyes, or left to the outline alone when no eye is found. None when there are none."""
     base = _base(img)
-    out = base + "-head.txt"
+    out = base + "-mira.txt"
     if os.path.exists(out):
         with open(out) as f:
             r = f.read().strip()
@@ -829,21 +865,32 @@ def head(img):
     if not os.path.exists(HEAD):
         return None
     try:
-        import numpy as np
         from PIL import Image
         os.makedirs(os.path.dirname(out), exist_ok=True)
         im = Image.open(img).convert("RGB")
-        k = 640 / max(im.size)
-        w, h = (max(1, int(round(v * k))) for v in im.size)
-        pad = Image.new("RGB", ((w + 31) // 32 * 32, (h + 31) // 32 * 32), (114, 114, 114))
-        pad.paste(im.resize((w, h), Image.BILINEAR))
-        x = np.asarray(pad, np.float32).transpose(2, 0, 1)[None] / 255.0
-        y = _onnx(HEAD, x)[0]                  # rows: cx, cy, w, h, confidence; one column each
-        keep = np.nonzero((y[4] > 0.4) & (np.maximum(y[2], y[3]) > 0.025 * 640))[0]   # not a speck
-        r = "-"
-        if len(keep):
-            i = keep[(y[4, keep] * np.sqrt(y[2, keep] * y[3, keep])).argmax()]       # sure and big
-            r = "%.4f,%.4f,%.4f,%.4f" % (y[0, i] / w, y[1, i] / h, y[2, i] / w, y[3, i] / h)
+        W, H = im.size
+        seen = min(H, W * 9 / 16)               # the picture's height that a 16:9 screen shows
+        heads = [b for b in _boxes(HEAD, im, 0.3) if max(b[3] - b[1], b[4] - b[2]) > 0.025 * max(W, H)]
+        if heads:                               # tiny figures far behind the others get none
+            biggest = max(b[4] - b[2] for b in heads)
+            heads = [b for b in heads if b[4] - b[2] >= 0.25 * biggest][:HEADS_MAX]
+        eyes = None
+        marks = []
+        for _, x0, y0, x1, y1 in heads:
+            if (y1 - y0) / seen > HEAD_BIG:
+                if eyes is None:
+                    eyes = _boxes(EYE, im, 0.3) if os.path.exists(EYE) else []
+                mine = [e for e in eyes if x0 < (e[1] + e[3]) / 2 < x1 and y0 < (e[2] + e[4]) / 2 < y1
+                        and (e[4] - e[2]) / seen < HEAD_BIG]
+                if not mine:
+                    continue
+                e = max(mine, key=lambda e: e[0] * (e[3] - e[1]))
+                grow = 0.9 * max(e[3] - e[1], e[4] - e[2])            # the ring goes just round the eye
+                cx, cy = (e[1] + e[3]) / 2, (e[2] + e[4]) / 2
+                x0, y0, x1, y1 = cx - grow, cy - grow, cx + grow, cy + grow
+            marks.append("%.4f,%.4f,%.4f,%.4f" % ((x0 + x1) / 2 / W, (y0 + y1) / 2 / H,
+                                                  (x1 - x0) / W, (y1 - y0) / H))
+        r = ";".join(marks) or "-"
         with open(out, "w") as f:
             f.write(r + "\n")
         return None if r == "-" else r
@@ -928,7 +975,7 @@ def warm(folder):
                 r = perfil(pic)
                 traco(pic)
                 aguada(pic)
-                head(pic)
+                mira(pic)
                 print(("perfil  " if r else "contagio") + "  " + name, flush=True)
             except Exception as e:                       # one bad file must not stop the rest
                 print(f"error     {name}: {e}", file=sys.stderr, flush=True)
@@ -943,7 +990,7 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "head", "tinta") or (
+    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "mira", "tinta") or (
             cmd == "elige" and ("--traco" in rest or "--capas" in rest)):
         _reexec_in_venv()
     if cmd == "banner":
@@ -966,8 +1013,8 @@ def main(argv):
             return 1
         print(*r)
         return 0
-    if cmd in ("traco", "aguada", "head", "tinta"):
-        make = {"traco": traco, "aguada": aguada, "head": head, "tinta": tinta}[cmd]
+    if cmd in ("traco", "aguada", "mira", "tinta"):
+        make = {"traco": traco, "aguada": aguada, "mira": mira, "tinta": tinta}[cmd]
         r = make(frame(rest[0]) if is_video(rest[0]) else rest[0])
         if not r:
             return 1
@@ -1028,7 +1075,7 @@ def main(argv):
         more = list(still)
         wanted = [("traco", traco)] if "--traco" in rest else []
         if "--capas" in rest:
-            wanted = [("traco", traco), ("aguada", aguada), ("head", head), ("tinta", tinta)]
+            wanted = [("traco", traco), ("aguada", aguada), ("mira", mira), ("tinta", tinta)]
         for name, make in wanted:
             got = make(img)
             if got:
@@ -1067,8 +1114,8 @@ def main(argv):
         # the desktop parallax (scripts/ashura/depthcut).
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthcut"), "install"], check=True)
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthlayers"), "install"], check=True)
-        # the line art (17 MB) and the head finder (45 MB), checked against their published hashes
-        for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (HEAD, HEAD_URL, HEAD_SHA)):
+        # the line art (17 MB) and the head and eye finders (45 MB), checked against their published hashes
+        for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (HEAD, HEAD_URL, HEAD_SHA), (EYE, EYE_URL, EYE_SHA)):
             if os.path.exists(dest):
                 continue
             os.makedirs(os.path.dirname(dest), exist_ok=True)

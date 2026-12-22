@@ -193,7 +193,7 @@ Singleton {
         { key: "sketch", speed: "standard", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
         { key: "sand", speed: "long", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
         { key: "cutout", speed: "standard", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
-        { key: "layers", speed: "long", name: "Layered outline", note: "the outline and a crosshair on the head, then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
+        { key: "layers", speed: "long", name: "Layered outline", note: "the outline and a crosshair on each head, then coloured line art, black line art, watercolour and the picture, each starting before the last has finished" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
     // The picker's looks, in the order of its bar and keys 1 to 5
@@ -470,13 +470,14 @@ Singleton {
         chooseWatchdog.restart();
     }
     // what a change needs made about the new picture, beyond its character map
+    function boxesOf(word) { return word ? word.split(";").map(b => b.split(",").map(Number)) : []; }
     function eligeFlags(key) { return key === "sketch" ? ["--traco"] : (key === "layers" ? ["--capas"] : []); }
     property string linesPath: ""             // the new picture's line art (sketch, layered outline)
     property string pendingLines: ""
     property string washPath: ""              // the new picture as watercolour (layered outline)
     property string pendingWash: ""
-    property var head: []                     // its main head [cx, cy, w, h] in fractions, [] when none
-    property var pendingHead: []
+    property var heads: []                    // where its crosshairs go, [cx, cy, w, h] each in fractions
+    property var pendingHeads: []
     property color lineTint: "#3d7aed"        // the colour of its first line art
     property string pendingTint: ""
     property string pendingBox: ""            // the new picture's character box, as elige gave it ("x0,y0,x1,y1")
@@ -501,7 +502,7 @@ Singleton {
                 root.pendingLines = extra("traco");
                 root.pendingWash = extra("aguada");
                 root.pendingTint = extra("tinta");
-                root.pendingHead = extra("head") ? extra("head").split(",").map(Number) : [];
+                root.pendingHeads = root.boxesOf(extra("mira"));
                 if (p.length < 4 || !root.pendingNew) { root.plain(root.pendingNew); return; }
                 const still = p[4] ?? "";
                 // A video: the last word is its first frame, which is what gets drawn.
@@ -589,10 +590,10 @@ Singleton {
         root.pendingBox = "";
         root.linesPath = root.pendingLines;
         root.washPath = root.pendingWash;
-        root.head = root.pendingHead;
+        root.heads = root.pendingHeads;
         root.lineTint = root.pendingTint ? "#" + root.pendingTint : "#3d7aed";
         root.pendingTint = "";
-        root.pendingLines = ""; root.pendingWash = ""; root.pendingHead = [];
+        root.pendingLines = ""; root.pendingWash = ""; root.pendingHeads = [];
         if (root.packKey === "title" || root.packKey === "cutout") root.setTitle(n);
         root.t = 0; root.swapped = false; root.screensReady = 0;
         if (!chained) root.fade = 0;              // chained: the effect keeps covering
@@ -636,7 +637,7 @@ Singleton {
         fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop();
         root.phase = "idle"; root.fade = 0; root.t = 0;
         root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = ""; root.linesPath = "";
-        root.washPath = ""; root.head = [];
+        root.washPath = ""; root.heads = [];
         root.pendingNew = "";
         root.retarget = "";
         root.chaining = false;

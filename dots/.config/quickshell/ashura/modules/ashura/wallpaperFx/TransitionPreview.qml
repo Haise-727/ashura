@@ -78,7 +78,7 @@ Item {
         stage.seed = Math.random() * 100;
         const t = AshuraWallpapers.titleFor(pv.pickedNew);
         stage.titleBig = t.big; stage.titleSub = t.sub; stage.titleLines = t.lines; stage.titleName = t.name;
-        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = ""; stage.washPath = ""; stage.head = []; stage.strokePath = "";
+        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = ""; stage.washPath = ""; stage.heads = []; stage.strokePath = "";
         outline.t = 0; outline.fieldPath = ""; outline.linePath = "";
         outline.oldPath = old; outline.newStill = pv.pickedNew;
         if (AshuraWallpapers.mapKeys.indexOf(key) >= 0) {
@@ -107,7 +107,7 @@ Item {
                 const extra = k => words.find(w => w.startsWith(k + "="))?.slice(k.length + 1) ?? "";
                 stage.linesPath = extra("traco");
                 stage.washPath = extra("aguada");
-                stage.head = extra("head") ? extra("head").split(",").map(Number) : [];
+                stage.heads = AshuraWallpapers.boxesOf(extra("mira"));
                 if (pv.fx === "character") {
                     outline.contagion = p[0] !== "perfil";
                     outline.fieldPath = p[1] ?? "";

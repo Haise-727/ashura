@@ -65,7 +65,7 @@ Item {
                 titleName: AshuraWallpapers.titleName
                 linesPath: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.linesPath : ""
                 washPath: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.washPath : ""
-                head: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.head : []
+                heads: AshuraWallpapers.kind === "pack" ? AshuraWallpapers.heads : []
                 lineTint: AshuraWallpapers.lineTint
                 strokePath: AshuraWallpapers.packKey === "layers" && AshuraWallpapers.kind === "pack"
                     && AshuraWallpapers.linePath !== AshuraWallpapers.fieldPath ? AshuraWallpapers.linePath : ""
