@@ -292,26 +292,21 @@ See [ashura/ISSUES.md](ashura/ISSUES.md).
 
 ## Credits
 
-Ashura's shell and Hyprland config began as a fork of
-[end-4/dots-hyprland](https://github.com/end-4/dots-hyprland) (illogical-impulse)
-and keep much of its code, under the same GPL-3.0 licence. Thanks to end-4 and
-its contributors. Its shape library,
-[rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs), is
-copied into `modules/common/widgets/shapes` under Apache-2.0, with its licence
-alongside.
+Each line says what the thing is, where it comes from, and what it does here.
 
-Code and art from other projects, credited in the files that use them:
-
-- [caelestia-dots/shell](https://github.com/caelestia-dots/shell) (GPL-3.0): parts of the network, brightness and icon services, the edge sliders, the kurukuru gif and the bongo cat.
-- [diegoMalagrida/pocket-dots](https://github.com/diegoMalagrida/pocket-dots) (GPL-3.0): the wallpaper transitions and the coverflow picker.
-- [skwd-wall v2](https://github.com/liixini/skwd-wall/tree/v2) (MIT): the spring that moves the picker, the wall, fan and Sandy looks, the idea of playlists and schedules, and the idea of the sand, drawing and photo cutout changes (written again here, not copied).
-- [liixini/skwd-wall](https://github.com/liixini/skwd-wall) (MIT): the picker's looks, filter bar and details card.
-- [gl-transitions](https://github.com/gl-transitions/gl-transitions) (MIT): the idea and names of the shader transitions.
-- [gowall](https://github.com/Achno/gowall) (MIT): the palettes for recolouring.
-- [Informative Drawings](https://github.com/carolineec/informative-drawings), anime weights (MIT): the line art of the sketch and layered outline changes.
-- [deepghs anime head detection](https://huggingface.co/deepghs/anime_head_detection) (MIT) and [eye detection](https://huggingface.co/deepghs/anime_eye_detection) (OpenRAIL): where the layered outline's crosshairs go.
-- [ToonOut](https://huggingface.co/joelseytre/toonout) (MIT): the model that cuts characters out of wallpapers.
-- [Darkkal44/qylock](https://github.com/Darkkal44/qylock): the SDDM login themes and their previews.
+- **Shell and Hyprland config**: [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland) (illogical-impulse, [GPL-3.0](LICENSE)). Ashura began as a fork of it and keeps much of its code. Thanks to end-4 and its contributors.
+- **Wallpaper selector and transitions**: designs and ideas from [skwd-wall](https://github.com/liixini/skwd-wall) and [skwd-wall v2](https://github.com/liixini/skwd-wall/tree/v2) by liixini ([MIT](licenses/skwd-wall-MIT.txt)). The picker's looks, slice layout, spring, colour groups, filter bar and details card, playlists and schedules, and the layered outline, title, sand, drawing and photo cutout changes (the changes are written again here).
+- **First wallpaper transitions and coverflow picker**: [pocket-dots](https://github.com/diegoMalagrida/pocket-dots) by diegoMalagrida (GPL-3.0).
+- **Shader transitions**: [gl-transitions](https://github.com/gl-transitions/gl-transitions) (MIT), their ideas and names.
+- **File manager and file picker**: [Luciole](https://github.com/noctalia-dev/luciole) by Noctalia (MIT). Browses files and can show the Open and Save dialogs, in the wallpaper's colours. Installed separately.
+- **Shapes**: [rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs) (Apache-2.0), copied into `modules/common/widgets/shapes` with its licence.
+- **Services, sliders and pets**: [caelestia-dots/shell](https://github.com/caelestia-dots/shell) (GPL-3.0). Parts of the network, brightness and icon services, the edge sliders, the kurukuru gif and the bongo cat.
+- **Recolouring**: [gowall](https://github.com/Achno/gowall) (MIT), its palettes.
+- **Character cut-out**: [ToonOut](https://huggingface.co/joelseytre/toonout) and [BiRefNet](https://huggingface.co/onnx-community/BiRefNet-ONNX) (MIT). Find the character in a wallpaper.
+- **Line art**: [Informative Drawings](https://github.com/carolineec/informative-drawings), anime weights (MIT). Draws the lines in the sketch and layered outline changes.
+- **Crosshairs and X marks**: deepghs [head](https://huggingface.co/deepghs/anime_head_detection) (MIT) and [eye](https://huggingface.co/deepghs/anime_eye_detection) (OpenRAIL) detection. Find where the layered outline's marks go.
+- **Desktop parallax**: [LaMa](https://huggingface.co/Carve/LaMa-ONNX) (Apache-2.0) and [Depth Anything V2](https://huggingface.co/onnx-community/depth-anything-v2-base) (CC-BY-NC-4.0). Fill in behind the character and judge depth.
+- **Login screen**: [qylock](https://github.com/Darkkal44/qylock) by Darkkal44. SDDM themes and their previews.
 
 ## Licence
 
