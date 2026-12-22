@@ -18,6 +18,8 @@ Item {
     property bool newIsVideo: false
     property string fieldPath: ""           // the new picture's character map, "" when it has none
     property string linesPath: ""           // the new picture's line art (sketch), "" for none
+    property string washPath: ""            // the new picture as watercolour (layered outline), "" for none
+    property var face: []                   // [cx, cy, w, h] of its main face, in its fractions, [] when none
     property var charBox: []                // [x0, y0, x1, y1] in the new picture's fractions, [] when none
     property string titleBig: ""
     property string titleSub: ""
@@ -41,6 +43,7 @@ Item {
     readonly property bool loaded: oldImg.status === Image.Ready && newImg.status === Image.Ready
         && (stage.fieldPath === "" || fieldImg.status === Image.Ready)
         && (stage.linesPath === "" || linesImg.status !== Image.Loading)
+        && (stage.washPath === "" || washImg.status !== Image.Loading)
 
     // Decoded whole and at full size, exactly as the background decodes the wallpaper
     // (see WallpaperFxLayer): crop() needs the picture's real shape.
@@ -53,6 +56,9 @@ Item {
 
     Image { id: linesImg; visible: false; asynchronous: true; cache: false; smooth: true; mipmap: true
         source: stage.linesPath ? "file://" + stage.linesPath : "" }
+
+    Image { id: washImg; visible: false; asynchronous: true; cache: false; smooth: true; mipmap: true
+        source: stage.washPath ? "file://" + stage.washPath : "" }
 
     function crop(img, video) {
         const iw = Math.max(img.implicitWidth, 1), ih = Math.max(img.implicitHeight, 1);
@@ -95,6 +101,13 @@ Item {
         return Qt.vector4d(m(b[0], c.x, c.z), m(b[1], c.y, c.w), m(b[2], c.x, c.z), m(b[3], c.y, c.w));
     }
 
+    // the face, through the same crop (w = 0 when there is none)
+    readonly property vector4d faceUv: {
+        const f = stage.face, c = stage.crop(newImg, stage.newIsVideo);
+        if (f.length !== 4) return Qt.vector4d(0, 0, 0, 0);
+        return Qt.vector4d((f[0] - c.x) / c.z, (f[1] - c.y) / c.w, f[2] / c.z, f[3] / c.w);
+    }
+
     ShaderEffect {
         anchors.fill: parent
         visible: stage.loaded
@@ -103,6 +116,9 @@ Item {
         property var fieldTex: fieldImg
         property var titleTex: titleSrc
         property var lineTex: linesImg
+        property var washTex: washImg
+        property real hasWash: stage.washPath !== "" && washImg.status === Image.Ready ? 1 : 0
+        property vector4d face: stage.faceUv
         property real hasLines: stage.linesPath !== "" && linesImg.status === Image.Ready ? 1 : 0
         property real t: stage.t
         property real fx: stage.fx
@@ -117,7 +133,7 @@ Item {
         property color ember: stage.ember
         property color ink: stage.ink
         property vector4d charBox: stage.boxUv
-        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v15.frag.qsb")
+        fragmentShader: Quickshell.shellPath("assets/ashura/shaders/transitions.v16.frag.qsb")
     }
     // the photo cutout's box, over the shader
     CutoutBox {

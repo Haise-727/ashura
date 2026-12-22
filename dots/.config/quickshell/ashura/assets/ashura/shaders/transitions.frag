@@ -20,8 +20,8 @@
 //                picture swirls in (no character)
 //   8 cutout     the character steps out with a white frame (the box round it is drawn
 //                by the layer, over this); the world follows
-//   9 layers     the outline is drawn, then several ways of rendering the picture follow
-//                over it, each starting before the last has finished
+//   9 layers     blue line art, black line art, watercolour and the picture, one over the other,
+//                each starting before the last has finished
 //  10 title      the wallpaper's name in big letters; the character lands on it; the
 //                letters dust away in a swipe and the background grows in as they go
 #version 440
@@ -42,18 +42,21 @@ layout(std140, binding = 0) uniform buf {
     float hasMask;    // 1: fieldTex holds the new picture's character map, charBox its box
     float hasTitle;   // 1: titleTex holds the title (a transparent picture the size of the screen)
     float hasLines;   // 1: lineTex holds the new picture's line art (sketch)
-    float dbg;        // the layered outline's debug view (0 = off, 1 to 6 = one layer alone)
+    float dbg;        // the layered outline's debug view (0 = off, 1 to 4 = one layer alone)
+    float hasWash;    // 1: washTex holds the new picture as watercolour (layered outline)
     vec4 cropOld;     // image uv = xy + screen uv * zw (cover, centred, as the background draws it)
     vec4 cropNew;
     vec4 ember;       // the new palette's most vivid colour
     vec4 ink;         // its lightest tone
     vec4 charBox;     // the character's box in screen uv: x0, y0, x1, y1
+    vec4 face;        // the main face in screen uv: cx, cy, w, h; w = 0 when none was found
 };
 layout(binding = 1) uniform sampler2D oldTex;
 layout(binding = 2) uniform sampler2D newTex;
 layout(binding = 3) uniform sampler2D fieldTex;   // character map in the new picture's space: B < 0.5 inside
 layout(binding = 4) uniform sampler2D titleTex;
 layout(binding = 5) uniform sampler2D lineTex;    // the new picture's line art (dark on white), when hasLines
+layout(binding = 6) uniform sampler2D washTex;    // the new picture as watercolour, when hasWash
 
 const float PI = 3.14159265;
 
@@ -381,90 +384,97 @@ vec3 cutout(vec2 uv, float p, float ar, float s) {
 }
 
 // ---------------------------------------------------------------- layered outline
-// After skwd-wall's drawing change. Everything is drawn from one point on the character (its
-// head) in five layers, each in a slanted horizontal front spreading sideways from that point:
-// first over the character, then, when that is done, over the background, while the next
-// layer already starts on the character. A staircase: layer k's background and layer k+1's
-// character run together.
-//   1 the outline, blue, 2 one flat colour with the outline, 3 line art (black on the character,
-//   blue on the background), 4 pastel watercolour, 5 the picture.
-// `dbgLayer` (ashuraWallpapers debugLayer N, 1 to 5; 0 = all) shows one layer alone.
+// After skwd-wall's drawing change. Four layers, each drawn first over the character and then,
+// as a slanted band spreading both ways from its head, over the background. A layer does not
+// wait for the one before to finish its background: as soon as it has the character, the next
+// one starts there, so several bands travel at once. The bands slow down as they finish.
+//   1 blue line art on pale paper, 2 black line art on cream, 3 watercolour, 4 the picture.
+// A crosshair marks the face while the two line layers are on it.
+// `dbgLayer` (ashuraWallpapers debugLayer N, 1 to 4; 0 = all) shows one layer alone.
 vec2 originPoint() {
+    if (face.z > 0.0) return face.xy;
     if (hasMask > 0.5) return vec2((charBox.x + charBox.z) * 0.5, charBox.y + 0.14 * (charBox.w - charBox.y));
     return vec2(0.5, 0.40);
 }
-// the reveal of layer k (1 to 5) at this pixel: its character part runs first, and its background
-// part starts when the character part is done, which is also when the next layer's character
-// part starts. So the layers follow each other down a staircase.
-const float LT0 = 0.08, LCH = 0.15, LBG = 0.17;
-float layerReveal(float h, float maxH, float ch, float k) {
-    float uc = clamp((t - (LT0 + LCH * (k - 1.0))) / LCH, 0.0, 1.0);
-    float ub = clamp((t - (LT0 + LCH * k)) / LBG, 0.0, 1.0);
-    float u = mix(ub, uc, ch);
-    float front = u * (maxH + 0.12);
-    return 1.0 - smoothstep(front - 0.04, front + 0.004, h);
+const float LT0 = 0.03, LCH = 0.14, LBG = 0.40;
+// distance sideways from the origin, slanted a little
+float bandAt(vec2 uv, vec2 o, float ar) { return abs((uv.x - o.x) * ar + 0.32 * (uv.y - o.y)); }
+float charStart(float k) { return LT0 + LCH * (k - 1.0); }
+// how much of layer k (1 to 4) has arrived at this pixel
+float layerReveal(float h, float maxBg, float maxCh, float ch, float k) {
+    float uc = clamp((t - charStart(k)) / LCH, 0.0, 1.0);
+    float ub = clamp((t - charStart(k) - LCH) / LBG, 0.0, 1.0);
+    uc = uc * uc * (3.0 - 2.0 * uc);
+    ub = 1.0 - pow(1.0 - ub, 2.6);                       // quick out, then settles
+    float front = mix(ub * (maxBg + 0.02), uc * (maxCh + 0.02), ch);
+    return 1.0 - smoothstep(front - 0.006, front + 0.002, h);
+}
+// how dark the new picture's line is here (0 = bare paper)
+float lineAt(vec2 uv) {
+    if (hasLines > 0.5)
+        return smoothstep(0.06, 0.50, 1.0 - texture(lineTex, cropNew.xy + clamp(uv, 0.0, 1.0) * cropNew.zw).r);
+    return smoothstep(0.16, 0.45, edgeB(uv));
+}
+// thin lines through the face and a ring round it; `grow` 0..1 draws them out from the centre
+float crosshair(vec2 uv, float ar, float grow) {
+    if (face.z <= 0.0 || grow <= 0.0) return 0.0;
+    vec2 d = (uv - face.xy) * vec2(ar, 1.0) * sh;                  // px from the face
+    float r = max(face.z * ar, face.w) * sh * 0.85;
+    float v = (1.0 - smoothstep(0.4, 1.2, abs(d.x))) * step(abs(d.y), grow * sh);
+    float hz = (1.0 - smoothstep(0.4, 1.2, abs(d.y))) * step(abs(d.x), grow * r * 1.9);
+    float turn = fract(atan(d.x, -d.y) / (2.0 * PI));
+    float ring = (1.0 - smoothstep(0.4, 1.4, abs(length(d) - r))) * step(turn, grow);
+    return max(max(v * 0.6, hz), ring);
 }
 vec3 layers(vec2 uv, float p, float ar, float s) {
-    vec2 o = originPoint();
-    vec4 f = fieldAt(uv);
-    float ch = charAt(uv);
-    float sdv = hasMask > 0.5 ? (f.b - 0.5) * 2.0 : 1.0;
-    // the front: distance sideways from the origin, slanted a little like the reference
-    float h = abs((uv.x - o.x) * ar + 0.30 * (uv.y - o.y));
-    float maxH = ar * max(o.x, 1.0 - o.x) + 0.30 * max(o.y, 1.0 - o.y) + 0.05;
     vec3 a = A(uv), b = B(uv);
-    vec3 dark = voidColour();
-    vec3 pen = mix(ember.rgb, vec3(0.30, 0.55, 1.0), 0.35);                 // the blue of the pen
-    vec3 paper = mix(vec3(0.95, 0.94, 0.92), ink.rgb, 0.06);
-
-    // 0 the old picture goes grey and dark under it all
-    vec3 base = mix(a, vec3(luma(a)) * 0.30 + dark * 0.5, smoothstep(0.0, 0.14, p));
-
-    float m1 = layerReveal(h, maxH, ch, 1.0);
-    float m2 = layerReveal(h, maxH, ch, 2.0);
-    float m3 = layerReveal(h, maxH, ch, 3.0);
-    float m4 = layerReveal(h, maxH, ch, 4.0);
-    float m5 = layerReveal(h, maxH, ch, 5.0);
-    
-    // 1 the outline: blue round the character (on both sides of its edge, so the flat layer cannot
-    // hide half of it), and the strong lines of the background in blue
-    float e = edgeB(uv);
-    float outline = (1.0 - smoothstep(0.0, 0.04, abs(sdv) - 0.03)) * hasMask;
-    float lnB = smoothstep(0.34, 0.70, e);
-    float mc1 = layerReveal(h, maxH, 1.0, 1.0);
-    float mc2 = layerReveal(h, maxH, 1.0, 2.0);
-    vec3 c1 = mix(base, pen, lnB * 0.8 * (1.0 - ch));
-    // 2 one flat colour
-    vec3 c2 = paper;
-    // 3 line art (black on the character, blue on the background), thin
-    float ln = smoothstep(0.10, 0.30, e);
-    vec3 c3 = mix(paper, ch > 0.5 ? vec3(0.10, 0.10, 0.12) : pen, ln * 0.90);
-    // 4 pastel watercolour: the picture softened towards white, in uneven patches
-    float blot = fbm(uv * vec2(ar, 1.0) * 6.0 + s * 13.0);
-    vec3 q4 = floor(b * 4.0 + 0.5) / 4.0;
-    vec3 c4 = mix(paper, mix(q4, b, 0.35), mix(0.45, 0.80, smoothstep(0.30, 0.70, blot)));
-    c4 = mix(c4, vec3(0.08, 0.08, 0.10), ln * (ch > 0.5 ? 0.60 : 0.0));
-    c4 = mix(c4, pen, ln * (ch > 0.5 ? 0.0 : 0.40));
-
-    vec3 col;
-    float pw = clamp(outline, 0.0, 1.0);
-    if (dbgLayer > 0.5) {
-        col = dark;
-        if (dbgLayer < 1.5) { col = mix(col, c1, m1); col = mix(col, pen, pw * mc1); }
-        else if (dbgLayer < 2.5) { col = mix(col, c2, m2); col = mix(col, pen, pw * mc2); }
-        else if (dbgLayer < 3.5) col = mix(col, c3, m3);
-        else if (dbgLayer < 4.5) col = mix(col, c4, m4);
-        else col = mix(col, b, m5);
-        return col;
-    }
-    col = mix(base, c1, m1);
-    col = mix(col, c2, m2);
-    col = mix(col, pen, pw * mc1 * (1.0 - m3));          // the outline is drawn over the flat layer, until the line art takes over
-    col = mix(col, c3, m3);
-    col = mix(col, c4, m4);
     if (p <= 0.0) return a;
     if (p >= 1.0) return b;
-    return mix(col, b, m5);
+    vec2 o = originPoint();
+    float ch = charAt(uv);
+    float sdv = hasMask > 0.5 ? (fieldAt(uv).b - 0.5) * 2.0 : 1.0;
+    float h = bandAt(uv, o, ar);
+    float maxBg = max(max(bandAt(vec2(0.0), o, ar), bandAt(vec2(1.0, 0.0), o, ar)),
+                      max(bandAt(vec2(0.0, 1.0), o, ar), bandAt(vec2(1.0), o, ar)));
+    float maxCh = max(max(bandAt(charBox.xy, o, ar), bandAt(charBox.zy, o, ar)),
+                      max(bandAt(charBox.xw, o, ar), bandAt(charBox.zw, o, ar)));
+
+    float line = lineAt(uv);
+    float edge = hasMask > 0.5 ? 0.6 * (1.0 - smoothstep(0.0, 0.10, abs(sdv))) : 0.0;   // round the character, soft
+    float shade = 1.0 - luma(b);
+
+    // 1 blue line art on pale blue paper, faintly shaded blue where the picture is dark
+    vec3 blue = vec3(0.24, 0.48, 0.93);
+    vec3 c1 = mix(vec3(0.935, 0.950, 0.975), vec3(0.76, 0.84, 0.97), shade * (0.20 + 0.25 * ch));
+    c1 = mix(c1, blue, max(line, edge));
+    // 2 black line art on cream
+    vec3 black = vec3(0.09, 0.09, 0.11);
+    vec3 c2 = mix(vec3(0.965, 0.950, 0.915), black, max(line * 0.95, edge));
+    // 3 watercolour with the lines over it
+    vec3 wash;
+    if (hasWash > 0.5) wash = texture(washTex, cropNew.xy + clamp(uv, 0.0, 1.0) * cropNew.zw).rgb;
+    else wash = mix(vec3(0.95, 0.94, 0.91), floor(b * 5.0 + 0.5) / 5.0, 0.7);
+    vec3 c3 = mix(wash, black, max(line * 0.80, edge * 0.8));
+
+    float m1 = layerReveal(h, maxBg, maxCh, ch, 1.0);
+    float m2 = layerReveal(h, maxBg, maxCh, ch, 2.0);
+    float m3 = layerReveal(h, maxBg, maxCh, ch, 3.0);
+    float m4 = layerReveal(h, maxBg, maxCh, ch, 4.0);
+
+    float hair = crosshair(uv, ar, smoothstep(0.0, 0.10, t - charStart(1.0)))
+               * (1.0 - smoothstep(charStart(3.0), charStart(3.0) + LCH, t));
+    if (dbgLayer > 0.5) {
+        vec3 none = voidColour();
+        if (dbgLayer < 1.5) return mix(mix(none, c1, m1), blue, hair);
+        if (dbgLayer < 2.5) return mix(none, c2, m2);
+        if (dbgLayer < 3.5) return mix(none, c3, m3);
+        return mix(none, b, m4);
+    }
+    vec3 col = mix(a, c1, m1);
+    col = mix(col, c2, m2);
+    col = mix(col, c3, m3);
+    col = mix(col, b, m4);
+    return mix(col, blue, hair);
 }
 
 void main() {

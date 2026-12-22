@@ -78,12 +78,12 @@ Item {
         stage.seed = Math.random() * 100;
         const t = AshuraWallpapers.titleFor(pv.pickedNew);
         stage.titleBig = t.big; stage.titleSub = t.sub; stage.titleLines = t.lines; stage.titleName = t.name;
-        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = "";
+        stage.fieldPath = ""; stage.charBox = []; stage.linesPath = ""; stage.washPath = ""; stage.face = [];
         outline.t = 0; outline.fieldPath = ""; outline.linePath = "";
         outline.oldPath = old; outline.newStill = pv.pickedNew;
         if (AshuraWallpapers.mapKeys.indexOf(key) >= 0) {
             pv.status = Translation.tr("Reading the character…");      // a new picture can take ~10 s the first time
-            elige.command = ["python3", AshuraWallpapers.wallfx, "elige", pv.pickedNew].concat(key === "sketch" ? ["--traco"] : []);
+            elige.command = ["python3", AshuraWallpapers.wallfx, "elige", pv.pickedNew].concat(AshuraWallpapers.eligeFlags(key));
             elige.running = true;
         } else {
             pv.start();
@@ -103,8 +103,11 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 const words = text.trim().split(/\s+/);
-                const p = words.filter(w => !w.startsWith("traco="));
-                stage.linesPath = words.find(w => w.startsWith("traco="))?.slice(6) ?? "";
+                const p = words.filter(w => w.indexOf("=") < 0);
+                const extra = k => words.find(w => w.startsWith(k + "="))?.slice(k.length + 1) ?? "";
+                stage.linesPath = extra("traco");
+                stage.washPath = extra("aguada");
+                stage.face = extra("cara") ? extra("cara").split(",").map(Number) : [];
                 if (pv.fx === "character") {
                     outline.contagion = p[0] !== "perfil";
                     outline.fieldPath = p[1] ?? "";

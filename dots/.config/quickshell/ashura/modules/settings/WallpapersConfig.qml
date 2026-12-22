@@ -263,7 +263,7 @@ ContentPage {
                 wrapMode: Text.Wrap
                 color: Appearance.colors.colSubtext
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: Translation.tr("Quick: crosswarp, glitch, ripple, squares, shatter. Standard: the outline, sketch, photo cutout, layered outline. Long: dust, sand swirl, title and sand (many small steps, they need the time).")
+                text: Translation.tr("Quick: crosswarp, glitch, ripple, squares, shatter. Standard: the outline, sketch, photo cutout. Long: layered outline, dust, sand swirl, title and sand (many small steps, they need the time).")
             }
             ConfigSlider {
                 text: Translation.tr("Quick")

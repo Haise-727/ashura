@@ -23,10 +23,14 @@ reads them. Two kinds:
     wallfx warm [DIR]                      precomputes the outline maps of a folder
                                            (pictures and videos)
     wallfx frame VIDEO                     path to VIDEO's first frame (a still, cached)
-    wallfx elige NEW [--traco]             "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
+    wallfx elige NEW [--traco|--capas]     "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
                                            (<box>: the character's box as x0,y0,x1,y1, fractions 0..1);
-                                           --traco adds "traco=<line art>" as a last word
-    wallfx traco IMG                       path to IMG's line art, for the sketch change
+                                           --traco adds "traco=<line art>" as a last word;
+                                           --capas (the layered change) adds that, "aguada=<watercolour>"
+                                           and "cara=<cx,cy,w,h>" (the face, fractions)
+    wallfx traco IMG                       path to IMG's line art, for the sketch and layered changes
+    wallfx aguada IMG                      path to IMG painted as flat watercolour washes
+    wallfx cara IMG                        IMG's main face as cx,cy,w,h; exit 1 if none is found
     wallfx instalar                        sets up the cut-out (venv + model, ~1 GB)
     wallfx banner WALLPAPER                the sidebar header's picture (JSON: band, char, focusY)
     wallfx focus WALLPAPER L T R B         cut the character out of that box only
@@ -69,7 +73,12 @@ VENV_PY = os.path.join(VENV, "venv", "bin", "python")
 LINEART = os.path.join(VENV, "models", "lineart_anime.onnx")
 LINEART_URL = "https://huggingface.co/hironow/informative-drawings-anime-ONNX/resolve/main/onnx/anime_fp32.onnx"
 LINEART_SHA = "aee6918092a9e685f17c3149267faf27e7e883b8efac4607d966fd5ec685b1c0"
-LINEART_SIDE = 1600                        # long side of the line art
+LINEART_SIDE = 2400                        # long side of the line art (lines come out thin)
+# The layered change's crosshair sits on the face: deepghs/anime_face_detection (MIT), v1.4 s.
+FACE = os.path.join(VENV, "models", "anime_face.onnx")
+FACE_URL = ("https://huggingface.co/deepghs/anime_face_detection/resolve/"
+            "784dc4c0bb692351ddcdbe6131a050b17d3025d5/face_detect_v1.4_s/model.onnx")
+FACE_SHA = "403b5bc93b6ff789b7d183418df4a1364049bac00c24acd927604a7ff6891483"
 WALLS = os.path.join(HOME, "Pictures", "Wallpapers")
 
 # The contagion grid: 240x135 cells, i.e. 8 px cells on a 1920x1080 screen:
@@ -721,18 +730,36 @@ def set_focus(wallpaper, box):
     return perfil(img, force=True)
 
 
+def _onnx(model, x):
+    """MODEL's first output for X, on the GPU when there is one, else the CPU."""
+    import onnxruntime as ort
+    try:
+        ort.preload_dlls()
+    except Exception:
+        pass
+
+    def run(providers):
+        s = ort.InferenceSession(model, providers=providers)
+        return s.run(None, {s.get_inputs()[0].name: x})[0]
+
+    gpu = [p for p in ("CUDAExecutionProvider",) if p in ort.get_available_providers()]
+    try:
+        return run(gpu + ["CPUExecutionProvider"])
+    except Exception:                          # GPU memory full: slower on the CPU
+        return run(["CPUExecutionProvider"])
+
+
 def traco(img):
     """IMG's line art (dark lines on white, grey PNG), made once and cached by content.
     None without the model or its venv."""
     base = _base(img)
-    out = base + "-traco.png"
+    out = base + "-traco2.png"
     if os.path.exists(out):
         return out
     if not os.path.exists(LINEART):
         return None
     try:
         import numpy as np
-        import onnxruntime as ort
         from PIL import Image
         os.makedirs(os.path.dirname(out), exist_ok=True)
         im = Image.open(img).convert("RGB")
@@ -740,26 +767,87 @@ def traco(img):
         # the network halves the picture twice: sides must be multiples of 4
         size = [max(4, int(round(v * k / 4)) * 4) for v in im.size]
         x = np.asarray(im.resize(size, Image.BICUBIC), np.float32).transpose(2, 0, 1)[None] / 255.0
-
-        def run(providers):
-            s = ort.InferenceSession(LINEART, providers=providers)
-            return s.run(None, {s.get_inputs()[0].name: x})[0][0, 0]
-
-        try:
-            try:
-                ort.preload_dlls()
-            except Exception:
-                pass
-            gpu = [p for p in ("CUDAExecutionProvider",) if p in ort.get_available_providers()]
-            y = run(gpu + ["CPUExecutionProvider"])
-        except Exception:                  # GPU memory full: slower on the CPU
-            y = run(["CPUExecutionProvider"])
+        y = _onnx(LINEART, x)[0, 0]
         tmp = f"{out}.{os.getpid()}.tmp.png"
         Image.fromarray((np.clip(y, 0, 1) * 255).astype(np.uint8), "L").save(tmp)
         os.replace(tmp, out)
         return out
     except Exception as e:
         print(f"wallfx: line art failed for {img}: {e}", file=sys.stderr)
+        return None
+
+
+def aguada(img):
+    """IMG painted as flat watercolour washes (a JPEG, cached): colour areas levelled by
+    mean shift, thinned towards the paper where the picture is light, and a little darker
+    at the rim of each wash. The layered change draws the line art over it."""
+    base = _base(img)
+    out = base + "-aguada.jpg"
+    if os.path.exists(out):
+        return out
+    try:
+        import cv2
+        import numpy as np
+        from PIL import Image
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        im = np.asarray(Image.open(img).convert("RGB"))
+        k = 1100 / max(im.shape[:2])
+        small = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB)
+        flat = cv2.medianBlur(cv2.pyrMeanShiftFiltering(lab, 14, 26, maxLevel=1), 5)
+        c = cv2.cvtColor(flat, cv2.COLOR_LAB2RGB).astype(np.float32) / 255
+        g = c @ np.float32([0.299, 0.587, 0.114])
+        c = g[..., None] + (c - g[..., None]) * 0.82                      # a little less colour
+        paper = np.float32([0.96, 0.945, 0.915])
+        thick = 0.80 - 0.55 * np.clip((g - 0.72) / 0.28, 0, 1)            # light areas stay near bare paper
+        rng = np.random.default_rng(int(_key(img)[:8], 16))
+        uneven = cv2.resize(rng.random((7, 11)).astype(np.float32), (small.shape[1], small.shape[0]),
+                            interpolation=cv2.INTER_CUBIC)
+        thick = np.clip(thick * (0.90 + 0.20 * uneven), 0, 1)[..., None]
+        washed = paper * (1 - thick) + c * thick
+        rim = cv2.morphologyEx(g, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+        rim = cv2.GaussianBlur(np.clip(rim * 3, 0, 1), (0, 0), 1.0)[..., None]
+        washed = np.clip(washed * (1 - 0.16 * rim), 0, 1)
+        tmp = f"{out}.{os.getpid()}.tmp.jpg"
+        Image.fromarray((washed * 255).astype(np.uint8)).save(tmp, quality=93)
+        os.replace(tmp, out)
+        return out
+    except Exception as e:
+        print(f"wallfx: watercolour failed for {img}: {e}", file=sys.stderr)
+        return None
+
+
+def cara(img):
+    """IMG's main face as "cx,cy,w,h" (fractions), or None. The answer, either way, is cached."""
+    base = _base(img)
+    out = base + "-cara.txt"
+    if os.path.exists(out):
+        with open(out) as f:
+            r = f.read().strip()
+        return None if r == "-" else r
+    if not os.path.exists(FACE):
+        return None
+    try:
+        import numpy as np
+        from PIL import Image
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        im = Image.open(img).convert("RGB")
+        k = 640 / max(im.size)
+        w, h = (max(1, int(round(v * k))) for v in im.size)
+        pad = Image.new("RGB", ((w + 31) // 32 * 32, (h + 31) // 32 * 32), (114, 114, 114))
+        pad.paste(im.resize((w, h), Image.BILINEAR))
+        x = np.asarray(pad, np.float32).transpose(2, 0, 1)[None] / 255.0
+        y = _onnx(FACE, x)[0]                  # rows: cx, cy, w, h, confidence; one column each
+        keep = np.nonzero(y[4] > 0.3)[0]
+        r = "-"
+        if len(keep):
+            i = keep[(y[4, keep] * np.sqrt(y[2, keep] * y[3, keep])).argmax()]       # sure and big
+            r = "%.4f,%.4f,%.4f,%.4f" % (y[0, i] / w, y[1, i] / h, y[2, i] / w, y[3, i] / h)
+        with open(out, "w") as f:
+            f.write(r + "\n")
+        return None if r == "-" else r
+    except Exception as e:
+        print(f"wallfx: face search failed for {img}: {e}", file=sys.stderr)
         return None
 
 
@@ -812,6 +900,8 @@ def warm(folder):
                 pic = frame(path) if is_video(path) else path
                 r = perfil(pic)
                 traco(pic)
+                aguada(pic)
+                cara(pic)
                 print(("perfil  " if r else "contagio") + "  " + name, flush=True)
             except Exception as e:                       # one bad file must not stop the rest
                 print(f"error     {name}: {e}", file=sys.stderr, flush=True)
@@ -826,7 +916,8 @@ def main(argv):
     if cmd == "spread":
         print(*contagio(None))
         return 0
-    if cmd in ("perfil", "warm", "focus", "banner", "traco") or (cmd == "elige" and "--traco" in rest):
+    if cmd in ("perfil", "warm", "focus", "banner", "traco", "aguada", "cara") or (
+            cmd == "elige" and ("--traco" in rest or "--capas" in rest)):
         _reexec_in_venv()
     if cmd == "banner":
         print(json.dumps(banner(rest[0])))
@@ -848,8 +939,9 @@ def main(argv):
             return 1
         print(*r)
         return 0
-    if cmd == "traco":
-        r = traco(frame(rest[0]) if is_video(rest[0]) else rest[0])
+    if cmd in ("traco", "aguada", "cara"):
+        make = {"traco": traco, "aguada": aguada, "cara": cara}[cmd]
+        r = make(frame(rest[0]) if is_video(rest[0]) else rest[0])
         if not r:
             return 1
         print(r)
@@ -907,10 +999,13 @@ def main(argv):
                 signal.alarm(0)
                 aviso.cancel()
         more = list(still)
-        if "--traco" in rest:
-            lines = traco(img)
-            if lines:
-                more.append("traco=" + lines)
+        wanted = [("traco", traco)] if "--traco" in rest else []
+        if "--capas" in rest:
+            wanted = [("traco", traco), ("aguada", aguada), ("cara", cara)]
+        for name, make in wanted:
+            got = make(img)
+            if got:
+                more.append(name + "=" + got)
         if r:
             print("perfil", *r, _bbox(_base(img)), *more)
         else:
@@ -945,17 +1040,19 @@ def main(argv):
         # the desktop parallax (scripts/ashura/depthcut).
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthcut"), "install"], check=True)
         subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "depthlayers"), "install"], check=True)
-        # the line art of the sketch change (17 MB), checked against its published hash
-        if not os.path.exists(LINEART):
-            os.makedirs(os.path.dirname(LINEART), exist_ok=True)
-            subprocess.run(["curl", "-fL", "--retry", "3", "-o", LINEART + ".part", LINEART_URL], check=True)
-            with open(LINEART + ".part", "rb") as f:
+        # the line art (17 MB) and the face finder (45 MB), checked against their published hashes
+        for dest, url, sha in ((LINEART, LINEART_URL, LINEART_SHA), (FACE, FACE_URL, FACE_SHA)):
+            if os.path.exists(dest):
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            subprocess.run(["curl", "-fL", "--retry", "3", "-o", dest + ".part", url], check=True)
+            with open(dest + ".part", "rb") as f:
                 got = hashlib.sha256(f.read()).hexdigest()
-            if got != LINEART_SHA:
-                os.remove(LINEART + ".part")
-                print("wallfx: the line-art model did not match its hash, not installed", file=sys.stderr)
+            if got != sha:
+                os.remove(dest + ".part")
+                print(f"wallfx: {os.path.basename(dest)} did not match its hash, not installed", file=sys.stderr)
                 return 1
-            os.replace(LINEART + ".part", LINEART)
+            os.replace(dest + ".part", dest)
         print(tr("listo. `wallfx warm` recorta tus fondos (la primera vez baja el modelo, ~210 MB)",
                  "done. `wallfx warm` cuts out your wallpapers (the first run downloads the model, ~210 MB)"))
         return 0

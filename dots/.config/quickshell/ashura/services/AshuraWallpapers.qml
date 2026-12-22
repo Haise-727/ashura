@@ -193,7 +193,7 @@ Singleton {
         { key: "sketch", speed: "standard", name: "Sketch", note: "the line art is drawn, then the colour fills in" },
         { key: "sand", speed: "long", name: "Sand swirl", note: "a swarm of grains loops through; the character gathers first" },
         { key: "cutout", speed: "standard", name: "Photo cutout", note: "a box with a label closes round the character, which steps out with a frame" },
-        { key: "layers", speed: "long", name: "Layered outline", note: "the outline, then several render styles over it, overlapping, then the whole picture" },
+        { key: "layers", speed: "long", name: "Layered outline", note: "blue line art, black line art, watercolour and the picture, each starting before the last has finished" },
         { key: "title", speed: "long", name: "Title and sand", note: "the wallpaper's name in big letters, the character lands on it, the letters turn to sand and become the background" }
     ]
     // The picker's looks, in the order of its bar and keys 1 to 5
@@ -464,12 +464,18 @@ Singleton {
     // and the newer one is prepared instead.
     function startChoose(path) {
         choose.forPath = path;
-        choose.command = ["python3", root.wallfx, "elige", path].concat(root.packKey === "sketch" ? ["--traco"] : []);
+        choose.command = ["python3", root.wallfx, "elige", path].concat(root.eligeFlags(root.packKey));
         choose.running = true;
         chooseWatchdog.restart();
     }
-    property string linesPath: ""             // the new picture's line art, for the sketch change
+    // what a change needs made about the new picture, beyond its character map
+    function eligeFlags(key) { return key === "sketch" ? ["--traco"] : (key === "layers" ? ["--capas"] : []); }
+    property string linesPath: ""             // the new picture's line art (sketch, layered outline)
     property string pendingLines: ""
+    property string washPath: ""              // the new picture as watercolour (layered outline)
+    property string pendingWash: ""
+    property var face: []                     // its main face [cx, cy, w, h] in fractions, [] when none
+    property var pendingFace: []
     property string pendingBox: ""            // the new picture's character box, as elige gave it ("x0,y0,x1,y1")
     property var charBox: []                  // the same as numbers (fractions of the picture), [] when there is none
     property string pendingOld: ""
@@ -487,8 +493,11 @@ Singleton {
                 }
                 // "perfil <map> <line> <box> [frame]" or "contagio <map> <smooth> - [frame]"
                 const words = text.trim().split(/\s+/);
-                const p = words.filter(w => !w.startsWith("traco="));
-                root.pendingLines = words.find(w => w.startsWith("traco="))?.slice(6) ?? "";
+                const p = words.filter(w => w.indexOf("=") < 0);
+                const extra = k => words.find(w => w.startsWith(k + "="))?.slice(k.length + 1) ?? "";
+                root.pendingLines = extra("traco");
+                root.pendingWash = extra("aguada");
+                root.pendingFace = extra("cara") ? extra("cara").split(",").map(Number) : [];
                 if (p.length < 4 || !root.pendingNew) { root.plain(root.pendingNew); return; }
                 const still = p[4] ?? "";
                 // A video: the last word is its first frame, which is what gets drawn.
@@ -574,7 +583,9 @@ Singleton {
         root.charBox = root.pendingBox === "" || root.pendingBox === "-" ? [] : root.pendingBox.split(",").map(Number);
         root.pendingBox = "";
         root.linesPath = root.pendingLines;
-        root.pendingLines = "";
+        root.washPath = root.pendingWash;
+        root.face = root.pendingFace;
+        root.pendingLines = ""; root.pendingWash = ""; root.pendingFace = [];
         if (root.packKey === "title" || root.packKey === "cutout") root.setTitle(n);
         root.t = 0; root.swapped = false; root.screensReady = 0;
         if (!chained) root.fade = 0;              // chained: the effect keeps covering
@@ -618,6 +629,7 @@ Singleton {
         fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop();
         root.phase = "idle"; root.fade = 0; root.t = 0;
         root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = ""; root.linesPath = "";
+        root.washPath = ""; root.face = [];
         root.pendingNew = "";
         root.retarget = "";
         root.chaining = false;
