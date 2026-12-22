@@ -11,7 +11,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 // Ashura wallpaper picker (Super+W): wallpapers over the desktop in one of
-// six looks (slanted slices, a grid, hexagons, a depth stack, a hand of cards, a justified wall), with filters by kind, colour,
+// five looks (slanted slices, hexagons, a depth stack, a justified wall, a fan), with filters by kind, colour,
 // folder, favourites, tags and a search box. The list is services/WallIndex.
 //
 // The slices' card engine is pocket-dots' WallpaperPicker.qml (GPL-3.0,

@@ -564,7 +564,7 @@ def sc_ring():
     # colour rail click moves the selection
     open_picker("slices")
     i0 = picker()["view"]["index"]
-    click(700, 1018)
+    click(700, picker()["screenH"] - 67)
     time.sleep(1.2)
     check("clicking the colour rail moves the selection", picker()["view"]["index"] != i0, f"{i0} -> {picker()['view']['index']}")
     close_picker()
