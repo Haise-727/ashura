@@ -10,4 +10,6 @@ if [ "$1" = clipboard ]; then
     [ -s "$file" ] || { notify-send -a Ashura "The clipboard is empty"; exit 1; }
     set -- "$file"
 fi
+# so that it opens in the wallpaper colours, also the very first time
+python3 "$(dirname "$0")/../colors/app_colors.py" --localsend 2>/dev/null
 exec setsid localsend "$@" > /dev/null 2>&1

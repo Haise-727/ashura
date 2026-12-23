@@ -175,7 +175,8 @@ Tap **Super** and type what you want. Nothing needs a symbol.
   one to your apps.
 - **Files**: `share notes` sends a file with LocalSend (install `localsend-bin`
   from the AUR), `convert clip` turns videos, pictures and sound into other
-  formats without touching the original.
+  formats without touching the original. Type just `share` or `convert` to
+  choose the file in your file picker.
 - **Looks**: colour themes (Nord, Gruvbox, Catppuccin and more), cursor and
   icon theme. Also QR codes, and internet and disk speed tests.
 - **Agents**: `claude why is my bar slow` starts Claude Code with that question

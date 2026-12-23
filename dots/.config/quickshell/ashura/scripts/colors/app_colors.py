@@ -6,6 +6,7 @@ Writes, each only if the app is present:
   Firefox  userChrome.css / userContent.css     (marked block, rest of the file kept)
   VS Code  settings.json workbench.colorCustomizations (applies live)
   Spotify  spicetify theme "ashura"             (needs `spicetify apply` once; --spicetify)
+  LocalSend its colour setting, to follow the GTK accent (--localsend does only this)
 
 Run: app_colors.py [--spicetify]. Called from applycolor.sh.
 """
@@ -352,7 +353,26 @@ def spicetify(c, apply):
     subprocess.run(["spicetify", "apply"], check=False)
 
 
+def localsend():
+    """LocalSend draws its own colours. Its "system" setting follows the GTK accent, which is ours.
+
+    Only replaces the default, and only while it is closed (it saves its settings on exit).
+    """
+    prefs = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "org.localsend.localsend_app/shared_preferences.json"
+    if subprocess.run(["pgrep", "-x", "localsend"], capture_output=True).returncode == 0:
+        return
+    data = json.loads(prefs.read_text()) if prefs.exists() else {"flutter.ls_version": 4}
+    if data.get("flutter.ls_color", "localsend") == "localsend":
+        data["flutter.ls_color"] = "system"
+        prefs.parent.mkdir(parents=True, exist_ok=True)
+        prefs.write_text(json.dumps(data))
+
+
 def main():
+    if "--localsend" in sys.argv:
+        if shutil.which("localsend"):
+            localsend()
+        return
     c = load()
     t = tinted(c)
     for fn, pal in ((luciole, t), (firefox, t), (vscode, c)):
@@ -364,6 +384,11 @@ def main():
         spicetify(t, "--spicetify" in sys.argv)
     except Exception as e:
         print(f"spicetify: {e}", file=sys.stderr)
+    if shutil.which("localsend"):
+        try:
+            localsend()
+        except Exception as e:
+            print(f"localsend: {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":

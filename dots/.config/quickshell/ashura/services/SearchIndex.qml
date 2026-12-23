@@ -353,6 +353,8 @@ Singleton {
         case "light": case "dark":
             Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", name, "--noswitch"]); break;
         case "restart": root.restart(arg); break;
+        case "pickShare": SystemMenus.pickFile(true); break;
+        case "pickConvert": SystemMenus.pickFile(false); break;
         case "shareClipboard": if (SystemMenus.canShare) SystemMenus.share(["clipboard"]); else SystemMenus.installShare(); break;
         case "shareReceive": if (SystemMenus.canShare) SystemMenus.share([]); else SystemMenus.installShare(); break;
         case "speedtest": root.inTerminal(`${root.scriptPath("ashura/speedtest")} ${arg}`); break;

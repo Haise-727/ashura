@@ -258,6 +258,12 @@ for path in (picture, result):
     if os.path.exists(path):
         os.remove(path)
 
+for word, row in (("convert", "Choose a file to convert…"), ("share", "Choose files to send…")):
+    fresh()
+    type_(word)
+    check(f"{word} alone offers a file picker first", wait_for(lambda: names()[:1] == [row]), str(names()[:3]))
+    clear()
+
 level("style.theme")
 check("colour themes are listed", wait_for(lambda: {"Nord", "Gruvbox", "Follow the wallpaper"} <= set(names())), str(names()[:4]))
 

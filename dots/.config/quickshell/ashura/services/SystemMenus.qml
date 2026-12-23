@@ -432,6 +432,35 @@ Singleton {
         return root.item(id, label, "share", root.canShare ? Translation.tr("Send") : Translation.tr("Install LocalSend first"),
             () => root.canShare ? root.share(args) : root.installShare(), { keep: !root.canShare });
     }
+    // Choosing a file when you do not remember where it is.
+    Process {
+        id: pickProc
+        property bool sending
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const paths = text.split("\n").filter(p => p);
+                if (paths.length === 0) return;
+                if (pickProc.sending) { root.share(paths); return; }
+                LauncherSearch.packageFrom = { path: "root", query: "" };
+                SearchIndex.ipc(["search", "menu", `file:${paths[0]}`]);
+            }
+        }
+    }
+    function pickFile(sending) {
+        if (sending && !root.canShare) { root.installShare(); return; }
+        if (pickProc.running) return;
+        pickProc.sending = sending;
+        pickProc.command = [Quickshell.shellPath("scripts/ashura/pick-file"), "--title",
+                            sending ? Translation.tr("Send with LocalSend") : Translation.tr("Choose a file to convert")]
+            .concat(sending ? ["--multiple"] : []);
+        pickProc.running = true;
+    }
+    function pickRow(sending) {
+        return root.item(sending ? "pick.share" : "pick.convert",
+            sending ? Translation.tr("Choose files to send…") : Translation.tr("Choose a file to convert…"), "folder_open",
+            sending && !root.canShare ? Translation.tr("Install LocalSend first") : Translation.tr("Browse"),
+            () => root.pickFile(sending), { keep: sending && !root.canShare });
+    }
     function kindOf(path) {
         const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
         if (["mp4", "mkv", "webm", "mov", "avi"].includes(ext)) return "video";

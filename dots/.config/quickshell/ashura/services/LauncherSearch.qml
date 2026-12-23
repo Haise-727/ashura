@@ -468,18 +468,26 @@ Singleton {
 
         // "webapp name address", "tui name command"
         if (!slash && /^(webapp|tui)(\s|$)/i.test(text.trim())) return [root.row(SystemMenus.appRow(text))];
+        // "share" or "convert" alone: browse for the file.
+        const bare = slash ? null : /^(share|send|convert|transcode)$/i.exec(text.trim());
+        if (bare) result.push(root.row(SystemMenus.pickRow(/^(share|send)$/i.test(bare[1]))));
+
         // "share words" and "convert words" pick a file to act on.
         const onFile = slash ? null : /^(share|send|convert)\s+(\S.*)$/i.exec(text.trim());
         if (onFile) {
             const sending = onFile[1].toLowerCase() !== "convert";
-            const files = SearchIndex.filesFor === onFile[2] ? SearchIndex.files.filter(f => !f.dir && (sending || SystemMenus.kindOf(f.path))) : [];
-            return files.map(f => {
+            // Nothing until the search is back: a browse row alone would take the selection.
+            // Under three letters files are not searched.
+            if (onFile[2].length >= 3 && SearchIndex.filesFor !== onFile[2]) return [];
+            const files = SearchIndex.files.filter(f => SearchIndex.filesFor === onFile[2] && !f.dir && (sending || SystemMenus.kindOf(f.path)));
+            const rows = files.map(f => {
                 const row = root.fileRow(f);
                 row.verb = sending ? Translation.tr("Send") : Translation.tr("Convert");
                 row.keepOpen = !sending || !SystemMenus.canShare;
                 row.execute = () => !sending ? root.openDetail(`file:${f.path}`) : SystemMenus.canShare ? SystemMenus.share([f.path]) : SystemMenus.installShare();
                 return row;
             });
+            return rows.concat(root.row(SystemMenus.pickRow(sending))); // not the one you meant? browse
         }
         const pkg = slash ? null : root.packageQuery(text);
         if (pkg) return (pkg.remove ? SystemMenus.installedRows(pkg.words) : SystemMenus.searchRows(pkg.words)).map(e => root.row(e));
