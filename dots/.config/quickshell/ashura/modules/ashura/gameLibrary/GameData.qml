@@ -13,6 +13,7 @@ Item {
     property var found: []
     property var folders: []
     property var protons: []
+    property bool hasSteam: false
     property bool installed: true
     property string seen: ""
 
@@ -53,6 +54,7 @@ Item {
                     root.found = data.candidates;
                     root.folders = data.folders;
                     root.protons = data.protons;
+                    root.hasSteam = data.has_steam;
                 } catch (e) {
                     console.warn("[GameData] could not read the library:", e);
                 }

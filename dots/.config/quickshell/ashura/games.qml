@@ -37,12 +37,12 @@ ApplicationWindow {
         { key: "all", icon: "apps", name: Translation.tr("All games") },
         { key: "favourite", icon: "favorite", name: Translation.tr("Favourites") },
         { key: "played", icon: "history", name: Translation.tr("Played") },
-        { key: "windows", icon: "window", name: Translation.tr("Windows") },
+        { key: "exe", icon: "deployed_code", name: "EXE" },
         { key: "steam", icon: "cloud", name: "Steam" }
     ]
     function matches(game, key) {
         return key === "favourite" ? game.favourite : key === "played" ? game.last > 0
-            : key === "windows" ? !game.steam : key === "steam" ? !!game.steam : true;
+            : key === "exe" ? !game.steam : key === "steam" ? !!game.steam : true;
     }
     readonly property var shown: {
         const list = library.games.filter(g => matches(g, filter) && g.name.toLowerCase().includes(search.toLowerCase()));
@@ -141,6 +141,12 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillHeight: true }
+                NavButton {
+                    visible: library.hasSteam
+                    glyph: "open_in_new"
+                    label: Translation.tr("Open Steam")
+                    onClicked: library.run(["steam"])
+                }
                 NavButton {
                     glyph: "add"
                     label: Translation.tr("Add games")
@@ -330,7 +336,7 @@ ApplicationWindow {
                                 color: Appearance.colors.colOnLayer1
                             }
                             StyledText {
-                                text: entry.modelData.steam ? "Steam" : Translation.tr("Windows game")
+                                text: entry.modelData.steam ? "Steam" : "EXE"
                                 color: Appearance.colors.colSubtext
                             }
                             RippleButtonWithIcon {

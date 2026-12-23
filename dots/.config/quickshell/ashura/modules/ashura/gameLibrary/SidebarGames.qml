@@ -87,6 +87,17 @@ Item {
         RippleButtonWithIcon {
             Layout.fillWidth: true
             implicitHeight: 38
+            visible: library.hasSteam
+            materialIcon: "open_in_new"
+            mainText: Translation.tr("Open Steam")
+            onClicked: {
+                library.run(["steam"]);
+                GlobalStates.sidebarLeftOpen = false;
+            }
+        }
+        RippleButtonWithIcon {
+            Layout.fillWidth: true
+            implicitHeight: 38
             materialIcon: "grid_view"
             mainText: Translation.tr("Open the game library")
             onClicked: {
