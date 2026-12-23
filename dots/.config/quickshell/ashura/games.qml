@@ -33,11 +33,12 @@ ApplicationWindow {
     property string page: "library" // library, add or space
     property bool options: false
     property bool trophies: false // the achievements drawer
+    property bool look: false // the appearance drawer
     property bool couch: false
     property string filter: "all"
     property string search: ""
     property string selected: ""
-    property string order: "recent"
+    readonly property string order: Config.options.games.order
 
     readonly property var filters: [
         { key: "all", icon: "apps", name: Translation.tr("All games") },
@@ -67,22 +68,28 @@ ApplicationWindow {
 
     onCouchChanged: {
         visibility = couch ? Window.FullScreen : Window.Windowed;
-        if (couch) { options = trophies = false; couchView.forceActiveFocus(); }
+        if (couch) { options = trophies = look = false; couchView.forceActiveFocus(); }
         else searchField.forceActiveFocus();
     }
 
     function open(which) {
-        options = trophies = false;
+        options = trophies = look = false;
         page = which;
     }
-    // The two drawers share one side, so opening one puts the other away.
+    // The drawers share one side, so opening one puts the others away.
     function showOptions() {
-        trophies = false;
+        trophies = look = false;
         options = !options;
+    }
+    function showLook() {
+        const wanted = !look;
+        open("library");
+        couch = false;
+        look = wanted;
     }
     function showTrophies() {
         if (page !== "library" || couch || !current?.achievements) return;
-        options = false;
+        options = look = false;
         trophies = !trophies;
     }
     function choose(key) {
@@ -125,14 +132,39 @@ ApplicationWindow {
         else if (couch) couch = false;
         else if (options) options = false;
         else if (trophies) trophies = false;
+        else if (look) look = false;
         else if (page !== "library") page = "library";
         else searchField.text = "";
         if (!couch) searchField.forceActiveFocus();
     }
 
-    Component.onCompleted: MaterialThemeLoader.reapplyTheme()
+    Component.onCompleted: {
+        MaterialThemeLoader.reapplyTheme();
+        const now = Appearance.font.pixelSize;
+        const was = {};
+        for (const key of ["smallest", "smaller", "smallie", "small", "normal", "large", "larger", "huge", "hugeass"])
+            was[key] = now[key];
+        sizes = was;
+    }
 
     GameData { id: shelf }
+
+    // The window's own fonts and text size, over the shell's. This window is a
+    // program of its own, so nothing else on the desktop changes.
+    Binding { target: Appearance.font.family; property: "main"; value: Config.options.games.font || Config.options.appearance.fonts.main }
+    Binding { target: Appearance.font.family; property: "numbers"; value: Config.options.games.font || Config.options.appearance.fonts.numbers }
+    Binding { target: Appearance.font.family; property: "title"; value: Config.options.games.titleFont || Config.options.appearance.fonts.title }
+    property var sizes: ({}) // the shell's text sizes, before any change
+    readonly property real textScale: ({ small: 0.9, large: 1.15 })[Config.options.games.textSize] ?? 1
+    Instantiator {
+        model: Object.keys(root.sizes)
+        delegate: Binding {
+            required property string modelData
+            target: Appearance.font.pixelSize
+            property: modelData
+            value: Math.round(root.sizes[modelData] * root.textScale)
+        }
+    }
     Process { // a controller, only while this window has the focus
         running: root.active
         command: ["gamepit", "pad"]
@@ -144,6 +176,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+N"; onActivated: root.open("add") }
     Shortcut { sequence: "Ctrl+O"; onActivated: root.act("options") }
     Shortcut { sequence: "Ctrl+T"; onActivated: root.showTrophies() }
+    Shortcut { sequence: "Ctrl+,"; onActivated: root.showLook() }
     Shortcut { sequence: "F11"; onActivated: root.act("menu") }
     Shortcut { sequence: "Escape"; onActivated: root.back() }
 
@@ -210,11 +243,16 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.margins: 10
                 spacing: 4
-                StyledText {
+                RowLayout {
                     Layout.margins: 8
-                    text: Translation.tr("Games")
-                    font { family: Appearance.font.family.title; pixelSize: Appearance.font.pixelSize.title }
-                    color: Appearance.colors.colOnLayer0
+                    spacing: 10
+                    GameMark {}
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: Translation.tr("Games")
+                        font { family: Appearance.font.family.title; pixelSize: Appearance.font.pixelSize.title }
+                        color: Appearance.colors.colOnLayer0
+                    }
                 }
                 Repeater {
                     model: root.filters
@@ -248,6 +286,12 @@ ApplicationWindow {
                     onClicked: { root.open("library"); root.couch = true; }
                 }
                 NavButton {
+                    glyph: "palette"
+                    label: Translation.tr("Appearance")
+                    toggled: root.look
+                    onClicked: root.showLook()
+                }
+                NavButton {
                     visible: shelf.hasSteam
                     glyph: "open_in_new"
                     label: Translation.tr("Open Steam")
@@ -274,7 +318,10 @@ ApplicationWindow {
                         id: banner
                         visible: shelf.games.length > 0
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.max(280, Math.min(content.height * 0.45, 440))
+                        // [least, share of the page, most] for each banner size
+                        readonly property var span: ({ compact: [210, 0.3, 250], large: [340, 0.62, 640] })
+                            [Config.options.games.banner] ?? [280, 0.45, 440]
+                        Layout.preferredHeight: Math.max(span[0], Math.min(content.height * span[1], span[2]))
 
                         Item {
                             anchors.fill: parent
@@ -296,6 +343,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             library: shelf
                             game: root.current
+                            compact: Config.options.games.banner === "compact"
                             onOptionsRequested: root.showOptions()
                             onAchievementsRequested: root.showTrophies()
                         }
@@ -350,7 +398,8 @@ ApplicationWindow {
                         model: [{ name: Translation.tr("Recent first"), key: "recent" },
                                 { name: Translation.tr("By name"), key: "name" },
                                 { name: Translation.tr("Most played"), key: "time" }]
-                        onActivated: index => root.order = model[index].key
+                        currentIndex: Math.max(0, ["recent", "name", "time"].indexOf(root.order))
+                        onActivated: index => Config.options.games.order = model[index].key
                     }
                 }
                 ColumnLayout { // nothing in the library yet
@@ -388,12 +437,13 @@ ApplicationWindow {
                 GameSpace { anchors.fill: parent; library: shelf; active: root.page === "space" }
             }
 
-            // ---------------- the drawers: options and achievements
+            // ---------------- the drawers: options, achievements and appearance
             Rectangle {
                 anchors.fill: parent
                 radius: Appearance.rounding.normal
-                color: Qt.rgba(0, 0, 0, 0.4)
-                opacity: root.options || root.trophies ? 1 : 0
+                // the page stays bright behind the appearance drawer, to see the change
+                color: Qt.rgba(0, 0, 0, root.look ? 0 : 0.4)
+                opacity: root.options || root.trophies || root.look ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 200 } }
                 MouseArea { anchors.fill: parent; onClicked: root.back() }
@@ -420,6 +470,14 @@ ApplicationWindow {
                 game: root.current
                 shown: root.trophies
                 onClosed: { root.trophies = false; searchField.forceActiveFocus(); }
+            }
+            GameLook {
+                width: 340
+                height: parent.height
+                x: root.look ? parent.width - width : parent.width + 8
+                visible: x < parent.width
+                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                onClosed: { root.look = false; searchField.forceActiveFocus(); }
             }
         }
     }

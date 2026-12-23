@@ -317,5 +317,17 @@ ContentPage {
             checked: Config.options.windows.centerTitle
             onCheckedChanged: Config.options.windows.centerTitle = checked
         }
+        ContentSubsection {
+            title: Translation.tr("Icon in the Games window")
+            ConfigSelectionArray {
+                currentValue: Config.options.games.icon
+                onSelected: newValue => Config.options.games.icon = newValue
+                options: [
+                    { displayName: Translation.tr("Distro logo"), icon: "deployed_code", value: "distro" },
+                    { displayName: "阿 Ashura", value: "ashura" },
+                    { displayName: Translation.tr("None"), icon: "block", value: "none" }
+                ]
+            }
+        }
     }
 }

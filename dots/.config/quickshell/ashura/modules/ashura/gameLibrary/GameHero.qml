@@ -11,6 +11,7 @@ Item {
     property var game: null
     required property var library
     property bool large: false // the couch view
+    property bool compact: false // a short banner has no room for the description
     signal optionsRequested
     signal achievementsRequested
 
@@ -49,7 +50,8 @@ Item {
             wrapMode: Text.Wrap
             font {
                 family: Appearance.font.family.title
-                pixelSize: root.large ? 48 : 32
+                // follows the chosen text size, as the rest of the window does
+                pixelSize: Math.round((root.large ? 48 : 32) * Appearance.font.pixelSize.huge / 22)
                 weight: Font.DemiBold
             }
             color: Appearance.colors.colOnLayer0
@@ -64,7 +66,7 @@ Item {
         }
         StyledText {
             Layout.fillWidth: true
-            visible: text !== ""
+            visible: text !== "" && Config.options.games.about && !root.compact
             text: root.game?.about ?? ""
             wrapMode: Text.Wrap
             maximumLineCount: root.large ? 3 : 2

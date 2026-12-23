@@ -50,38 +50,7 @@ Rectangle {
         implicitHeight: 36
         materialIconFill: false
     }
-    // The switch only shows the setting: the row changes it, and the switch
-    // follows once gamepit has saved it.
-    component Toggle: RippleButton {
-        id: toggle
-        property string glyph
-        property string label
-        property bool on
-        Layout.fillWidth: true
-        implicitHeight: 40
-        buttonRadius: Appearance.rounding.small
-        horizontalPadding: 6
-        contentItem: RowLayout {
-            spacing: 12
-            MaterialSymbol { text: toggle.glyph; iconSize: 18; color: Appearance.colors.colOnLayer1 }
-            StyledText {
-                Layout.fillWidth: true
-                text: toggle.label
-                elide: Text.ElideRight
-                color: Appearance.colors.colOnLayer1
-            }
-            Item {
-                implicitWidth: knob.implicitWidth
-                implicitHeight: knob.implicitHeight
-                StyledSwitch { id: knob; checked: toggle.on }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: toggle.clicked()
-                }
-            }
-        }
-    }
+    component Toggle: GameToggle {}
     component Field: MaterialTextField {
         Layout.fillWidth: true
         Layout.topMargin: 2

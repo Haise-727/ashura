@@ -14,9 +14,13 @@ GridView {
     signal picked(string id)
     signal activated(var game)
 
-    readonly property int columns: Math.max(1, Math.floor(width / 160))
+    // a column is added once there is room for one of the chosen size
+    readonly property int coverWidth: ({ small: 124, large: 204, huge: 262 })[Config.options.games.coverSize] ?? 160
+    readonly property bool names: Config.options.games.names
+    readonly property int nameHeight: names ? Appearance.font.pixelSize.small + 12 : 0
+    readonly property int columns: Math.max(1, Math.floor(width / coverWidth))
     cellWidth: Math.floor(width / columns)
-    cellHeight: (cellWidth - 14) * 1.5 + 14
+    cellHeight: (cellWidth - 14) * 1.5 + 14 + nameHeight
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     model: GameModel { id: ids }
@@ -62,6 +66,7 @@ GridView {
             Rectangle { // the outline of the chosen one
                 anchors.fill: parent
                 anchors.margins: 2
+                anchors.bottomMargin: 2 + root.nameHeight
                 radius: Appearance.rounding.normal
                 color: "transparent"
                 border.width: 3
@@ -72,7 +77,9 @@ GridView {
             GameCover {
                 anchors.fill: parent
                 anchors.margins: 7
+                anchors.bottomMargin: 7 + root.nameHeight
                 game: cell.game
+                named: !root.names
                 Rectangle {
                     visible: root.library.status(cell.game) !== ""
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -88,6 +95,15 @@ GridView {
                         color: cell.game?.missing ? Appearance.colors.colOnError : Appearance.colors.colOnPrimary
                     }
                 }
+            }
+            StyledText {
+                visible: root.names
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 7; rightMargin: 7 }
+                height: root.nameHeight
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: cell.game?.name ?? ""
+                color: cell.chosen ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
             }
         }
         MouseArea {

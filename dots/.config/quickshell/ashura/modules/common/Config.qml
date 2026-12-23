@@ -259,6 +259,18 @@ Singleton {
                 property bool autoKillTrays: false
             }
 
+            property JsonObject games: JsonObject { // the Games window (gamepit)
+                property string icon: "distro" // beside the title: "distro", "ashura" or "none"
+                property string coverSize: "medium" // "small", "medium", "large" or "huge"
+                property string banner: "medium" // "compact", "medium" or "large"
+                property bool names: false // each game's name under its cover
+                property bool about: true // the description on the banner
+                property string textSize: "normal" // "small", "normal" or "large"
+                property string font: "" // empty: the shell's font
+                property string titleFont: "" // empty: the shell's title font
+                property string order: "recent" // of the covers: "recent", "name" or "time"
+            }
+
             property JsonObject interactions: JsonObject {
                 property JsonObject scrolling: JsonObject {
                     property bool fasterTouchpadScroll: false // Enable faster scrolling with touchpad
