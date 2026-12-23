@@ -24,6 +24,7 @@ end
 -- is not an option.
 hl.bind("SUPER + Space", global("quickshell:cockpitPicker"), { description = "Cockpit: Pick a repo" })
 hl.bind("SUPER + G", global("quickshell:searchMenu"), { description = "Shell: Menu" })
+hl.bind("SUPER + SHIFT + G", hl.dsp.exec_cmd("gamepit app"), { description = "Games: Library" })
 
 -- Q drops out on this keyboard, so closing has a key off the faulty matrix line.
 hl.bind("SUPER + BackSpace", hl.dsp.window.close(), { description = "Window: Close" })
