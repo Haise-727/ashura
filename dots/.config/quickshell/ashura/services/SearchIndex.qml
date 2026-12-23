@@ -141,6 +141,24 @@ Singleton {
         }));
     }
 
+    // Lists marked "search": true have their rows found from the top too.
+    function providedEntries() {
+        const out = [];
+        for (const path of SystemMenus.providers) {
+            const entry = root.menu[path];
+            if (!entry.search) continue;
+            for (const row of SystemMenus.provided[path] ?? []) {
+                if (!row.run || row.hold) continue;
+                out.push({
+                    id: `row:${path}:${row.id}`, label: row.label, words: row.words ?? [], icon: row.icon ?? "chevron_right",
+                    group: Translation.tr(entry.label ?? path), run: () => Quickshell.execDetached(row.run),
+                    verb: row.verb ?? Translation.tr("Run")
+                });
+            }
+        }
+        return out;
+    }
+
     function playlistEntries() {
         return (WallPlaylists.playlists ?? []).map(p => ({
             id: `style.playlist-${p.id}`, label: Translation.tr("Play %1").arg(p.name), words: ["playlist", p.name], icon: "playlist_play",
@@ -204,7 +222,7 @@ Singleton {
 
     // Everything but windows (those change too often to keep ready).
     readonly property var all: [].concat(root.menuEntries(), root.appEntries(), root.scriptEntries(),
-        root.cockpitEntries(), root.playlistEntries(), root.settingsEntries()).map(e => Rank.prepare(e))
+        root.cockpitEntries(), root.providedEntries(), root.playlistEntries(), root.settingsEntries()).map(e => Rank.prepare(e))
     readonly property var visible: root.all.filter(e => root.hiddenIds.indexOf(e.id) < 0)
 
     function usage(e) {

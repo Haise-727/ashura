@@ -40,6 +40,7 @@ Singleton {
     function load(path, query) {
         const entered = path !== root.level;
         root.level = path;
+        if (entered) root.refresh(path);
         const adapter = Bluetooth.defaultAdapter;
         if (entered && adapter && adapter.enabled) adapter.discovering = path === "set.bluetooth";
         if (entered) {
@@ -53,6 +54,53 @@ Singleton {
             else if (path === "apps-own.remove") madeProc.running = true;
             else if (path === "style.cursor" || path === "style.icons") themeProc.running = true;
         }
+    }
+
+    // ------------------------------------------------------------- your own lists
+    // A menu entry with "rows": ["program", "args"] is a level filled by that
+    // program. It prints a JSON list of { id, label, icon, verb, note,
+    // run: [program, args], hold, keep }; "keep" runs it with the list open.
+    property var provided: ({})
+    readonly property var providers: Object.keys(SearchIndex.menu).filter(id => {
+        const entry = SearchIndex.menu[id];
+        return entry.rows && (!entry.needs || SearchIndex.programs[entry.needs]);
+    })
+    Instantiator {
+        id: providerProcs
+        model: root.providers
+        delegate: Process {
+            required property string modelData
+            running: true
+            command: SearchIndex.menu[modelData]?.rows ?? []
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    let rows = [];
+                    try { rows = JSON.parse(text); } catch (e) { console.warn(`[SystemMenus] rows of ${modelData}:`, e); }
+                    root.provided = Object.assign({}, root.provided, { [modelData]: rows });
+                }
+            }
+        }
+    }
+    // One level, or with no argument every list.
+    function refresh(path) {
+        for (let i = 0; i < providerProcs.count; i++) {
+            const proc = providerProcs.objectAt(i);
+            if (proc && (path === undefined || proc.modelData === path)) proc.running = true;
+        }
+    }
+    function providedRow(path, row) {
+        const id = `row:${path}:${row.id}`;
+        const state = root.outcome(id, row.note ?? "", row.verb ?? "", Translation.tr("working on it…"));
+        return root.item(id, row.label, row.icon ?? "chevron_right", state.verb, () => {
+            if (!row.run) return;
+            if (row.keep) root.start(id, 'exec "$@"', row.run, "", () => root.refresh());
+            else Quickshell.execDetached(row.run);
+        }, { keep: row.keep || !row.run, hold: row.hold ?? false, group: state.note });
+    }
+    function providedRows(path) {
+        if (root.provided[path] === undefined)
+            return [root.item(`row:${path}:wait`, Translation.tr("Reading…"), "hourglass_empty", "", () => {}, { keep: true })];
+        return root.provided[path].map(row => root.providedRow(path, row));
     }
 
     // ------------------------------------------------------------- jobs
@@ -590,6 +638,7 @@ Singleton {
         if (path.startsWith("wifipass:")) return root.passwordRows(path.slice(9), query);
         if (path.startsWith("file:")) return root.fileRows(path.slice(5));
         if (path === "apps-own.remove") return root.madeRows();
+        if (SearchIndex.menu[path]?.rows) return root.providedRows(path);
         if (path === "style.theme") return root.themeRows();
         if (path === "style.cursor") return root.iconRows("cursor");
         if (path === "style.icons") return root.iconRows("icons");

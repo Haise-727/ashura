@@ -212,6 +212,11 @@ Your own entries go in `~/.config/ashura/menu.json`, laid over the shipped
 }
 ```
 
+An entry with `"rows": ["program", "args"]` is a level that program fills. It
+prints a JSON list of `{ id, label, icon, verb, note, run, hold, keep }`, where
+`run` is the command for the row as a list. With `"search": true` its rows are
+also found from the top of the menu.
+
 ## Agenda
 
 Deadlines and to-dos live in `~/.config/ashura/agenda.json`, one list for the
