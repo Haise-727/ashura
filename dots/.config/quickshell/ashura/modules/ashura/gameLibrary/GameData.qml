@@ -18,6 +18,7 @@ Item {
     property var space: null        // filled while the space page is open
     property var protonLatest: null // answer to "is there a newer GE-Proton"
     property var share: null        // saves of the game being asked about
+    property var trophies: null     // achievements of the game being looked at
     property bool hasSteam: false
     property bool installed: true
     property bool loaded: false
@@ -40,6 +41,20 @@ Item {
             answer: text => {
                 try { root.share = Object.assign({ id: id }, JSON.parse(text)); }
                 catch (e) { root.share = { id: id, possible: false, on: false, why: Translation.tr("Could not look at the saves") }; }
+            }
+        });
+    }
+
+    function loadTrophies(id) {
+        job.createObject(root, {
+            command: ["gamepit", "achievements", id, "--json"], quiet: true,
+            answer: text => {
+                try {
+                    const found = JSON.parse(text);
+                    root.trophies = found.total ? Object.assign({ id: id }, found) : null;
+                } catch (e) {
+                    console.warn("[GameData] could not read the achievements:", e);
+                }
             }
         });
     }

@@ -12,12 +12,16 @@ Item {
     required property var library
     property bool large: false // the couch view
     signal optionsRequested
+    signal achievementsRequested
 
     function line(parts) { return parts.filter(x => x).join("  ·  "); }
     readonly property string facts: line([game?.year, game?.developer, (game?.genres ?? []).join(", ")])
     readonly property string mine: !game ? "" : line([
         library.playTime(game.seconds),
         game.last > 0 ? Translation.tr("last on %1").arg(library.date(game.last)) : "",
+        // the couch view has no button for them, so it says them here
+        large && game.achievements
+            ? Translation.tr("%1 of %2 achievements").arg(game.achievements.done).arg(game.achievements.total) : "",
         library.sizeText(game.size), game.steam ? "Steam" : ""])
 
     // the words settle into place when another game is chosen
@@ -136,6 +140,32 @@ Item {
                     color: Appearance.colors.colOnLayer2
                 }
                 StyledToolTip { text: Translation.tr("Options (Ctrl+O)") }
+            }
+            RippleButton {
+                visible: !root.large && !!root.game?.achievements
+                implicitWidth: trophy.implicitWidth + 30
+                implicitHeight: playButton.implicitHeight
+                buttonRadius: height / 2
+                colBackground: Appearance.m3colors.m3surfaceContainerHigh
+                onClicked: root.achievementsRequested()
+                contentItem: Item {
+                    RowLayout {
+                        id: trophy
+                        anchors.centerIn: parent
+                        spacing: 6
+                        MaterialSymbol {
+                            text: "trophy"
+                            iconSize: 20
+                            fill: root.game?.achievements && root.game.achievements.done === root.game.achievements.total ? 1 : 0
+                            color: Appearance.colors.colOnLayer2
+                        }
+                        StyledText {
+                            text: `${root.game?.achievements?.done ?? 0} / ${root.game?.achievements?.total ?? 0}`
+                            color: Appearance.colors.colOnLayer2
+                        }
+                    }
+                }
+                StyledToolTip { text: Translation.tr("Achievements (Ctrl+T)") }
             }
             ColumnLayout {
                 visible: root.library.status(root.game) !== ""

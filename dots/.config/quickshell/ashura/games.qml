@@ -32,6 +32,7 @@ ApplicationWindow {
 
     property string page: "library" // library, add or space
     property bool options: false
+    property bool trophies: false // the achievements drawer
     property bool couch: false
     property string filter: "all"
     property string search: ""
@@ -59,17 +60,30 @@ ApplicationWindow {
         return list; // gamepit sends them most recently played first
     }
     readonly property var current: shown.find(g => g.id === selected) ?? shown[0] ?? null
-    onCurrentChanged: if (!current) options = false
+    onCurrentChanged: {
+        if (!current) options = false;
+        if (!current?.achievements) trophies = false;
+    }
 
     onCouchChanged: {
         visibility = couch ? Window.FullScreen : Window.Windowed;
-        if (couch) { options = false; couchView.forceActiveFocus(); }
+        if (couch) { options = trophies = false; couchView.forceActiveFocus(); }
         else searchField.forceActiveFocus();
     }
 
     function open(which) {
-        options = false;
+        options = trophies = false;
         page = which;
+    }
+    // The two drawers share one side, so opening one puts the other away.
+    function showOptions() {
+        trophies = false;
+        options = !options;
+    }
+    function showTrophies() {
+        if (page !== "library" || couch || !current?.achievements) return;
+        options = false;
+        trophies = !trophies;
     }
     function choose(key) {
         filter = key;
@@ -96,6 +110,7 @@ ApplicationWindow {
         else if (word === "previous") cycle(-1);
         else if (word === "next") cycle(1);
         else if (page !== "library") return;
+        else if (trophies && (word === "up" || word === "down")) trophyList.scroll(word === "up" ? -160 : 160);
         else if (word === "left") step(-1);
         else if (word === "right") step(1);
         else if (word === "up" && !couch) step(-grid.columns);
@@ -103,12 +118,13 @@ ApplicationWindow {
         else if (word === "accept") shelf.play(current);
         else if (word === "favourite" && current)
             shelf.change(["set", current.id, "favourite", String(!current.favourite)]);
-        else if (word === "options" && !couch && current) options = !options;
+        else if (word === "options" && !couch && current) showOptions();
     }
     function back() {
         if (shareBox.shown) shareBox.close();
         else if (couch) couch = false;
         else if (options) options = false;
+        else if (trophies) trophies = false;
         else if (page !== "library") page = "library";
         else searchField.text = "";
         if (!couch) searchField.forceActiveFocus();
@@ -127,6 +143,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; onActivated: { root.open("library"); searchField.forceActiveFocus(); } }
     Shortcut { sequence: "Ctrl+N"; onActivated: root.open("add") }
     Shortcut { sequence: "Ctrl+O"; onActivated: root.act("options") }
+    Shortcut { sequence: "Ctrl+T"; onActivated: root.showTrophies() }
     Shortcut { sequence: "F11"; onActivated: root.act("menu") }
     Shortcut { sequence: "Escape"; onActivated: root.back() }
 
@@ -279,7 +296,8 @@ ApplicationWindow {
                             anchors.fill: parent
                             library: shelf
                             game: root.current
-                            onOptionsRequested: root.options = !root.options
+                            onOptionsRequested: root.showOptions()
+                            onAchievementsRequested: root.showTrophies()
                         }
                     }
                     GameGrid {
@@ -370,12 +388,12 @@ ApplicationWindow {
                 GameSpace { anchors.fill: parent; library: shelf; active: root.page === "space" }
             }
 
-            // ---------------- the options drawer
+            // ---------------- the drawers: options and achievements
             Rectangle {
                 anchors.fill: parent
                 radius: Appearance.rounding.normal
                 color: Qt.rgba(0, 0, 0, 0.4)
-                opacity: root.options ? 1 : 0
+                opacity: root.options || root.trophies ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 200 } }
                 MouseArea { anchors.fill: parent; onClicked: root.back() }
@@ -390,6 +408,18 @@ ApplicationWindow {
                 game: root.current
                 onClosed: { root.options = false; searchField.forceActiveFocus(); }
                 onShareRequested: shareBox.open(root.current)
+            }
+            GameAchievements {
+                id: trophyList
+                width: 340
+                height: parent.height
+                x: root.trophies ? parent.width - width : parent.width + 8
+                visible: x < parent.width
+                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                library: shelf
+                game: root.current
+                shown: root.trophies
+                onClosed: { root.trophies = false; searchField.forceActiveFocus(); }
             }
         }
     }
