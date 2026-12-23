@@ -3,6 +3,8 @@ pragma Singleton
 import qs.modules.common
 import qs.modules.common.models
 import qs.modules.common.functions
+import qs
+import "search/rank.js" as Rank
 import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
@@ -139,7 +141,8 @@ Singleton {
             if (expr.startsWith(Config.options.search.prefix.math)) {
                 expr = expr.slice(Config.options.search.prefix.math.length);
             }
-            mathProc.calculateExpression(expr);
+            // "to -miles" keeps qalc from answering in miles + yards + inches.
+            mathProc.calculateExpression(expr.replace(/\b(to|in) (mi|miles?|ft|feet|foot|yd|yards?|in|inch(es)?|lb|lbs|pounds?|oz|ounces?|h|hours?|days?|weeks?|years?)\s*$/i, "to -$2"));
         }
     }
 
@@ -158,28 +161,158 @@ Singleton {
         }
     }
 
+    // The menu level on screen: "" is plain search, "root" the top of the menu.
+    property string menuPath: ""
+    readonly property string menuTitle: root.menuPath === "" ? "" : SearchIndex.title(root.menuPath)
+
+    signal textRequested(string text) // the box should show this
+    function setQuery(text) { root.query = text; root.textRequested(text); }
+    function openMenu(path) { root.menuPath = path; root.setQuery(""); }
+    function menuUp() { root.openMenu(SearchIndex.parentOf(root.menuPath)); }
+
+    function row(entry) {
+        const on = SearchIndex.state(entry.state);
+        const keys = SearchIndex.keysFor(entry.bind);
+        return resultComp.createObject(null, {
+            entryId: entry.id,
+            entryKey: `${entry.id}:${on}:${keys}`,
+            name: entry.label,
+            type: entry.app ? Translation.tr("App") : "",
+            group: entry.app ? "" : entry.group,
+            hint: keys,
+            checkedState: on === null ? -1 : on ? 1 : 0,
+            keepOpen: entry.keep === true,
+            hold: entry.hold === true,
+            folder: entry.folder === true,
+            verb: entry.hold ? Translation.tr("Hold Enter") : entry.verb ?? (on === null ? Translation.tr("Run") : on ? Translation.tr("Turn off") : Translation.tr("Turn on")),
+            iconName: entry.icon,
+            iconType: entry.system ? LauncherSearchResult.IconType.System : LauncherSearchResult.IconType.Material,
+            execute: () => SearchIndex.run(entry),
+            actions: entry.folder || entry.id.startsWith("window.") ? [] : [resultComp.createObject(null, {
+                name: Translation.tr("Hide from search"),
+                iconName: "visibility_off",
+                iconType: LauncherSearchResult.IconType.Material,
+                execute: () => SearchIndex.hide(entry.id)
+            })].concat((entry.app?.actions ?? []).slice(0, 3).map(a => resultComp.createObject(null, {
+                name: a.name,
+                iconName: a.icon,
+                iconType: LauncherSearchResult.IconType.System,
+                execute: () => { GlobalStates.overviewOpen = false; a.execute(); }
+            })))
+        });
+    }
+
+    function plain(key, fields) {
+        return resultComp.createObject(null, Object.assign({ entryKey: key, iconType: LauncherSearchResult.IconType.Material }, fields));
+    }
+
+    function mathRow() {
+        return root.plain("math", {
+            name: root.mathResult, verb: Translation.tr("Copy"), group: Translation.tr("Calculator"),
+            fontType: LauncherSearchResult.FontType.Monospace, iconName: "calculate",
+            execute: () => { Quickshell.clipboardText = root.mathResult; }
+        });
+    }
+
+    function commandRow(command) {
+        return root.plain("command", {
+            name: command, verb: Translation.tr("Run"), group: Translation.tr("Command"),
+            fontType: LauncherSearchResult.FontType.Monospace, iconName: "terminal",
+            execute: () => {
+                if (command.startsWith("sudo ")) SearchIndex.inTerminal(command);
+                else Quickshell.execDetached(["bash", "-c", command]);
+            }
+        });
+    }
+
+    function webRow(text) {
+        return root.plain("web", {
+            name: text, verb: Translation.tr("Search"), group: Translation.tr("Search the web"), iconName: "travel_explore",
+            execute: () => {
+                let url = Config.options.search.engineBaseUrl + encodeURIComponent(text);
+                for (const site of Config.options.search.excludedSites) url += encodeURIComponent(` -site:${site}`);
+                Qt.openUrlExternally(url);
+            }
+        });
+    }
+
+    function fileRow(file) {
+        const home = Quickshell.env("HOME");
+        const folder = file.path.slice(0, file.path.lastIndexOf("/")).replace(home, "~");
+        return root.plain(`file:${file.path}`, {
+            name: file.name, verb: Translation.tr("Open"), group: folder, iconName: file.dir ? "folder" : "draft",
+            execute: () => Quickshell.execDetached(["xdg-open", file.path]),
+            actions: [resultComp.createObject(null, {
+                name: Translation.tr("Open its folder"), iconName: "folder_open", iconType: LauncherSearchResult.IconType.Material,
+                execute: () => {
+                    GlobalStates.overviewOpen = false;
+                    Quickshell.execDetached(["xdg-open", file.path.slice(0, file.path.lastIndexOf("/"))]);
+                }
+            })]
+        });
+    }
+
+    // "volume 40", "brightness 60", "timer 10m", "remind fri submit DA"
+    function valueRow(v) {
+        const fields = {
+            volume: () => ({ name: Translation.tr("Set volume to %1%").arg(v.value), iconName: "volume_up",
+                execute: () => Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", `${v.value}%`]) }),
+            brightness: () => ({ name: Translation.tr("Set brightness to %1%").arg(v.value), iconName: "brightness_6",
+                execute: () => Quickshell.execDetached(["brightnessctl", "--class", "backlight", "set", `${v.value}%`]) }),
+            accent: () => ({ name: Translation.tr("Set the accent colour to %1").arg(v.value), iconName: "format_color_fill",
+                execute: () => Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--noswitch", "--color", v.value]) }),
+            timer: () => ({ name: Translation.tr("Timer for %1").arg(v.span) + (v.text ? `: ${v.text}` : ""), iconName: "timer",
+                execute: () => Quickshell.execDetached(["systemd-run", "--user", "--collect", `--on-active=${v.value}s`,
+                    "--timer-property=AccuracySec=1s",
+                    "notify-send", "-u", "critical", "-a", "Timer", v.text || Translation.tr("Time is up"), v.span]) }),
+            remind: () => ({ name: Translation.tr("Add to the calendar: %1").arg(v.text), iconName: "event",
+                group: [v.date, v.time].filter(x => x).join(" "),
+                execute: () => Quickshell.execDetached(["bash", "-c",
+                    'if "$0" add "$@"; then notify-send -a Ashura "Added to the calendar" "$2"; else notify-send -a Ashura "Could not add it" "Date not understood: $3"; fi',
+                    Quickshell.shellPath("scripts/ashura/ashura-agenda"), v.text, v.date].concat(v.time ? [v.time] : [])) })
+        }[v.kind]();
+        return root.plain(`value:${v.kind}`, Object.assign({ verb: Translation.tr("Do it") }, fields));
+    }
+
+    onQueryChanged: {
+        const symbols = Object.values({ a: Config.options.search.prefix.action, b: Config.options.search.prefix.app,
+            c: Config.options.search.prefix.clipboard, d: Config.options.search.prefix.emojis, e: Config.options.search.prefix.math,
+            f: Config.options.search.prefix.shellCommand, g: Config.options.search.prefix.webSearch, h: Cockpit.prefix });
+        SearchIndex.findFiles(root.menuPath !== "" || symbols.some(s => root.query.startsWith(s)) ? "" : root.query);
+        if (Rank.isMath(root.query) || root.query.startsWith(Config.options.search.prefix.math)) {
+            root.mathResult = "";
+            nonAppResultsTimer.restart();
+        }
+    }
+
     property list<var> results: {
-        // Search results are handled here
-        ////////////////// Skip? //////////////////
-        if (root.query == "")
+        const prefix = Config.options.search.prefix;
+        const query = root.query;
+
+        if (root.menuPath !== "")
+            return SearchIndex.browse(root.menuPath, query).map(e => root.row(e));
+        if (query.trim() === "" || /^=[=\s]*$/.test(query))
             return [];
 
         ///////////// Special cases ///////////////
-        if (root.query.startsWith(Config.options.search.prefix.clipboard)) {
+        if (query.startsWith(Config.options.search.prefix.clipboard)) {
             // Clipboard
-            const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.clipboard);
-            return Cliphist.fuzzyQuery(searchString).map((entry, index, array) => {
+            const searchString = StringUtils.cleanPrefix(query, Config.options.search.prefix.clipboard);
+            const clips = Cliphist.fuzzyQuery(searchString).map((entry, index, array) => {
                 const mightBlurImage = Cliphist.entryIsImage(entry) && root.clipboardWorkSafetyActive;
                 let shouldBlurImage = mightBlurImage;
                 if (mightBlurImage) {
                     shouldBlurImage = shouldBlurImage && (root.containsUnsafeLink(array[index - 1]) || root.containsUnsafeLink(array[index + 1]));
                 }
-                const type = `#${entry.match(/^\s*(\S+)/)?.[1] || ""}`;
+                // cliphist describes a picture as "[[ binary data 30 KiB png 955x1034 ]]"
+                const image = entry.match(/\[\[ binary data (.+?) \w+ (\d+)x(\d+) \]\]/);
                 return resultComp.createObject(null, {
+                    entryKey: `clip:${entry}`,
                     rawValue: entry,
-                    name: StringUtils.cleanCliphistEntry(entry),
-                    verb: "",
-                    type: type,
+                    name: image ? Translation.tr("Picture  %1 × %2  ·  %3").arg(image[2]).arg(image[3]).arg(image[1])
+                        : StringUtils.cleanCliphistEntry(entry),
+                    verb: Translation.tr("Copy"),
+                    type: "",
                     execute: () => {
                         Cliphist.copy(entry);
                     },
@@ -201,9 +334,11 @@ Singleton {
                     blurImage: shouldBlurImage
                 });
             }).filter(Boolean);
-        } else if (root.query.startsWith(Config.options.search.prefix.emojis)) {
+            const wipe = searchString === "" && clips.length > 0 ? SearchIndex.all.find(e => e.id === "find.wipe") : null;
+            return wipe ? clips.concat(root.row(wipe)) : clips;
+        } else if (query.startsWith(Config.options.search.prefix.emojis)) {
             // Clipboard
-            const searchString = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.emojis);
+            const searchString = StringUtils.cleanPrefix(query, Config.options.search.prefix.emojis);
             return Emojis.fuzzyQuery(searchString).map(entry => {
                 const emoji = entry.match(/^\s*(\S+)/)?.[1] || "";
                 return resultComp.createObject(null, {
@@ -212,15 +347,15 @@ Singleton {
                     iconName: emoji,
                     iconType: LauncherSearchResult.IconType.Text,
                     verb: Translation.tr("Copy"),
-                    type: Translation.tr("Emoji"),
+                    type: "",
                     execute: () => {
                         Quickshell.clipboardText = entry.match(/^\s*(\S+)/)?.[1];
                     }
                 });
             }).filter(Boolean);
-        } else if (root.query.startsWith(Cockpit.prefix)) {
+        } else if (query.startsWith(Cockpit.prefix)) {
             // Ashura cockpits (services/Cockpit.qml): open one, or add a repo.
-            const q = StringUtils.cleanPrefix(root.query, Cockpit.prefix).toLowerCase();
+            const q = StringUtils.cleanPrefix(query, Cockpit.prefix).toLowerCase();
             const matches = name => name.toLowerCase().includes(q);
             const cockpitRows = Cockpit.cockpits.filter(c => matches(c.name)).map(c => {
                 const windows = Cockpit.windowsOf(c.id);
@@ -266,134 +401,42 @@ Singleton {
             return cockpitRows.concat(addRows);
         }
 
-        ////////////////// Init ///////////////////
-        nonAppResultsTimer.restart();
-        const mathResultObject = resultComp.createObject(null, {
-            name: root.mathResult,
-            verb: Translation.tr("Copy"),
-            type: Translation.tr("Math result"),
-            fontType: LauncherSearchResult.FontType.Monospace,
-            iconName: 'calculate',
-            iconType: LauncherSearchResult.IconType.Material,
-            execute: () => {
-                Quickshell.clipboardText = root.mathResult;
-            }
-        });
-        const appResultObjects = AppSearch.fuzzyQuery(StringUtils.cleanPrefix(root.query, Config.options.search.prefix.app)).map(entry => {
-            return resultComp.createObject(null, {
-                type: Translation.tr("App"),
-                id: entry.id,
-                name: entry.name,
-                iconName: entry.icon,
-                iconType: LauncherSearchResult.IconType.System,
-                verb: Translation.tr("Open"),
-                execute: () => {
-                    AppLaunches.record(entry.id); // Ashura: for the app grid's order
-                    if (!entry.runInTerminal)
-                        entry.execute();
-                    else {
-                        // Probably needs more proper escaping, but this will do for now
-                        Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(entry.command.join(' '))}'`]);
-                    }
-                },
-                comment: entry.comment,
-                runInTerminal: entry.runInTerminal,
-                genericName: entry.genericName,
-                keywords: entry.keywords,
-                actions: entry.actions.map(action => {
-                    return resultComp.createObject(null, {
-                        name: action.name,
-                        iconName: action.icon,
-                        iconType: LauncherSearchResult.IconType.System,
-                        execute: () => {
-                            if (!action.runInTerminal)
-                                action.execute();
-                            else {
-                                Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(action.command.join(' '))}'`]);
-                            }
-                        }
-                    });
-                })
-            });
-        });
-        const commandResultObject = resultComp.createObject(null, {
-            name: StringUtils.cleanPrefix(root.query, Config.options.search.prefix.shellCommand).replace("file://", ""),
-            verb: Translation.tr("Run"),
-            type: Translation.tr("Command"),
-            fontType: LauncherSearchResult.FontType.Monospace,
-            iconName: 'terminal',
-            iconType: LauncherSearchResult.IconType.Material,
-            execute: () => {
-                let cleanedCommand = root.query.replace("file://", "");
-                cleanedCommand = StringUtils.cleanPrefix(cleanedCommand, Config.options.search.prefix.shellCommand);
-                if (cleanedCommand.startsWith(Config.options.search.prefix.shellCommand)) {
-                    cleanedCommand = cleanedCommand.slice(Config.options.search.prefix.shellCommand.length);
-                }
-                Quickshell.execDetached(["bash", "-c", root.query.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${cleanedCommand}'` : cleanedCommand]);
-            }
-        });
-        const webSearchResultObject = resultComp.createObject(null, {
-            name: StringUtils.cleanPrefix(root.query, Config.options.search.prefix.webSearch),
-            verb: Translation.tr("Search"),
-            type: Translation.tr("Web search"),
-            iconName: 'travel_explore',
-            iconType: LauncherSearchResult.IconType.Material,
-            execute: () => {
-                let query = StringUtils.cleanPrefix(root.query, Config.options.search.prefix.webSearch);
-                let url = Config.options.search.engineBaseUrl + query;
-                for (let site of Config.options.search.excludedSites) {
-                    url += ` -site:${site}`;
-                }
-                Qt.openUrlExternally(url);
-            }
-        });
-        const launcherActionObjects = root.allActions.map(action => {
-            const actionString = `${Config.options.search.prefix.action}${action.action}`;
-            if (actionString.startsWith(root.query) || root.query.startsWith(actionString)) {
-                return resultComp.createObject(null, {
-                    name: root.query.startsWith(actionString) ? root.query : actionString,
-                    verb: Translation.tr("Run"),
-                    type: Translation.tr("Action"),
-                    iconName: 'settings_suggest',
-                    iconType: LauncherSearchResult.IconType.Material,
-                    execute: () => {
-                        action.execute(root.query.split(" ").slice(1).join(" "));
-                    }
-                });
-            }
-            return null;
-        }).filter(Boolean);
+        if (query.startsWith(prefix.shellCommand))
+            return [root.commandRow(StringUtils.cleanPrefix(query, prefix.shellCommand))];
+        if (query.startsWith(prefix.webSearch))
+            return [root.webRow(StringUtils.cleanPrefix(query, prefix.webSearch))];
+        if (query.startsWith(prefix.math))
+            return root.mathResult ? [root.mathRow()] : [];
+        if (query.startsWith(prefix.app))
+            return SearchIndex.browse("apps", StringUtils.cleanPrefix(query, prefix.app)).map(e => root.row(e));
 
-        //////// Prioritized by prefix /////////
-        let result = [];
-        const startsWithNumber = /^\d/.test(root.query);
-        const startsWithMathPrefix = root.query.startsWith(Config.options.search.prefix.math);
-        const startsWithShellCommandPrefix = root.query.startsWith(Config.options.search.prefix.shellCommand);
-        const startsWithWebSearchPrefix = root.query.startsWith(Config.options.search.prefix.webSearch);
-        if (startsWithNumber || startsWithMathPrefix) {
-            result.push(mathResultObject);
-        } else if (startsWithShellCommandPrefix) {
-            result.push(commandResultObject);
-        } else if (startsWithWebSearchPrefix) {
-            result.push(webSearchResultObject);
+        // "/name args" still runs an action or one of your scripts directly.
+        const slash = query.startsWith(prefix.action);
+        const result = [];
+        if (slash) {
+            const name = query.slice(prefix.action.length).split(" ")[0];
+            const action = root.allActions.find(a => a.action === name);
+            if (action) result.push(root.plain(`action:${name}`, {
+                name: query, verb: Translation.tr("Run"), group: Translation.tr("Action"), iconName: "settings_suggest",
+                execute: () => action.execute(query.split(" ").slice(1).join(" "))
+            }));
         }
+        const text = slash ? query.slice(prefix.action.length) : query;
 
-        //////////////// Apps //////////////////
-        result = result.concat(appResultObjects);
+        const value = Rank.parseValue(text);
+        if (value) result.push(root.valueRow(value));
+        const math = Rank.isMath(text);
+        if (math && root.mathResult) result.push(root.mathRow());
 
-        ////////// Launcher actions ////////////
-        result = result.concat(launcherActionObjects);
+        const found = value || math ? [] : SearchIndex.search(text, 8);
+        for (const e of found) result.push(root.row(e));
+        if (!slash && SearchIndex.filesFor === text.trim())
+            for (const f of SearchIndex.files.slice(0, Math.max(0, 9 - found.length))) result.push(root.fileRow(f));
 
-        /// Math result, command, web search ///
-        if (Config.options.search.prefix.showDefaultActionsWithoutPrefix) {
-            if (!startsWithShellCommandPrefix)
-                result.push(commandResultObject);
-            if (!startsWithNumber && !startsWithMathPrefix)
-                result.push(mathResultObject);
-            if (!startsWithWebSearchPrefix)
-                result.push(webSearchResultObject);
+        if (!value && !math && !slash) {
+            if (found.length === 0 && SearchIndex.programs[text.trim().split(" ")[0]]) result.push(root.commandRow(text.trim()));
+            result.push(root.webRow(text));
         }
-
         return result;
     }
 

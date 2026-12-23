@@ -23,7 +23,17 @@ Item { // Wrapper
     // Ashura: launcher at bottom-centre. Results then sit above the
     // input and the box grows upwards; rows are ordered by Layout.row below.
     property bool atBottom: false
-    property bool showResults: searchingText != ""
+    property bool showResults: searchingText != "" || LauncherSearch.menuPath !== ""
+    property string shownFor: "" // the query and menu level the list was built for
+
+    Connections {
+        target: LauncherSearch
+        function onTextRequested(text) {
+            searchBar.searchInput.text = text;
+            searchBar.searchInput.cursorPosition = text.length;
+            root.focusSearchInput();
+        }
+    }
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
 
@@ -42,6 +52,7 @@ Item { // Wrapper
     function cancelSearch() {
         searchBar.searchInput.selectAll();
         LauncherSearch.query = "";
+        LauncherSearch.menuPath = "";
         searchBar.animateWidth = true;
     }
 
@@ -184,39 +195,29 @@ Item { // Wrapper
                 KeyNavigation.up: searchBar
                 highlightMoveDuration: 100
 
-                onFocusChanged: {
-                    if (focus)
-                        appResults.currentIndex = 1;
-                }
+                property point pointerAt: Qt.point(-1, -1)
+                onVisibleChanged: pointerAt = Qt.point(-1, -1)
 
-                Connections {
-                    target: root
-                    function onSearchingTextChanged() {
-                        if (appResults.count > 0)
-                            appResults.currentIndex = 0;
-                    }
-                }
-
-                Timer {
-                    id: debounceTimer
-                    interval: root.typingDebounceInterval
-                    onTriggered: {
-                        resultModel.values = LauncherSearch.results ?? [];
-                    }
+                // A new query or menu level starts at the top; a row changing
+                // under you (a switch, a late file) leaves the selection alone.
+                function fill() {
+                    const now = `${LauncherSearch.menuPath}|${LauncherSearch.query}`;
+                    const keep = now === root.shownFor ? appResults.currentIndex : 0;
+                    root.shownFor = now;
+                    const all = LauncherSearch.results ?? [];
+                    resultModel.values = LauncherSearch.menuPath === "" ? all.slice(0, root.typingResultLimit) : all;
+                    appResults.currentIndex = Math.max(0, Math.min(keep, resultModel.values.length - 1));
+                    if (keep === 0) appResults.positionViewAtBeginning();
                 }
 
                 Connections {
                     target: LauncherSearch
-                    function onResultsChanged() {
-                        resultModel.values = LauncherSearch.results.slice(0, root.typingResultLimit);
-                        root.focusFirstItem();
-                        debounceTimer.restart();
-                    }
+                    function onResultsChanged() { appResults.fill(); }
                 }
 
                 model: ScriptModel {
                     id: resultModel
-                    objectProp: "key"
+                    objectProp: "entryKey"
                 }
 
                 delegate: SearchItem {
@@ -227,19 +228,23 @@ Item { // Wrapper
                     anchors.right: parent?.right
                     entry: modelData
                     query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
-
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Tab) {
-                            if (LauncherSearch.results.length === 0)
-                                return;
-                            const tabbedText = searchItem.modelData.name;
-                            LauncherSearch.query = tabbedText;
-                            searchBar.searchInput.text = tabbedText;
-                            event.accepted = true;
-                            root.focusSearchInput();
-                        }
-                    }
                 }
+            }
+
+            // What the keys do here
+            StyledText {
+                Layout.row: 3
+                Layout.fillWidth: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 8
+                visible: root.showResults
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideLeft
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
+                text: (LauncherSearch.menuPath === "" ? "" : `${LauncherSearch.menuTitle}      ${Translation.tr("⌫ back")}   `)
+                    + Translation.tr("↑↓ move   ↵ run   Tab complete   Esc close")
             }
         }
     }

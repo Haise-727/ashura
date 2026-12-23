@@ -64,6 +64,7 @@ PKGS=(
     translate-shell                                 # left sidebar translator
     hyprlock                                        # lock guard's fallback locker
     libqalculate                                    # math in search
+    fd                                              # file search
     tesseract tesseract-data-eng                    # OCR screenshot bind
     hyprsunset                                      # night light toggle
     pavucontrol-qt                                  # volume mixer app

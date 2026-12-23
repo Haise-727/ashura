@@ -1,0 +1,511 @@
+{
+ "hidden": [
+  "foot",
+  "footclient",
+  "foot-server",
+  "xfce4-terminal-emulator",
+  "xfce4-web-browser",
+  "xfce4-file-manager",
+  "xfce4-mail-reader",
+  "lstopo",
+  "jconsole-java17-openjdk",
+  "jshell-java17-openjdk",
+  "qv4l2",
+  "qvidcap",
+  "rofi",
+  "rofi-theme-selector",
+  "xgps",
+  "xgpsspeed",
+  "xfce4-about",
+  "xfce4-accessibility-settings",
+  "xfce4-color-settings",
+  "xfce4-settings-editor",
+  "xfce-settings-manager",
+  "xfce-ui-settings",
+  "xfce4-mime-settings",
+  "xfce-keyboard-settings",
+  "xfce-mouse-settings",
+  "thunar-bulk-rename",
+  "thunar-settings",
+  "avahi-discover",
+  "bssh",
+  "bvnc"
+ ],
+ "words": {
+  "kitty": [
+   "terminal",
+   "console",
+   "shell",
+   "command line",
+   "cmd",
+   "tty",
+   "bash",
+   "fish"
+  ],
+  "firefox": [
+   "browser",
+   "web browser",
+   "internet",
+   "web",
+   "mozilla"
+  ],
+  "luciole": [
+   "files",
+   "file manager",
+   "file explorer",
+   "explorer",
+   "folders",
+   "my computer",
+   "finder"
+  ],
+  "nautilus": [
+   "nautilus",
+   "gnome files"
+  ],
+  "thunar": [
+   "thunar",
+   "xfce files"
+  ],
+  "visual-studio-code|code": [
+   "vscode",
+   "vs code",
+   "code editor",
+   "editor",
+   "ide",
+   "text editor",
+   "programming"
+  ],
+  "vesktop": [
+   "discord",
+   "chat",
+   "voice chat",
+   "vencord"
+  ],
+  "spotify": [
+   "spotify",
+   "songs",
+   "music streaming"
+  ],
+  "steam": [
+   "games",
+   "gaming",
+   "game library",
+   "valve"
+  ],
+  "obsproject": [
+   "obs",
+   "screen recorder",
+   "streaming",
+   "stream",
+   "broadcast"
+  ],
+  "vlc": [
+   "video player",
+   "media player",
+   "movie"
+  ],
+  "mpv": [
+   "video player",
+   "media player",
+   "movie"
+  ],
+  "libreoffice-writer": [
+   "word",
+   "docx",
+   "document",
+   "writer",
+   "ms word",
+   "microsoft word"
+  ],
+  "libreoffice-calc": [
+   "excel",
+   "xlsx",
+   "spreadsheet",
+   "sheets",
+   "csv"
+  ],
+  "libreoffice-impress": [
+   "powerpoint",
+   "ppt",
+   "pptx",
+   "slides",
+   "presentation",
+   "ppt maker"
+  ],
+  "libreoffice-draw": [
+   "diagram",
+   "vector drawing",
+   "pdf edit"
+  ],
+  "libreoffice-math": [
+   "formula",
+   "equation"
+  ],
+  "libreoffice-base": [
+   "database",
+   "access"
+  ],
+  "libreoffice-startcenter": [
+   "office",
+   "documents",
+   "office suite"
+  ],
+  "darktable": [
+   "photo editor",
+   "raw",
+   "lightroom"
+  ],
+  "viewnior": [
+   "image viewer",
+   "photos",
+   "pictures",
+   "gallery"
+  ],
+  "gnome-system-monitor-kde|org.gnome.SystemMonitor": [
+   "processes",
+   "resource monitor"
+  ],
+  "btop": [
+   "task manager",
+   "top",
+   "htop",
+   "processes",
+   "resources"
+  ],
+  "pavucontrol": [
+   "volume",
+   "mixer",
+   "audio settings",
+   "sound",
+   "output device"
+  ],
+  "blueman-manager": [
+   "pair headphones"
+  ],
+  "blueman-adapters": [
+   "bluetooth adapter"
+  ],
+  "nm-connection-editor": [
+   "wifi",
+   "network",
+   "ethernet",
+   "vpn",
+   "internet settings"
+  ],
+  "virt-manager": [
+   "vm",
+   "virtual machine",
+   "qemu",
+   "kvm",
+   "virtualbox"
+  ],
+  "FileRoller": [
+   "zip",
+   "unzip",
+   "archive",
+   "extract",
+   "rar",
+   "tar"
+  ],
+  "openrgb": [
+   "rgb",
+   "keyboard lights",
+   "lighting",
+   "led"
+  ],
+  "legionaura": [
+   "rgb",
+   "legion",
+   "keyboard lights",
+   "backlight"
+  ],
+  "songrec": [
+   "shazam",
+   "identify song"
+  ],
+  "neovim": [
+   "vim",
+   "nvim",
+   "editor"
+  ],
+  "waypaper": [
+   "wallpaper setter"
+  ],
+  "nvidia-settings": [
+   "gpu",
+   "graphics card",
+   "nvidia"
+  ],
+  "antigravity": [
+   "ai editor",
+   "google ide",
+   "agent"
+  ],
+  "nwg-look": [
+   "gtk theme",
+   "icons theme",
+   "cursor theme"
+  ],
+  "qt6ct": [
+   "qt theme"
+  ],
+  "xfce-display-settings": [
+   "monitor",
+   "screen resolution",
+   "refresh rate",
+   "external display"
+  ],
+  "chromium": [
+   "browser",
+   "web",
+   "chrome"
+  ],
+  "google-chrome": [
+   "browser",
+   "web",
+   "chrome"
+  ],
+  "brave": [
+   "browser",
+   "web"
+  ],
+  "zen": [
+   "browser",
+   "web"
+  ],
+  "edge": [
+   "browser",
+   "web"
+  ],
+  "discord": [
+   "chat",
+   "voice chat"
+  ],
+  "telegram": [
+   "chat",
+   "messages",
+   "tg"
+  ],
+  "signal": [
+   "chat",
+   "messages"
+  ],
+  "whatsapp": [
+   "chat",
+   "messages",
+   "wa"
+  ],
+  "slack": [
+   "work chat",
+   "messages"
+  ],
+  "zoom": [
+   "meeting",
+   "video call"
+  ],
+  "teams": [
+   "meeting",
+   "video call",
+   "microsoft teams"
+  ],
+  "obsidian": [
+   "notes",
+   "markdown",
+   "second brain"
+  ],
+  "notion": [
+   "notes",
+   "docs"
+  ],
+  "thunderbird": [
+   "mail",
+   "email",
+   "inbox"
+  ],
+  "gimp": [
+   "photoshop",
+   "image editor",
+   "photo editor"
+  ],
+  "inkscape": [
+   "vector",
+   "illustrator",
+   "svg",
+   "logo"
+  ],
+  "krita": [
+   "drawing",
+   "painting",
+   "art"
+  ],
+  "blender": [
+   "3d",
+   "modelling",
+   "modeling",
+   "animation"
+  ],
+  "kdenlive": [
+   "video editor",
+   "premiere",
+   "edit video"
+  ],
+  "resolve": [
+   "davinci",
+   "video editor"
+  ],
+  "shotcut": [
+   "video editor"
+  ],
+  "audacity": [
+   "audio editor",
+   "record audio",
+   "voice recorder"
+  ],
+  "zathura": [
+   "pdf",
+   "pdf reader"
+  ],
+  "okular": [
+   "pdf",
+   "pdf reader",
+   "document viewer"
+  ],
+  "evince": [
+   "pdf",
+   "pdf reader"
+  ],
+  "qbittorrent": [
+   "torrent",
+   "download"
+  ],
+  "transmission": [
+   "torrent",
+   "download"
+  ],
+  "lutris": [
+   "games",
+   "wine games"
+  ],
+  "heroic": [
+   "games",
+   "epic games",
+   "gog"
+  ],
+  "bottles": [
+   "wine",
+   "windows apps",
+   "exe"
+  ],
+  "prismlauncher": [
+   "minecraft",
+   "mc"
+  ],
+  "minecraft": [
+   "mc"
+  ],
+  "calculator": [
+   "calc",
+   "math"
+  ],
+  "TextEditor": [
+   "notepad",
+   "text editor"
+  ],
+  "gedit": [
+   "notepad",
+   "text editor"
+  ],
+  "kate": [
+   "notepad",
+   "text editor"
+  ],
+  "dolphin": [
+   "files",
+   "file manager"
+  ],
+  "gparted": [
+   "partition",
+   "disk",
+   "format usb"
+  ],
+  "baobab": [
+   "disk usage",
+   "storage analyzer"
+  ],
+  "timeshift": [
+   "backup",
+   "snapshot",
+   "restore"
+  ],
+  "postman": [
+   "api",
+   "http client"
+  ],
+  "dbeaver": [
+   "database",
+   "sql"
+  ],
+  "android-studio": [
+   "android",
+   "ide",
+   "emulator"
+  ],
+  "idea": [
+   "java",
+   "intellij",
+   "ide"
+  ],
+  "pycharm": [
+   "python",
+   "ide"
+  ],
+  "localsend": [
+   "share files",
+   "airdrop",
+   "send to phone"
+  ],
+  "kdeconnect": [
+   "phone",
+   "share with phone"
+  ],
+  "anki": [
+   "flashcards",
+   "study"
+  ],
+  "stremio": [
+   "movies",
+   "series",
+   "streaming"
+  ],
+  "jellyfin": [
+   "movies",
+   "media server"
+  ],
+  "docker": [
+   "containers"
+  ],
+  "virtualbox": [
+   "vm",
+   "virtual machine"
+  ],
+  "wireshark": [
+   "packets",
+   "network capture"
+  ],
+  "nmap": [
+   "port scan"
+  ],
+  "ghostty": [
+   "terminal",
+   "console"
+  ],
+  "alacritty": [
+   "terminal",
+   "console"
+  ],
+  "wezterm": [
+   "terminal",
+   "console"
+  ]
+ }
+}

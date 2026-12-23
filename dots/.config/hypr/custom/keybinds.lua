@@ -23,6 +23,7 @@ end
 -- picker: the '@' key does not work on this keyboard, so typing '@' in search
 -- is not an option.
 hl.bind("SUPER + Space", global("quickshell:cockpitPicker"), { description = "Cockpit: Pick a repo" })
+hl.bind("SUPER + G", global("quickshell:searchMenu"), { description = "Shell: Menu" })
 
 -- Q drops out on this keyboard, so closing has a key off the faulty matrix line.
 hl.bind("SUPER + BackSpace", hl.dsp.window.close(), { description = "Window: Close" })

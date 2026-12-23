@@ -6,156 +6,17 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
-// The launcher (tap Super): your apps, search, the workspace overview above
-// them, and the cheat sheet.
+// Search and menu (tap Super), the workspace overview above the results, and
+// the cheat sheet.
 ContentPage {
     id: page
     forceWidth: true
 
-    property string addQuery: ""
-    readonly property var entries: AppSearch.list.slice().sort((a, b) => a.name.localeCompare(b.name))
-    readonly property var pinned: Config.options.launcher.pinnedApps
-    readonly property var addable: page.addQuery.trim() === "" ? [] : page.entries
-        .filter(e => !page.pinned.includes(e.id))
-        .filter(e => `${e.name} ${e.id}`.toLowerCase().includes(page.addQuery.trim().toLowerCase()))
-        .slice(0, 12)
-
-    function entryFor(id) {
-        return page.entries.find(e => e.id === id);
-    }
-    function move(from, to) {
-        const list = Array.from(page.pinned);
-        if (to < 0 || to >= list.length) return;
-        const [item] = list.splice(from, 1);
-        list.splice(to, 0, item);
-        Config.options.launcher.pinnedApps = list;
-    }
-
-    ContentSection {
-        icon: "apps"
-        title: Translation.tr("Your apps")
-        description: Translation.tr("The grid under the overview when you tap Super. In the grid itself you can also drag a tile to move it, right click to remove, and + to add.")
-
-        Repeater {
-            model: page.pinned
-            delegate: RowLayout {
-                id: appRow
-                required property string modelData
-                required property int index
-                readonly property var entry: page.entryFor(modelData)
-                Layout.fillWidth: true
-                Layout.preferredWidth: parent?.width ?? 0
-                Layout.leftMargin: 8
-                Layout.rightMargin: 4
-                Layout.minimumHeight: 42
-                spacing: 12
-                IconImage {
-                    implicitSize: 28
-                    source: Quickshell.iconPath(AppSearch.guessIcon(appRow.entry?.icon || appRow.modelData), "application-x-executable")
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    StyledText {
-                        Layout.fillWidth: true
-                        text: appRow.entry?.name ?? appRow.modelData
-                        font.pixelSize: Appearance.font.pixelSize.small
-                        color: Appearance.colors.colOnLayer1
-                    }
-                    StyledText {
-                        visible: !appRow.entry
-                        text: Translation.tr("Not installed right now, so it is not shown")
-                        font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: Appearance.colors.colSubtext
-                    }
-                }
-                IconButton {
-                    symbol: "arrow_upward"
-                    enabled: appRow.index > 0
-                    tip: Translation.tr("Move up")
-                    onClicked: page.move(appRow.index, appRow.index - 1)
-                }
-                IconButton {
-                    symbol: "arrow_downward"
-                    enabled: appRow.index < page.pinned.length - 1
-                    tip: Translation.tr("Move down")
-                    onClicked: page.move(appRow.index, appRow.index + 1)
-                }
-                IconButton {
-                    symbol: "close"
-                    tip: Translation.tr("Remove")
-                    onClicked: Config.options.launcher.pinnedApps = page.pinned.filter(x => x !== appRow.modelData)
-                }
-            }
-        }
-        StyledText {
-            visible: page.pinned.length === 0
-            Layout.margins: 8
-            text: Translation.tr("No apps yet. Add some below.")
-            font.pixelSize: Appearance.font.pixelSize.small
-            color: Appearance.colors.colSubtext
-        }
-        ConfigTextField {
-            icon: "add"
-            text: Translation.tr("Add an app")
-            placeholder: Translation.tr("Type a name, then click it below")
-            fieldWidth: 260
-            value: ""
-            onTyped: v => page.addQuery = v
-        }
-        Flow {
-            visible: page.addable.length > 0
-            Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.bottomMargin: 6
-            spacing: 6
-            Repeater {
-                model: page.addable
-                delegate: RippleButton {
-                    id: addChip
-                    required property var modelData
-                    implicitHeight: 34
-                    implicitWidth: chipRow.implicitWidth + 24
-                    buttonRadius: 17
-                    colBackground: Appearance.colors.colLayer2
-                    onClicked: Config.options.launcher.pinnedApps = page.pinned.concat([addChip.modelData.id])
-                    contentItem: RowLayout {
-                        id: chipRow
-                        spacing: 6
-                        IconImage {
-                            implicitSize: 20
-                            source: Quickshell.iconPath(AppSearch.guessIcon(addChip.modelData.icon || addChip.modelData.id), "application-x-executable")
-                        }
-                        StyledText {
-                            text: addChip.modelData.name
-                            font.pixelSize: Appearance.font.pixelSize.small
-                            color: Appearance.colors.colOnLayer2
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     ContentSection {
         icon: "search"
-        title: Translation.tr("Search")
-        description: Translation.tr("Start typing in the launcher. A symbol in front picks what to search.")
+        title: Translation.tr("Search and menu")
+        description: Translation.tr("Tap Super and type what you want: an app, a setting, a switch, a file, a sum. Super+G opens the same list as a menu. A symbol in front narrows it.")
 
-        ConfigSwitch {
-            buttonIcon: "spellcheck"
-            text: Translation.tr("Forgive typos")
-            subtext: Translation.tr("Scores by how many letters differ. Better with typos, worse with short names like GIMP.")
-            checked: Config.options.search.sloppy
-            onCheckedChanged: Config.options.search.sloppy = checked
-        }
-        ConfigSwitch {
-            buttonIcon: "bolt"
-            text: Translation.tr("Offer actions without their symbol")
-            subtext: Translation.tr("Math answers and commands show among the apps too")
-            checked: Config.options.search.prefix.showDefaultActionsWithoutPrefix
-            onCheckedChanged: Config.options.search.prefix.showDefaultActionsWithoutPrefix = checked
-        }
         ContentSubsection {
             title: Translation.tr("Symbols")
             GridLayout {
@@ -197,6 +58,31 @@ ContentPage {
             to: 500
             stepSize: 10
             onValueChanged: Config.options.search.nonAppResultDelay = value
+        }
+    }
+
+    ContentSection {
+        icon: "visibility_off"
+        title: Translation.tr("Hidden from search")
+        description: Translation.tr("The eye on a result hides it. Press a name to bring it back.")
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+            Repeater {
+                model: SearchIndex.hiddenList
+                delegate: RippleButtonWithIcon {
+                    required property var modelData
+                    materialIcon: "visibility"
+                    mainText: modelData.label
+                    onClicked: SearchIndex.unhide(modelData.id)
+                }
+            }
+        }
+        RippleButtonWithIcon {
+            materialIcon: "edit_note"
+            mainText: Translation.tr("Add my own entries and words")
+            onClicked: SearchIndex.fn("editEntries")
         }
     }
 
@@ -348,22 +234,5 @@ ContentPage {
         monospace: true
         value: Config.options.search.prefix[key]
         onCommitted: v => Config.options.search.prefix[key] = v.trim()
-    }
-
-    component IconButton: RippleButton {
-        id: iconButton
-        property string symbol
-        property string tip
-        implicitWidth: 32
-        implicitHeight: 32
-        buttonRadius: 16
-        contentItem: MaterialSymbol {
-            anchors.centerIn: parent
-            horizontalAlignment: Text.AlignHCenter
-            text: iconButton.symbol
-            iconSize: 18
-            color: Appearance.colors.colOnLayer1
-        }
-        StyledToolTip { text: iconButton.tip }
     }
 }

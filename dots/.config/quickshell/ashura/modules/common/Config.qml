@@ -284,10 +284,6 @@ Singleton {
                 property list<string> extraSources: []
             }
 
-            property JsonObject launcher: JsonObject {
-                property list<string> pinnedApps: ["firefox", "spotify-launcher", "code", "foot", "thunar", "vesktop", "steam"] // Ashura: the launcher grid; + adds, right click removes
-            }
-
             property JsonObject light: JsonObject {
                 property JsonObject night: JsonObject {
                     property bool automatic: true

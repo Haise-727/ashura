@@ -40,7 +40,74 @@ RippleButton {
     property int buttonHorizontalPadding: 10
     property int buttonVerticalPadding: 6
     property bool keyboardDown: false
-    readonly property bool selected: (root.hovered || root.focus)
+    readonly property bool selected: root.focus || ListView.isCurrentItem
+    readonly property bool hold: entry?.hold ?? false
+    property real holdProgress: 0
+    property string heldKey: ""
+
+    function fire() {
+        if (!(root.entry?.keepOpen ?? false)) GlobalStates.overviewOpen = false;
+        root.itemExecute();
+    }
+    // Enter or the mouse going down and up again. A held entry only runs once
+    // its bar has filled.
+    function press() {
+        if (root.hold) {
+            root.heldKey = root.entry.entryKey;
+            holdAnimation.restart();
+        } else root.fire();
+    }
+    function release() {
+        if (!root.hold) return;
+        holdAnimation.stop();
+        root.holdProgress = 0;
+    }
+    onDownChanged: if (root.hold) root.down ? root.press() : root.release()
+    required property int index
+
+    // The selection follows the mouse only when the mouse itself moves, so a
+    // list that opens under a resting pointer does not change what Enter runs.
+    HoverHandler {
+        onPointChanged: {
+            const view = root.ListView.view;
+            if (!hovered || !view) return;
+            const at = point.scenePosition;
+            const last = view.pointerAt;
+            view.pointerAt = Qt.point(at.x, at.y);
+            if (last.x >= 0 && (Math.abs(at.x - last.x) > 1 || Math.abs(at.y - last.y) > 1))
+                view.currentIndex = root.index;
+        }
+    }
+    function runNamed(name) {
+        root.entry.actions.find(action => action.name == Translation.tr(name))?.execute();
+    }
+
+    // A hold must not outlive the key: the release can get lost when the
+    // selection moves, the row is reused or the search closes.
+    readonly property bool current: ListView.isCurrentItem
+    onCurrentChanged: if (!current) root.release()
+    onEntryChanged: if (root.entry?.entryKey !== root.heldKey) root.release()
+    Connections {
+        target: GlobalStates
+        function onOverviewOpenChanged() { root.release(); }
+    }
+
+    NumberAnimation {
+        id: holdAnimation
+        target: root
+        property: "holdProgress"
+        from: 0; to: 1
+        duration: 800
+        onFinished: { root.holdProgress = 0; root.fire(); }
+    }
+
+    Rectangle {
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: root.horizontalMargin }
+        width: (parent.width - root.horizontalMargin * 2) * root.holdProgress
+        visible: root.holdProgress > 0
+        radius: root.buttonRadius
+        color: ColorUtils.transparentize(Appearance.colors.colError, 0.45)
+    }
 
     implicitHeight: rowLayout.implicitHeight + root.buttonVerticalPadding * 2
     implicitWidth: rowLayout.implicitWidth + root.buttonHorizontalPadding * 2
@@ -48,41 +115,19 @@ RippleButton {
     colBackground: (root.down || root.keyboardDown) ? Appearance.colors.colPrimaryContainerActive : 
         (selected ? Appearance.colors.colPrimaryContainer : 
         ColorUtils.transparentize(Appearance.colors.colPrimaryContainer, 1))
-    colBackgroundHover: Appearance.colors.colPrimaryContainer
+    colBackgroundHover: root.colBackground
     colRipple: Appearance.colors.colPrimaryContainerActive
     property color colForeground: selected ? Appearance.colors.colOnPrimaryContainer : Appearance.m3colors.m3onSurface
 
     readonly property string highlightPrefix: `<u><font color="${Appearance.colors.colPrimary}">`
     readonly property string highlightSuffix: `</font></u>`
-    // Note that this highlighting is independent from the search
-    // It's close, but does not accurately represent how the fuzzy algorithm works
+    // Underline the stretch of the name that was typed.
     function highlightContent(content, query) {
-        if (!query || query.length === 0 || content == query || fontType === "monospace")
-            return StringUtils.escapeHtml(content);
-
-        let contentLower = content.toLowerCase();
-        let queryLower = query.toLowerCase();
-
-        let result = "";
-        let lastIndex = 0;
-        let qIndex = 0;
-
-        for (let i = 0; i < content.length && qIndex < query.length; i++) {
-            if (contentLower[i] === queryLower[qIndex]) {
-                // Add non-highlighted part (escaped)
-                if (i > lastIndex)
-                    result += StringUtils.escapeHtml(content.slice(lastIndex, i));
-                // Add highlighted character (escaped)
-                result += root.highlightPrefix + StringUtils.escapeHtml(content[i]) + root.highlightSuffix;
-                lastIndex = i + 1;
-                qIndex++;
-            }
-        }
-        // Add the rest of the string (escaped)
-        if (lastIndex < content.length)
-            result += StringUtils.escapeHtml(content.slice(lastIndex));
-
-        return result;
+        const at = query && fontType !== "monospace" ? content.toLowerCase().indexOf(query.toLowerCase()) : -1;
+        if (at < 0 || content.length === query.length) return StringUtils.escapeHtml(content);
+        return StringUtils.escapeHtml(content.slice(0, at)) + root.highlightPrefix
+            + StringUtils.escapeHtml(content.slice(at, at + query.length)) + root.highlightSuffix
+            + StringUtils.escapeHtml(content.slice(at + query.length));
     }
     property string displayContent: highlightContent(root.itemName, root.query)
 
@@ -103,27 +148,23 @@ RippleButton {
         anchors.rightMargin: root.horizontalMargin
     }
 
-    onClicked: {
-        GlobalStates.overviewOpen = false
-        root.itemExecute()
-    }
+    onClicked: if (!root.hold) root.fire()
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Delete && event.modifiers === Qt.ShiftModifier) {
-            const deleteAction = root.entry.actions.find(action => action.name == Translation.tr("Delete"));
-
-            if (deleteAction) {
-                deleteAction.execute()
-            }
+            root.runNamed("Delete")
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.keyboardDown = true
-            root.clicked()
             event.accepted = true;
+            if (event.isAutoRepeat) return;
+            root.keyboardDown = true
+            root.press()
         }
     }
     Keys.onReleased: (event) => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.keyboardDown = false
             event.accepted = true;
+            if (event.isAutoRepeat) return;
+            root.keyboardDown = false
+            root.release()
         }
     }
 
@@ -235,10 +276,37 @@ RippleButton {
                     Layout.fillWidth: true
                     entry: root.cliphistRawString
                     maxWidth: contentColumn.width
-                    maxHeight: 140
+                    maxHeight: 90
                     blur: root.blurImage
                 }
             }
+        }
+
+        // Where it is from and its keys, quietly
+        StyledText {
+            Layout.fillWidth: false
+            Layout.maximumWidth: 220
+            elide: Text.ElideMiddle
+            visible: text.length > 0
+            text: [root.selected || LauncherSearch.menuPath !== "" ? "" : root.entry?.group ?? "", root.entry?.hint ?? ""].filter(x => x).join("   ")
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: root.selected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
+        }
+
+        // A switch shows where it stands
+        MaterialSymbol {
+            visible: (root.entry?.checkedState ?? -1) >= 0
+            text: root.entry?.checkedState === 1 ? "toggle_on" : "toggle_off"
+            fill: root.entry?.checkedState === 1 ? 1 : 0
+            iconSize: 30
+            color: root.entry?.checkedState === 1 && !root.selected ? Appearance.colors.colPrimary : root.colForeground
+        }
+
+        MaterialSymbol {
+            visible: root.entry?.folder ?? false
+            text: "chevron_right"
+            iconSize: 22
+            color: root.colForeground
         }
 
         // Action text
@@ -253,6 +321,7 @@ RippleButton {
         }
 
         RowLayout {
+            visible: root.selected
             Layout.alignment: Qt.AlignTop
             Layout.topMargin: root.buttonVerticalPadding
             Layout.bottomMargin: -root.buttonVerticalPadding // Why is this necessary? Good question.

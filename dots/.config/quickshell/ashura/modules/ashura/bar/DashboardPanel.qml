@@ -10,6 +10,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import Quickshell.Services.Mpris
 import Quickshell.Services.UPower
 import Qt5Compat.GraphicalEffects
@@ -38,6 +39,16 @@ HoverPanel {
     contentHeight: 540
 
     property int tab: 0
+    // Search can open a tab; only the panel on the focused screen answers.
+    Connections {
+        target: GlobalStates
+        function onDashboardRequested(tab) {
+            if (Hyprland.monitorFor(root.screen)?.id !== Hyprland.focusedMonitor?.id) return;
+            // Asking for the tab already on screen puts the panel away.
+            root.pinned = !(root.pinned && root.tab === tab);
+            root.tab = tab;
+        }
+    }
     FileView { id: hostFile; path: "/etc/hostname" }
 
     // CPU/GPU/disks/network for the Performance tab (scripts/ashura/sysstats.py),

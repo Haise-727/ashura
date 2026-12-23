@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Drives search and the menu in a nested Hyprland session and checks what comes
+out: typed queries, menu navigation, a switch flipping in place, hold to run,
+odd input. Needs wtype, and QA_RUN set to a command that runs its arguments
+inside that session (never point it at your live desktop: it types and toggles).
+
+    QA_RUN=~/ricelab/in.sh ashura/qa/search_qa.py [screenshot-dir]
+"""
+import json, os, shlex, subprocess, sys, tempfile, time
+
+RUN = os.environ.get("QA_RUN")
+if not RUN:
+    sys.exit(__doc__)
+RUN = shlex.split(os.path.expanduser(RUN))
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
+failed = []
+total = 0
+
+
+def run(*args):
+    return subprocess.run(RUN + list(args), capture_output=True, text=True).stdout.rstrip("\n")
+
+
+def ipc(*args):
+    return run("qs", "-c", "ashura", "ipc", "call", "search", *args)
+
+
+def rows():
+    out = ipc("rows")
+    return [] if out in ("", "closed") else [line.split("\t") for line in out.split("\n")]
+
+
+def names():
+    return [r[0] for r in rows()]
+
+
+def wait_for(test, seconds=3.0):
+    end = time.time() + seconds
+    while True:
+        value = test()
+        if value or time.time() > end:
+            return value
+        time.sleep(0.15)
+
+
+def check(name, ok, detail=""):
+    global total
+    total += 1
+    if not ok:
+        failed.append(name)
+        print(f"FAIL {name} {detail}")
+
+
+def key(name):
+    run("wtype", "-k", name)
+    time.sleep(0.25)
+
+
+def type_(text):
+    run("wtype", "-d", "20", "--", text)
+
+
+def clear():
+    run("wtype", "-M", "ctrl", "-k", "a", "-m", "ctrl", "-k", "BackSpace")
+    time.sleep(0.3)
+
+
+def shot(name):
+    if SHOTS:
+        time.sleep(0.6)
+        run("grim", os.path.join(os.path.abspath(SHOTS), name + ".png"))
+
+
+def fresh():
+    if ipc("rows") != "closed":
+        ipc("close")
+        time.sleep(0.8)
+    ipc("open")
+    time.sleep(1.5)
+
+
+def first(query, *want, label=None):
+    type_(query)
+    ok = wait_for(lambda: names()[:1] and names()[0] in want)
+    check(label or f"first row for {query!r}", ok, f"got {names()[:4]}")
+    shot("q_" + "".join(c if c.isalnum() else "_" for c in query))
+    clear()
+
+
+fresh()
+check("empty box has no rows", rows() == [])
+first("reco", "Record a region")
+first("lens", "Google Lens")
+first("keys", "Keybind list")
+first("terminal", "kitty")
+first("wallpap", "Pick a wallpaper")
+first("brightness", "Set the brightness")
+first("volume 40", "Set volume to 40%")
+first("45*12", "540")
+first("shut", "Shut down")
+
+type_("5 km to miles")
+check("units answer is one number", wait_for(lambda: names()[:1] and names()[0].endswith("mi") and "+" not in names()[0]), str(names()[:2]))
+clear()
+type_("zzqxv")
+check("nonsense only offers the web", wait_for(lambda: [r[1] for r in rows()] == ["Search the web"]), str(rows()))
+clear()
+type_("     ")
+time.sleep(0.6)
+check("blank input has no rows", rows() == [], str(rows()))
+clear()
+type_("\"'`$(x) \\ <b>& 日本語")
+check("odd characters stay text", wait_for(lambda: [r[1] for r in rows()] == ["Search the web"]), str(rows()))
+clear()
+type_("a" * 200)
+check("long input answers", wait_for(lambda: len(rows()) == 1), str(len(rows())))
+clear()
+type_(">fire")
+check("> keeps to apps", wait_for(lambda: names()[:1] == ["Firefox"]), str(names()))
+clear()
+
+# The menu, by keyboard only.
+ipc("close")
+time.sleep(0.8)
+ipc("menu", "root")
+top = wait_for(lambda: len(names()) > 5 and names())
+check("menu shows its folders", top and {"Capture", "Toggles", "System", "Settings"} <= set(top), str(top))
+shot("menu_root")
+for _ in range(top.index("Toggles") if top else 0):
+    key("Down")
+key("Return")
+check("Enter opens a folder", wait_for(lambda: "Do not disturb" in names()), str(names()[:4]))
+check("switches say where they stand", all(r[2] in ("0", "1") for r in rows()), str(rows()[:3]))
+before = dict((r[0], r[2]) for r in rows())["Do not disturb"]
+for _ in range(names().index("Do not disturb")):
+    key("Down")
+key("Return")
+check("a switch flips and the menu stays",
+      wait_for(lambda: dict((r[0], r[2]) for r in rows()).get("Do not disturb") not in (None, before)))
+key("Return")  # the selection stayed on the row, so this puts it back
+check("and flips back", wait_for(lambda: dict((r[0], r[2]) for r in rows()).get("Do not disturb") == before))
+key("BackSpace")
+check("Backspace goes up", wait_for(lambda: "Capture" in names()), str(names()[:4]))
+type_("night")
+check("typing filters the level", wait_for(lambda: "Night light" in names()[:2]), str(names()))
+clear()
+ipc("menu", "root")
+check("asking again closes", wait_for(lambda: ipc("rows") == "closed"))
+
+# Hold to run, on a harmless entry of its own. Never hold a real power row.
+menu = os.path.expanduser(run("sh", "-c", 'echo "$HOME/.config/ashura/menu.json"'))
+flag = os.path.join(tempfile.mkdtemp(), "held")
+had = open(menu).read() if os.path.exists(menu) else None
+try:
+    os.makedirs(os.path.dirname(menu), exist_ok=True)
+    with open(menu, "w") as f:
+        json.dump({"system.qahold": {"label": "Qahold probe", "icon": "science", "hold": True,
+                                     "words": ["qahold"], "action": "sh:touch " + shlex.quote(flag)}}, f)
+    time.sleep(1.0)
+    fresh()
+    type_("qahold")
+    check("own entries are searched", wait_for(lambda: names()[:1] == ["Qahold probe"]), str(names()[:3]))
+    time.sleep(0.5)
+    run("wtype", "-P", "Return", "-s", "250", "-p", "Return")
+    time.sleep(1.2)
+    check("a tap does not run a held entry", not os.path.exists(flag) and ipc("rows") != "closed")
+    run("wtype", "-P", "Return", "-s", "350", "-k", "Down", "-s", "800", "-p", "Return")
+    time.sleep(1.0)
+    check("moving away cancels the hold", not os.path.exists(flag))
+    key("Up")
+    run("wtype", "-P", "Return", "-s", "1300", "-p", "Return")
+    check("a full hold runs it", wait_for(lambda: os.path.exists(flag)))
+finally:
+    if had is None:
+        os.remove(menu)
+    else:
+        with open(menu, "w") as f:
+            f.write(had)
+
+ipc("close")
+print(f"{total - len(failed)}/{total} passed")
+sys.exit(1 if failed else 0)

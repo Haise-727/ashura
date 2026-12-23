@@ -65,8 +65,9 @@ RowLayout {
         implicitHeight: 40
         focus: GlobalStates.overviewOpen
         font.pixelSize: Appearance.font.pixelSize.small
-        placeholderText: Translation.tr("Search, calculate or run")
-        implicitWidth: root.searchingText == "" ? Appearance.sizes.searchWidthCollapsed : Appearance.sizes.searchWidth
+        placeholderText: LauncherSearch.menuPath === "" ? Translation.tr("Search, calculate or run")
+            : Translation.tr("Search in %1").arg(LauncherSearch.menuTitle)
+        implicitWidth: root.searchingText == "" && LauncherSearch.menuPath === "" ? Appearance.sizes.searchWidthCollapsed : Appearance.sizes.searchWidth
 
         Behavior on implicitWidth {
             id: searchWidthBehavior
@@ -80,24 +81,42 @@ RowLayout {
 
         onTextChanged: LauncherSearch.query = text
 
-        onAccepted: {
-            if (appResults.count > 0) {
-                // Get the first visible delegate and trigger its click
-                let firstItem = appResults.itemAtIndex(0);
-                if (firstItem && firstItem.clicked) {
-                    firstItem.clicked();
+        function move(by) {
+            if (appResults.count === 0) return;
+            appResults.currentIndex = (appResults.currentIndex + by + appResults.count) % appResults.count;
+        }
+
+        // Enter, the arrows and Tab work from the box, so it never loses focus.
+        Keys.onPressed: event => {
+            const item = appResults.currentItem;
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                event.accepted = true;
+                if (!event.isAutoRepeat) item?.press();
+            } else if (event.key === Qt.Key_Down || (event.key === Qt.Key_N && event.modifiers & Qt.ControlModifier)) {
+                event.accepted = true;
+                searchInput.move(1);
+            } else if (event.key === Qt.Key_Up || (event.key === Qt.Key_P && event.modifiers & Qt.ControlModifier)) {
+                event.accepted = true;
+                searchInput.move(-1);
+            } else if (event.key === Qt.Key_Backspace && searchInput.text === "" && LauncherSearch.menuPath !== "") {
+                event.accepted = true;
+                LauncherSearch.menuUp();
+            } else if (event.key === Qt.Key_Delete && event.modifiers & Qt.ShiftModifier) {
+                event.accepted = true;
+                item?.runNamed("Delete");
+            } else if (event.key === Qt.Key_Tab) {
+                event.accepted = true;
+                if (!item) return;
+                if (item.entry.folder) item.fire();
+                else {
+                    searchInput.text = item.entry.name;
+                    searchInput.cursorPosition = searchInput.text.length;
                 }
             }
         }
-
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Tab) {
-                if (LauncherSearch.results.length === 0) return;
-                const tabbedText = LauncherSearch.results[0].name;
-                LauncherSearch.query = tabbedText;
-                searchInput.text = tabbedText;
-                event.accepted = true;
-            }
+        Keys.onReleased: event => {
+            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !event.isAutoRepeat)
+                appResults.currentItem?.release();
         }
     }
 

@@ -27,6 +27,16 @@ QtObject {
     property string genericName: ""
     property list<string> keywords: []
 
+    // Ashura search and menu (services/SearchIndex)
+    property string entryId: ""
+    property string entryKey: name
+    property string group: ""       // shown dim at the right: where it is from
+    property string hint: ""        // its keybind
+    property int checkedState: -1   // -1 not a switch, 0 off, 1 on
+    property bool keepOpen: false   // search stays up after running it
+    property bool hold: false       // Enter has to be held
+    property bool folder: false     // opens a menu level
+
     // Extra stuff to allow for more flexibility
     property string category: type
 }

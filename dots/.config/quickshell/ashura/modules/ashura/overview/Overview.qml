@@ -43,6 +43,7 @@ Scope {
             function onOverviewOpenChanged() {
                 if (!GlobalStates.overviewOpen) {
                     searchWidget.disableExpandAnimation();
+                    LauncherSearch.menuPath = "";
                     overviewScope.dontAutoCancelSearch = false;
                     GlobalFocusGrab.dismiss();
                 } else {
@@ -50,6 +51,7 @@ Scope {
                         searchWidget.cancelSearch();
                     }
                     GlobalFocusGrab.addDismissable(panelWindow);
+                    Cockpit.refresh();
                 }
             }
         }
@@ -127,21 +129,7 @@ Scope {
                 active: GlobalStates.overviewOpen && (Config?.options.overview.enable ?? true)
                 sourceComponent: OverviewWidget {
                     screen: panelWindow.screen
-                    visible: (panelWindow.searchingText == "")
-                }
-            }
-
-            // Ashura: the app grid under the workspaces (layout C). Typing
-            // swaps both for the search results.
-            Loader {
-                id: appGridLoader
-                Layout.row: 2
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 14
-                active: GlobalStates.overviewOpen
-                visible: panelWindow.searchingText == ""
-                sourceComponent: AppGrid {
-                    gridWidth: Math.max(900, overviewLoader.item?.implicitWidth ?? 1200)
+                    visible: (panelWindow.searchingText == "" && LauncherSearch.menuPath === "")
                 }
             }
         }
@@ -180,6 +168,25 @@ Scope {
         GlobalStates.overviewOpen = true;
     }
 
+    // Ashura: the menu is this search, opened on a level of its tree.
+    function toggleMenu(path) {
+        if (GlobalStates.overviewOpen && LauncherSearch.menuPath !== ""
+                && (path === "root" || path === LauncherSearch.menuPath)) {
+            GlobalStates.overviewOpen = false;
+            return;
+        }
+        overviewScope.dontAutoCancelSearch = true;
+        panelWindow.setSearchingText("");
+        LauncherSearch.menuPath = path || "root";
+        GlobalStates.overviewOpen = true;
+    }
+
+    GlobalShortcut {
+        name: "searchMenu"
+        description: "Opens the menu"
+        onPressed: overviewScope.toggleMenu("root")
+    }
+
     GlobalShortcut {
         name: "cockpitPicker"
         description: "Opens the cockpit picker"
@@ -206,6 +213,15 @@ Scope {
         }
         function clipboardToggle() {
             overviewScope.toggleClipboard();
+        }
+        // What the list holds right now, one row per line: name, group, state.
+        // ashura/qa/search_qa.py reads it.
+        function rows(): string {
+            if (!GlobalStates.overviewOpen) return "closed";
+            return (LauncherSearch.results ?? []).map(r => [r.name, r.group, r.checkedState].join("\t")).join("\n");
+        }
+        function menu(path: string): void {
+            overviewScope.toggleMenu(path);
         }
     }
 

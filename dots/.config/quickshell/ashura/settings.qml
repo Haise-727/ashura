@@ -47,9 +47,9 @@ ApplicationWindow {
         { group: Translation.tr("Look"), name: Translation.tr("Wallpapers"), icon: "wallpaper",
           about: Translation.tr("Wallpaper folders and how a change is drawn"),
           component: "modules/settings/WallpapersConfig.qml" },
-        { group: Translation.tr("Features"), name: Translation.tr("Launcher"), icon: "apps",
-          about: Translation.tr("Your apps, search, the workspace overview, the cheat sheet"),
-          component: "modules/settings/LauncherConfig.qml" },
+        { group: Translation.tr("Features"), name: Translation.tr("Search"), icon: "search",
+          about: Translation.tr("Search and menu, the workspace overview, the cheat sheet"),
+          component: "modules/settings/SearchConfig.qml" },
         { group: Translation.tr("Features"), name: Translation.tr("Music"), icon: "graphic_eq",
           about: Translation.tr("Players, sources, Spotify, visualizers, song recognition"),
           component: "modules/settings/MusicConfig.qml" },
@@ -112,7 +112,28 @@ ApplicationWindow {
     onClosing: Qt.quit()
     title: "Ashura Settings"
 
+    // Search opens a page, and a section on it: ASHURA_SETTINGS_PAGE / _SECTION.
+    readonly property string wantedSection: Quickshell.env("ASHURA_SETTINGS_SECTION") ?? ""
+    function showSection(page) {
+        if (!root.wantedSection || !page) return;
+        const find = item => {
+            if (item.title === Translation.tr(root.wantedSection) && item.contentData !== undefined) return item;
+            for (const child of item.children) {
+                const hit = find(child);
+                if (hit) return hit;
+            }
+            return null;
+        };
+        const section = find(page.contentItem);
+        if (section)
+            page.contentY = Math.max(0, Math.min(section.mapToItem(page.contentItem, 0, 0).y - 8,
+                page.contentHeight - page.height));
+    }
+    Timer { id: sectionTimer; interval: 350; onTriggered: root.showSection(pageLoader.item) }
+
     Component.onCompleted: {
+        root.currentPage = Math.max(0, Math.min(root.pages.length - 1, Number(Quickshell.env("ASHURA_SETTINGS_PAGE") || 0)))
+        sectionTimer.start()
         MaterialThemeLoader.reapplyTheme()
         Config.readWriteDelay = 0 // Settings app always only sets one var at a time so delay isn't needed
     }
@@ -383,7 +404,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 active: Config.ready
-                Component.onCompleted: source = root.pages[0].component
+                Component.onCompleted: source = root.pages[root.currentPage].component
 
                 Connections {
                     target: root

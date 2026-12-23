@@ -17,6 +17,7 @@ Singleton {
     property bool oskOpen: false
     property bool overlayOpen: false
     property bool overviewOpen: false
+    signal dashboardRequested(int tab)   // Ashura: search opens a dashboard tab
     property bool regionSelectorOpen: false
     property bool searchOpen: false
     property bool screenLocked: false

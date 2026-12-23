@@ -35,7 +35,7 @@ notifications and the Docker line.</sub></td>
 </tr>
 <tr>
 <td><img src="ashura/screenshots/overview.webp" alt="Overview and search"><br>
-<sub>Tap Super: search, the overview of every workspace, and your apps.</sub></td>
+<sub>Tap Super: search, the overview of every workspace.</sub></td>
 <td><img src="ashura/screenshots/player.webp" alt="The music player"><br>
 <sub>The full player: YouTube, Spotify, local files and radio, with a real
 queue.</sub></td>
@@ -82,6 +82,7 @@ queue.</sub></td>
 | Key | Does |
 |---|---|
 | Super (tap) | Search and the overview |
+| Super+G | The menu: the same things as a tree |
 | Super+Space | Pick a cockpit (repo) |
 | Super+D | Into the cockpit and back out |
 | Ctrl+Super+D | Close the repo on stage |
@@ -92,7 +93,6 @@ queue.</sub></td>
 | Super+Backspace | Close a window |
 | Super+Shift+D | Maximize |
 | Super+R | Browser |
-| Super+Shift+T | Translate what is on screen |
 | Ctrl+Super+Left or Right, Super+scroll, 3 finger swipe | Next or previous workspace, staying inside the current group |
 | Volume keys | Steps of 5%, up to 200% |
 | Super+I | Settings |
@@ -158,23 +158,46 @@ lock drops the lock screen.
 - A crashed lock screen fixes itself: within a few seconds a plain password
   prompt (hyprlock) takes over. Type your password and the shell comes back.
 
+## Search and menu
+
+Tap **Super** and type what you want. Nothing needs a symbol.
+
+- **Apps, actions and switches**, by their name or by what you would call them:
+  `terminal`, `record`, `lens`, `keys`, `wallpaper`. A switch shows whether it
+  is on, and flips without closing the list. Rows with a key binding show it.
+- **Settings**: every page and section, opened at that spot.
+- **Open windows**, and **files** in your home folder (hidden ones left out).
+- **Values**: `volume 40`, `brightness 60`, `timer 10m`, `accent #7aa2f7`,
+  `remind friday 6pm call home`.
+- **Sums and units**: `45*12`, `5 km to miles`. Enter copies the answer.
+- The web is always the last row.
+
+**Super+G** shows the same things as a menu you walk with the arrows: Enter
+opens a folder, Backspace goes back, and typing filters the level you are on.
+
+Shut down, restart and log out run only while Enter is held. The eye on a row
+hides it from search, and Settings, Search brings it back.
+
+Symbols still narrow the list: `;` clipboard, `:` emoji, `>` apps, `$` command,
+`?` web, `=` sums, `/` your scripts.
+
+Your own entries go in `~/.config/ashura/menu.json`, laid over the shipped
+[menu.json](dots/.config/quickshell/ashura/assets/ashura/menu.json):
+
+```json
+{
+  "my": { "label": "Mine", "icon": "star" },
+  "my.youtube": { "label": "YouTube", "words": ["yt"], "icon": "smart_display",
+                  "action": "sh:xdg-open https://youtube.com" },
+  "app:org.kde.okular": { "words": ["textbooks"] }
+}
+```
+
 ## Agenda
 
 Deadlines and to-dos live in `~/.config/ashura/agenda.json`, one list for the
 whole shell: the dashboard calendar shows and edits it, and anything else
 (a checklist, reminders) can read and write the same file.
-
-## Screen translator
-
-Super+Shift+T reads the text on screen and translates it in place. It uses
-Google Cloud, so it needs a key of your own:
-
-1. In a Google Cloud project, enable the **Cloud Vision API** and the **Cloud
-   Translation API**.
-2. Create a service account with access to both, then create a JSON key for it.
-3. Press Super+Shift+T, paste the whole JSON into the key box and confirm.
-
-The key is kept in your system keyring (as "Ashura Safe Storage"), not in a file.
 
 ## Booru
 
