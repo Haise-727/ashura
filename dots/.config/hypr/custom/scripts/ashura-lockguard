@@ -35,15 +35,23 @@ ours() {
     done
     return 1
 }
-# The shell is any live qs/quickshell process of this session that is not the
-# settings app. NOT matched on "qs -c ashura": after a hot reload Quickshell shows
-# up as plain "/usr/bin/quickshell", and matching the old name made this guard
-# start a second shell (two bars, 2026-11-09).
+# The shell is any live qs/quickshell process of this session that is not one of
+# the apps (settings, games). NOT matched on "qs -c ashura": after a hot reload
+# Quickshell shows up as plain "/usr/bin/quickshell", and matching the old name
+# made this guard start a second shell (two bars, 2026-11-09). An app that
+# crashed is relaunched without its arguments too, so Quickshell is asked which
+# processes are apps.
+app_pids() {
+    timeout 3 qs list --all 2>/dev/null |
+        awk '/Process ID:/{p=$3} /Config path: .*\/(settings|games)\.qml$/{print p}'
+}
 shell_running() {
-    local p
+    local p apps
+    apps=" $(app_pids | tr '\n' ' ') "
     for p in $(pgrep -x 'qs|quickshell'); do
+        [[ $apps == *" $p "* ]] && continue
         grep -q '^Z' <(awk '{print $3}' "/proc/$p/stat" 2>/dev/null) && continue   # zombie
-        tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'settings.qml' && continue
+        tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qE '(settings|games)\.qml' && continue
         ours "$p" && return 0
     done
     return 1
