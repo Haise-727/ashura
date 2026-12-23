@@ -65,6 +65,7 @@ RowLayout {
         implicitHeight: 40
         focus: GlobalStates.overviewOpen
         font.pixelSize: Appearance.font.pixelSize.small
+        echoMode: LauncherSearch.menuPath.startsWith("wifipass:") ? TextInput.Password : TextInput.Normal
         placeholderText: LauncherSearch.menuPath === "" ? Translation.tr("Search, calculate or run")
             : Translation.tr("Search in %1").arg(LauncherSearch.menuTitle)
         implicitWidth: root.searchingText == "" && LauncherSearch.menuPath === "" ? Appearance.sizes.searchWidthCollapsed : Appearance.sizes.searchWidth

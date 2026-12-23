@@ -152,6 +152,12 @@ Singleton {
         }
     }
 
+    // The list itself, after a change made somewhere else.
+    function refresh() {
+        getNetworks.running = true;
+        root.update();
+    }
+
     // Status update
     function update() {
         updateConnectionType.startCheck();

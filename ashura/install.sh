@@ -65,6 +65,7 @@ PKGS=(
     hyprlock                                        # lock guard's fallback locker
     libqalculate                                    # math in search
     fd                                              # file search
+    zbar qrencode                                   # QR codes: read and make
     tesseract tesseract-data-eng                    # OCR screenshot bind
     hyprsunset                                      # night light toggle
     pavucontrol-qt                                  # volume mixer app

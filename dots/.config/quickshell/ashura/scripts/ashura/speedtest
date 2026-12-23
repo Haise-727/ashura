@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Ashura: speedtest net | disk
+if [ "$1" = disk ]; then
+    file=$(mktemp -p "${XDG_CACHE_HOME:-$HOME/.cache}" speedtest-XXXXXX)
+    # random data: a filesystem that compresses would make zeros look fast
+    block=$(mktemp -p /dev/shm speedtest-XXXXXX)
+    trap 'rm -f "$file" "$block"' EXIT
+    head -c 64M /dev/urandom > "$block"
+    echo "Writing 1 GiB in your home folder..."
+    for _ in $(seq 16); do cat "$block"; done |
+        LANG=C dd of="$file" bs=1M iflag=fullblock oflag=direct conv=fsync 2>&1 | tail -1
+    echo "Reading it back..."
+    LANG=C dd if="$file" of=/dev/null bs=1M iflag=direct 2>&1 | tail -1
+else
+    # Cloudflare's test server; it sees your address, as any site does.
+    server=https://speed.cloudflare.com
+    mbit() { awk -v b="$1" 'BEGIN { printf "%.1f Mbit/s\n", b * 8 / 1000000 }'; }
+    echo -n "Delay:    "; curl -s -o /dev/null -w '%{time_connect}\n' "$server/__down?bytes=0" | awk '{ printf "%.0f ms\n", $1 * 1000 }'
+    echo -n "Download: "; mbit "$(curl -s --max-time 20 -o /dev/null -w '%{speed_download}' "$server/__down?bytes=50000000")"
+    echo -n "Upload:   "; mbit "$(head -c 20000000 /dev/zero | curl -s --max-time 20 -o /dev/null -w '%{speed_upload}' --data-binary @- "$server/__up")"
+fi

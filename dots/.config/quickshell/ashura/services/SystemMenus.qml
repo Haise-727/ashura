@@ -50,7 +50,49 @@ Singleton {
             else if (path === "packages.remove") installedProc.running = true;
             else if (path.startsWith("package:")) { root.details = ({}); infoProc.running = false; infoProc.command = [root.pkgScript, "--info", path.slice(8)]; infoProc.running = true; }
             else if (path === "find.reminders") agenda.reload();
+            else if (path === "apps-own.remove") madeProc.running = true;
+            else if (path === "style.cursor" || path === "style.icons") themeProc.running = true;
         }
+    }
+
+    // ------------------------------------------------------------- jobs
+    // A change that keeps the list open: its row says what is happening, and
+    // afterwards how it went, so you can see it and try again.
+    property var job: ({ id: "", state: "", why: "" })  // state: busy, ok, failed
+    Process {
+        id: jobProc
+        property string ident
+        property string input
+        property var after
+        environment: ({ LANG: "C", LC_ALL: "C" })
+        stdinEnabled: true
+        onStarted: { if (input) write(input + "\n"); input = ""; stdinEnabled = false; }
+        stdout: StdioCollector { id: jobOut }
+        onExited: code => {
+            const last = jobOut.text.trim().split("\n").pop().replace(/^Error:\s*/, "");
+            root.job = { id: jobProc.ident, state: code === 0 ? "ok" : "failed", why: code === 0 ? "" : last };
+            if (jobProc.after) jobProc.after(code === 0);
+            if (!GlobalStates.overviewOpen)
+                Quickshell.execDetached(["notify-send", "-a", "Ashura", code === 0 ? Translation.tr("Done") : Translation.tr("That did not work"), last]);
+        }
+    }
+    // script sees args as $1…; input, if any, arrives on stdin and nowhere else.
+    function start(id, script, args, input, after) {
+        if (jobProc.running) return;
+        root.job = { id: id, state: "busy", why: "" };
+        jobProc.ident = id;
+        jobProc.input = input ?? "";
+        jobProc.after = after ?? null;
+        jobProc.command = ["bash", "-c", `{ ${script}; } 2>&1`, "ashura"].concat(args);
+        jobProc.stdinEnabled = true;
+        jobProc.running = true;
+    }
+    // A row's note and verb while its job runs and after it.
+    function outcome(id, note, verb, doing) {
+        if (root.job.id !== id) return { note: note, verb: verb };
+        if (root.job.state === "busy") return { note: doing, verb: "" };
+        if (root.job.state === "failed") return { note: Translation.tr("did not work: %1").arg(root.job.why), verb: Translation.tr("Try again") };
+        return { note: note, verb: verb };
     }
 
     // ------------------------------------------------------------- Wi-Fi
@@ -61,39 +103,70 @@ Singleton {
         command: ["nmcli", "-g", "NAME", "connection", "show"]
         stdout: StdioCollector { onStreamFinished: root.saved = text.split("\n").filter(x => x) }
     }
+    function refreshWifi() {
+        savedProc.running = true;
+        Network.refresh();
+    }
     function connect(network) {
         const ssid = network.ssid;
-        if (root.saved.indexOf(ssid) >= 0)
-            root.say('nmcli connection up id "$1"', [ssid], Translation.tr("Connected to %1").arg(ssid), Translation.tr("Could not connect to %1").arg(ssid));
-        else if (network.isSecure)
+        const id = `wifi.${ssid}`;
+        const known = root.saved.indexOf(ssid) >= 0;
+        if (!known && network.security.includes("802.1X"))
             SearchIndex.inTerminal(`nmcli --ask device wifi connect ${root.quote(ssid)}`);
+        else if (!known && network.isSecure)
+            LauncherSearch.openDetail(`wifipass:${ssid}`);
         else
-            root.say('nmcli device wifi connect "$1"', [ssid], Translation.tr("Connected to %1").arg(ssid), Translation.tr("Could not connect to %1").arg(ssid));
+            root.start(id, known ? 'nmcli --wait 30 connection up id "$1"' : 'nmcli --wait 30 device wifi connect "$1"', [ssid], "", () => root.refreshWifi());
+    }
+    // The typed password goes to nmcli on stdin, never on a command line.
+    function connectWith(ssid, password) {
+        if (password.length < 8) return;
+        const known = root.saved.indexOf(ssid) >= 0;
+        root.start(`wifi.${ssid}`, known
+            ? 'IFS= read -r pw; printf "802-11-wireless-security.psk:%s\\n" "$pw" | nmcli --wait 30 connection up id "$1" passwd-file /dev/stdin'
+            : 'nmcli --wait 30 --ask device wifi connect "$1" || { nmcli connection delete id "$1" >/dev/null 2>&1; false; }',
+            [ssid], password, () => root.refreshWifi());
+        LauncherSearch.menuUp(); // after the job starts, so the list opens on it
+    }
+    function passwordRows(ssid, typed) {
+        return [root.item("wifipass.go", Translation.tr("Connect to %1").arg(ssid), "key",
+            typed.length >= 8 ? Translation.tr("Connect") : "", () => root.connectWith(ssid, typed),
+            { keep: true, group: typed.length >= 8 ? "" : Translation.tr("type the password, 8 letters or more") })];
     }
     function wifiRows() {
-        return Network.friendlyWifiNetworks.map(n => root.item(`wifi.${n.ssid}`, n.ssid,
-            n.strength > 67 ? "network_wifi" : n.strength > 33 ? "network_wifi_2_bar" : "network_wifi_1_bar",
-            n.active ? Translation.tr("Hold to disconnect") : Translation.tr("Connect"),
-            n.active ? () => Network.disconnectWifiNetwork() : () => root.connect(n),
-            {
-                words: ["wifi", "network"], hold: n.active, checked: n.active ? true : null,
-                group: [n.active ? Translation.tr("connected") : root.saved.indexOf(n.ssid) >= 0 ? Translation.tr("saved") : "",
-                        n.isSecure ? "" : Translation.tr("open"), `${n.strength}%`].filter(x => x).join(" · ")
-            }));
+        const out = [];
+        for (const n of Network.friendlyWifiNetworks) {
+            const id = `wifi.${n.ssid}`;
+            const known = root.saved.indexOf(n.ssid) >= 0;
+            const note = [n.active ? Translation.tr("connected") : known ? Translation.tr("saved") : "",
+                          n.isSecure ? "" : Translation.tr("open"), `${n.strength}%`].filter(x => x).join(" · ");
+            const state = root.outcome(id, note, n.active ? Translation.tr("Hold to disconnect") : Translation.tr("Connect"), Translation.tr("connecting…"));
+            out.push(root.item(id, n.ssid,
+                n.strength > 67 ? "network_wifi" : n.strength > 33 ? "network_wifi_2_bar" : "network_wifi_1_bar",
+                state.verb,
+                n.active ? () => root.start(id, 'nmcli connection down id "$1"', [n.ssid], "", () => root.refreshWifi()) : () => root.connect(n),
+                { words: ["wifi", "network"], keep: true, hold: n.active, checked: n.active ? true : null, group: state.note }));
+            if (known && n.isSecure && root.job.id === id && root.job.state === "failed")
+                out.push(root.item(`wifinew.${n.ssid}`, Translation.tr("Type a new password for %1").arg(n.ssid), "key", Translation.tr("Open"),
+                    () => LauncherSearch.openDetail(`wifipass:${n.ssid}`), { keep: true }));
+        }
+        return out;
     }
 
     // ------------------------------------------------------------- Bluetooth
     function bluetoothRows() {
         const devices = Bluetooth.devices.values.filter(d => d.name && !/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/i.test(d.name));
         return devices.sort((a, b) => (b.connected - a.connected) || (b.paired - a.paired) || a.name.localeCompare(b.name)).map(d => {
-            const verb = d.connected ? Translation.tr("Disconnect") : d.paired ? Translation.tr("Connect") : Translation.tr("Pair");
-            return root.item(`bt.${d.address}`, d.name, d.connected ? "bluetooth_connected" : "bluetooth", verb,
-                () => { if (d.connected) d.disconnect(); else if (d.paired) d.connect(); else d.pair(); },
-                {
-                    words: ["bluetooth", "headphones"], keep: true, checked: d.connected ? true : null,
-                    group: [d.connected ? Translation.tr("connected") : d.paired ? Translation.tr("paired") : Translation.tr("nearby"),
-                            d.batteryAvailable ? `${Math.round(d.battery * 100)}%` : ""].filter(x => x).join(" · ")
-                });
+            const id = `bt.${d.address}`;
+            const note = [d.connected ? Translation.tr("connected") : d.paired ? Translation.tr("paired") : Translation.tr("nearby"),
+                          d.batteryAvailable ? `${Math.round(d.battery * 100)}%` : ""].filter(x => x).join(" · ");
+            const state = d.pairing ? { note: Translation.tr("pairing…"), verb: "" }
+                : root.outcome(id, note, d.connected ? Translation.tr("Disconnect") : d.paired ? Translation.tr("Connect") : Translation.tr("Pair"),
+                               d.connected ? Translation.tr("disconnecting…") : Translation.tr("connecting…"));
+            return root.item(id, d.name, d.connected ? "bluetooth_connected" : "bluetooth", state.verb, () => {
+                if (!d.paired && !d.connected) d.pair();
+                else root.start(id, `bluetoothctl ${d.connected ? "disconnect" : "connect"} "$1" | tee /dev/stderr | grep -qi successful`, [d.address]);
+            }, { words: ["bluetooth", "headphones"], keep: true, checked: d.connected ? true : null, group: state.note });
         });
     }
 
@@ -159,9 +232,12 @@ Singleton {
     function zoneRows(query) {
         const q = query.trim().toLowerCase().replace(/ /g, "_");
         const found = q ? root.zones.filter(z => z.toLowerCase().includes(q)) : [root.zone].concat(root.zones.filter(z => z !== root.zone));
-        return found.slice(0, 30).map(z => root.item(`zone.${z}`, z.replace(/_/g, " "), "schedule", Translation.tr("Use"),
-            () => root.say('timedatectl set-timezone "$1"', [z], Translation.tr("Timezone is now %1").arg(z), Translation.tr("Timezone not changed")),
-            { checked: z === root.zone ? true : null, group: z === root.zone ? Translation.tr("in use") : "" }));
+        return found.slice(0, 30).map(z => {
+            const state = root.outcome(`zone.${z}`, z === root.zone ? Translation.tr("in use") : "", Translation.tr("Use"), Translation.tr("changing…"));
+            return root.item(`zone.${z}`, z.replace(/_/g, " "), "schedule", state.verb,
+                () => root.start(`zone.${z}`, 'timedatectl set-timezone "$1"', [z], "", ok => { if (ok) root.zone = z; }),
+                { keep: true, checked: z === root.zone ? true : null, group: state.note });
+        });
     }
 
     property var dns: ({ name: "", servers: "" })
@@ -183,11 +259,14 @@ Singleton {
             { key: "cloudflare", label: "Cloudflare 1.1.1.1", servers: "1.1.1.1,1.0.0.1" },
             { key: "google", label: "Google 8.8.8.8", servers: "8.8.8.8,8.8.4.4" },
             { key: "quad9", label: "Quad9 9.9.9.9", servers: "9.9.9.9,149.112.112.112" }];
-        return options.map(o => root.item(`dns.${o.key}`, o.label, "dns", Translation.tr("Use"), () => {
-            root.say('nmcli connection modify "$1" ipv4.dns "$2" ipv4.ignore-auto-dns "$3" && nmcli connection up id "$1"',
-                [con, o.servers, o.servers ? "yes" : "no"], Translation.tr("DNS changed"), Translation.tr("DNS not changed"));
-            root.dns = { name: con, servers: o.servers };
-        }, { keep: true, words: ["dns"], checked: root.dns.servers === o.servers ? true : null, group: con }));
+        return options.map(o => {
+            const id = `dns.${o.key}`;
+            const state = root.outcome(id, con, Translation.tr("Use"), Translation.tr("changing…"));
+            return root.item(id, o.label, "dns", state.verb, () => root.start(id,
+                'nmcli connection modify "$1" ipv4.dns "$2" ipv4.ignore-auto-dns "$3" && nmcli --wait 30 connection up id "$1"',
+                [con, o.servers, o.servers ? "yes" : "no"], "", () => dnsProc.running = true),
+                { keep: true, words: ["dns"], checked: root.dns.servers === o.servers ? true : null, group: state.note });
+        });
     }
 
     // ------------------------------------------------------------- packages
@@ -306,6 +385,146 @@ Singleton {
         return out;
     }
 
+    // ------------------------------------------------------------- your own apps
+    readonly property string appScript: Quickshell.shellPath("scripts/ashura/app-maker")
+    property var made: []
+    Process {
+        id: madeProc
+        command: [root.appScript, "list"]
+        stdout: StdioCollector { onStreamFinished: { try { root.made = JSON.parse(text); } catch (e) {} } }
+    }
+    function makeApp(kind, args) {
+        Quickshell.execDetached(["bash", "-c",
+            'if why=$("$0" "$@" 2>&1); then notify-send -a Ashura "Added" "$2 is in your apps"; else notify-send -a Ashura "Not added" "$why"; fi',
+            root.appScript, kind].concat(args));
+    }
+    // "webapp chat chat.example.com", "tui btop", "tui logs journalctl -f"
+    function appRow(query) {
+        const words = query.trim().split(/\s+/);
+        const kind = words.shift().toLowerCase() === "tui" ? "tui" : "web";
+        if (kind === "web" && words.length >= 2) {
+            const address = words.pop();
+            const name = words.join(" ");
+            return root.item("make.web", Translation.tr("Add web app %1").arg(name), "web", Translation.tr("Add"),
+                () => root.makeApp("web", [name, address]), { group: address });
+        }
+        if (kind === "tui" && words.length >= 1) {
+            const name = words[0];
+            const command = words.length > 1 ? words.slice(1) : words;
+            return root.item("make.tui", Translation.tr("Add terminal app %1").arg(name), "terminal", Translation.tr("Add"),
+                () => root.makeApp("tui", [name].concat(command)), { group: command.join(" ") });
+        }
+        return root.item("make.hint", kind === "web" ? Translation.tr("webapp NAME ADDRESS") : Translation.tr("tui NAME COMMAND"),
+            "edit", "", () => {}, { keep: true });
+    }
+    function madeRows() {
+        if (root.made.length === 0) return [root.item("made.none", Translation.tr("Nothing added yet"), "apps", "", () => {}, { keep: true })];
+        return root.made.map(a => root.item(`made.${a.id}`, a.name, a.kind === "web" ? "web" : "terminal", Translation.tr("Hold to remove"),
+            () => { Quickshell.execDetached([root.appScript, "remove", a.id]); root.made = root.made.filter(x => x.id !== a.id); },
+            { keep: true, hold: true, group: a.kind === "web" ? Translation.tr("web app") : Translation.tr("terminal app") }));
+    }
+
+    // ------------------------------------------------------------- files
+    readonly property bool canShare: SearchIndex.programs["localsend"] === true
+    function share(args) { Quickshell.execDetached([Quickshell.shellPath("scripts/ashura/share")].concat(args)); }
+    function installShare() { LauncherSearch.openPackage("localsend-bin"); }
+    function shareRow(id, label, args) {
+        return root.item(id, label, "share", root.canShare ? Translation.tr("Send") : Translation.tr("Install LocalSend first"),
+            () => root.canShare ? root.share(args) : root.installShare(), { keep: !root.canShare });
+    }
+    function kindOf(path) {
+        const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+        if (["mp4", "mkv", "webm", "mov", "avi"].includes(ext)) return "video";
+        if (["png", "jpg", "jpeg", "webp", "avif", "bmp", "tif", "tiff"].includes(ext)) return "picture";
+        if (["mp3", "flac", "wav", "ogg", "m4a", "opus"].includes(ext)) return "sound";
+        return "";
+    }
+    // Everything you can do with one file.
+    function fileRows(path) {
+        const out = [
+            root.item("file.open", Translation.tr("Open"), "open_in_new", Translation.tr("Open"), () => Quickshell.execDetached(["xdg-open", path])),
+            root.item("file.folder", Translation.tr("Open its folder"), "folder_open", Translation.tr("Open"),
+                () => Quickshell.execDetached(["xdg-open", path.slice(0, path.lastIndexOf("/")) || "/"])),
+            root.shareRow("file.share", Translation.tr("Share with LocalSend"), [path]),
+            root.item("file.copy", Translation.tr("Copy its path"), "content_copy", Translation.tr("Copy"), () => { Quickshell.clipboardText = path; })];
+        const convert = (how, label, icon) => out.push(root.item(`convert.${how}`, label, icon, Translation.tr("Convert"),
+            () => Quickshell.execDetached([Quickshell.shellPath("scripts/ashura/convert"), path, how])));
+        const kind = root.kindOf(path);
+        if (kind === "video") {
+            convert("1080p", Translation.tr("MP4, 1080p"), "movie");
+            convert("720p", Translation.tr("MP4, 720p (smaller)"), "movie");
+            convert("gif", Translation.tr("GIF"), "gif_box");
+            convert("mp3", Translation.tr("Only the sound, MP3"), "music_note");
+        } else if (kind === "picture") {
+            convert("jpg", "JPG", "image");
+            convert("png", "PNG", "image");
+            convert("webp", "WebP", "image");
+            convert("half", Translation.tr("Half the size"), "photo_size_select_small");
+        } else if (kind === "sound") {
+            convert("mp3", "MP3", "music_note");
+            convert("flac", "FLAC", "music_note");
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------- looks
+    readonly property var palettes: [
+        ["Nord", "#88c0d0"], ["Gruvbox", "#d79921"], ["Catppuccin", "#cba6f7"], ["Rosé Pine", "#c4a7e7"],
+        ["Tokyo Night", "#7aa2f7"], ["Dracula", "#bd93f9"], ["Everforest", "#a7c080"], ["Kanagawa", "#7e9cd8"],
+        ["Solarized", "#268bd2"], ["Monokai", "#f92672"]]
+    readonly property var schemes: [
+        ["auto", "Automatic"], ["scheme-tonal-spot", "Soft"], ["scheme-neutral", "Muted"], ["scheme-content", "True to the picture"],
+        ["scheme-expressive", "Expressive"], ["scheme-vibrant", "Vibrant"], ["scheme-monochrome", "Black and white"]]
+    function themeRows() {
+        const colour = Config.options.appearance.palette.accentColor.toLowerCase();
+        const script = Directories.wallpaperSwitchScriptPath;
+        const out = [root.item("theme.wallpaper", Translation.tr("Follow the wallpaper"), "wallpaper", Translation.tr("Use"),
+            () => Quickshell.execDetached([script, "--noswitch", "--color", "clear"]), { keep: true, checked: colour === "" ? true : null })];
+        for (const [name, hex] of root.palettes)
+            out.push(root.item(`theme.${name}`, name, "palette", Translation.tr("Use"),
+                () => Quickshell.execDetached([script, "--noswitch", "--color", hex]),
+                { keep: true, words: ["theme", "colour scheme"], checked: colour === hex ? true : null, group: hex }));
+        for (const [type, name] of root.schemes.filter(x => x[0] !== "scheme-vibrant"))
+            out.push(root.item(`scheme.${type}`, Translation.tr("Shades: %1").arg(Translation.tr(name)), "tonality", Translation.tr("Use"), () => {
+                Config.options.appearance.palette.type = type;
+                schemeLater.restart();
+            }, { keep: true, checked: Config.options.appearance.palette.type === type ? true : null }));
+        return out;
+    }
+    // The config is written a moment after it changes; the script reads the file.
+    Timer { id: schemeLater; interval: 400; onTriggered: Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--noswitch"]) }
+
+    property var themes: ({ cursor: [], icons: [], cursorNow: "", iconsNow: "" })
+    Process {
+        id: themeProc
+        command: ["bash", "-c", `for d in /usr/share/icons/* "$HOME"/.local/share/icons/* "$HOME"/.icons/*; do n=\${d##*/}; [ "$n" = default ] && continue
+            [ -d "$d/cursors" ] && echo "cursor $n"; [ -f "$d/index.theme" ] && grep -q '^Directories=' "$d/index.theme" && [ "$n" != hicolor ] && echo "icons $n"; done
+            echo "cursorNow $(gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'")"
+            echo "iconsNow $(gsettings get org.gnome.desktop.interface icon-theme | tr -d "'")"`]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = { cursor: [], icons: [], cursorNow: "", iconsNow: "" };
+                for (const line of text.split("\n")) {
+                    const at = line.indexOf(" ");
+                    const key = line.slice(0, at), name = line.slice(at + 1);
+                    if (key === "cursor" || key === "icons") { if (!found[key].includes(name)) found[key].push(name); }
+                    else if (key) found[key] = name;
+                }
+                root.themes = found;
+            }
+        }
+    }
+    function iconRows(kind) {
+        const now = root.themes[`${kind}Now`];
+        return root.themes[kind].sort().map(name => root.item(`${kind}.${name}`, name.replace(/[-_]/g, " "),
+            kind === "cursor" ? "arrow_selector_tool" : "interests", Translation.tr("Use"), () => {
+                if (kind === "cursor") Quickshell.execDetached([Quickshell.shellPath("scripts/ashura/cursor"), name]);
+                else Quickshell.execDetached(["bash", "-c",
+                    'gsettings set org.gnome.desktop.interface icon-theme "$1"; command -v kwriteconfig6 >/dev/null && kwriteconfig6 --file kdeglobals --group Icons --key Theme "$1"', "ashura", name]);
+                root.themes = Object.assign({}, root.themes, { [`${kind}Now`]: name });
+            }, { keep: true, checked: name === now ? true : null, group: kind === "icons" && name === now ? Translation.tr("new windows use it") : "" }));
+    }
+
     // ------------------------------------------------------------- reminders
     property var reminders: []
     FileView {
@@ -339,10 +558,16 @@ Singleton {
         if (path.startsWith("package:")) return root.packageRows(path.slice(8));
         if (path === "agents") return root.agentRows();
         if (path === "find.reminders") return root.reminderRows();
+        if (path.startsWith("wifipass:")) return root.passwordRows(path.slice(9), query);
+        if (path.startsWith("file:")) return root.fileRows(path.slice(5));
+        if (path === "apps-own.remove") return root.madeRows();
+        if (path === "style.theme") return root.themeRows();
+        if (path === "style.cursor") return root.iconRows("cursor");
+        if (path === "style.icons") return root.iconRows("icons");
         return null;
     }
     // These take the typed text themselves; the others are ranked like any list.
-    function takesQuery(path) { return path === "set.timezone" || path === "packages.install" || path === "packages.remove"; }
+    function takesQuery(path) { return path === "set.timezone" || path === "packages.install" || path === "packages.remove" || path.startsWith("wifipass:"); }
 
     // Devices worth finding straight from search, by their own names.
     function globalRows() {

@@ -171,6 +171,13 @@ Tap **Super** and type what you want. Nothing needs a symbol.
 - **Packages**: `install firefox` searches the repos and the AUR, `remove x`
   what you installed. Enter shows a package's details; installing and removing
   happen in a terminal where you confirm.
+- **Web and terminal apps**: `webapp Chat chat.example.com` or `tui btop` adds
+  one to your apps.
+- **Files**: `share notes` sends a file with LocalSend (install `localsend-bin`
+  from the AUR), `convert clip` turns videos, pictures and sound into other
+  formats without touching the original.
+- **Looks**: colour themes (Nord, Gruvbox, Catppuccin and more), cursor and
+  icon theme. Also QR codes, and internet and disk speed tests.
 - **Agents**: `claude why is my bar slow` starts Claude Code with that question
   (also `codex`, `gemini` and others you have installed; `ask` takes the first).
   In a cockpit it starts in that repo. Add your own in
@@ -183,6 +190,8 @@ Tap **Super** and type what you want. Nothing needs a symbol.
 
 **Super+G** shows the same things as a menu you walk with the arrows: Enter
 opens a folder, Backspace goes back, and typing filters the level you are on.
+
+A network or device you pick stays on screen and says whether it worked.
 
 Shut down, restart and log out run only while Enter is held. The eye on a row
 hides it from search, and Settings, Search brings it back.

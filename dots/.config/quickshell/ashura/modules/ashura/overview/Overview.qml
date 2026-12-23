@@ -219,7 +219,7 @@ Scope {
         // ashura/qa/search_qa.py reads it.
         function rows(): string {
             if (!GlobalStates.overviewOpen) return "closed";
-            return (LauncherSearch.results ?? []).map(r => [r.name, r.group, r.checkedState].join("\t")).join("\n");
+            return (LauncherSearch.results ?? []).map(r => [r.name, r.group || r.status, r.checkedState].join("\t")).join("\n");
         }
         function type(text: string): void {
             overviewScope.dontAutoCancelSearch = true;

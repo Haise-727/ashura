@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Ashura: hand files or the clipboard to LocalSend, which asks who to send to.
+#   share clipboard | share FILE...
+if [ "$1" = clipboard ]; then
+    file=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" clipboard-XXXXXX)
+    case "$(wl-paste --list-types 2>/dev/null)" in
+        *image/png*) wl-paste --type image/png > "$file" && mv "$file" "$file.png" && file="$file.png" ;;
+        *) wl-paste --no-newline > "$file" && mv "$file" "$file.txt" && file="$file.txt" ;;
+    esac
+    [ -s "$file" ] || { notify-send -a Ashura "The clipboard is empty"; exit 1; }
+    set -- "$file"
+fi
+exec setsid localsend "$@" > /dev/null 2>&1

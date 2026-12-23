@@ -1,0 +1,84 @@
+#!/usr/bin/env -S python3 -I
+"""Ashura: turn a website or a terminal program into an app, or remove one.
+
+  app-maker web NAME ADDRESS      opens the site in its own window
+  app-maker tui NAME COMMAND...   runs the command in a terminal of its own
+  app-maker list                  the ones made here, as JSON
+  app-maker remove ID
+
+They are ordinary .desktop files in ~/.local/share/applications.
+"""
+import json, os, re, shutil, sys
+from pathlib import Path
+
+FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
+UNSAFE = re.compile(r'[\n\r"`$\\]')
+
+
+def fail(why):
+    sys.exit(why)
+
+
+def write(kind, name, line, icon):
+    name = name.strip()
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if not slug or UNSAFE.search(name):
+        fail("that name cannot be used")
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    path = FOLDER / f"ashura-{kind}-{slug}.desktop"
+    path.write_text("[Desktop Entry]\nType=Application\n"
+                    f"Name={name}\nExec={line}\nIcon={icon}\nX-Ashura={kind}\nTerminal=false\n")
+    print(path)
+
+
+def web(name, address):
+    if "://" not in address:
+        address = "https://" + address
+    if not re.match(r"^https?://[^\s\"'`$\\<>]+$", address):
+        fail("that is not a web address")
+    quoted = '"' + address.replace("%", "%%") + '"'
+    # A Chromium browser can show a site with no address bar; others get a window.
+    for browser in ("chromium", "brave", "google-chrome-stable", "vivaldi-stable", "microsoft-edge-stable"):
+        if shutil.which(browser):
+            return write("web", name, f"{browser} --app={quoted}", "web-browser")
+    write("web", name, f"firefox --new-window {quoted}", "web-browser")
+
+
+def tui(name, command):
+    if not command or any(UNSAFE.search(part) for part in command):
+        fail("that command cannot be used")
+    if not shutil.which(command[0]):
+        fail(f"{command[0]} is not installed")
+    args = " ".join(f'"{part.replace("%", "%%")}"' for part in command)
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    write("tui", name, f"kitty --class ashura-tui-{slug} -e {args}", "utilities-terminal")
+
+
+def mine():
+    found = []
+    for path in sorted(FOLDER.glob("ashura-*.desktop")):
+        fields = dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+        if fields.get("X-Ashura"):
+            found.append({"id": path.stem, "name": fields.get("Name", path.stem), "kind": fields["X-Ashura"],
+                          "runs": fields.get("Exec", "")})
+    return found
+
+
+def remove(ident):
+    if not re.match(r"^ashura-(web|tui)-[a-z0-9-]+$", ident):
+        fail("not one of mine")
+    (FOLDER / f"{ident}.desktop").unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["web"] and len(args) == 3:
+        web(args[1], args[2])
+    elif args[:1] == ["tui"] and len(args) >= 3:
+        tui(args[1], args[2:])
+    elif args == ["list"]:
+        print(json.dumps(mine()))
+    elif args[:1] == ["remove"] and len(args) == 2:
+        remove(args[1])
+    else:
+        fail(__doc__)

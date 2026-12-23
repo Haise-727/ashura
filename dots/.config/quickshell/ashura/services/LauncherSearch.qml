@@ -170,12 +170,15 @@ Singleton {
     function openMenu(path) { root.menuPath = path; root.setQuery(""); }
     // Where a package's details were opened from, to go back to.
     property var packageFrom: ({ path: "", query: "" })
-    function openPackage(name) {
+    function openPackage(name) { root.openDetail(`package:${name}`); }
+    // A level about one thing (a package, a file, a network's password).
+    function isDetail(path) { return /^(package|file|wifipass):/.test(path); }
+    function openDetail(path) {
         root.packageFrom = { path: root.menuPath, query: root.query };
-        root.openMenu(`package:${name}`);
+        root.openMenu(path);
     }
     function menuUp() {
-        if (!root.menuPath.startsWith("package:")) { root.openMenu(SearchIndex.parentOf(root.menuPath)); return; }
+        if (!root.isDetail(root.menuPath)) { root.openMenu(SearchIndex.parentOf(root.menuPath)); return; }
         root.menuPath = root.packageFrom.path;
         root.setQuery(root.packageFrom.query);
     }
@@ -190,7 +193,14 @@ Singleton {
         SystemMenus.load(path, root.query);
         if (path === "packages.install") SystemMenus.findPackages(pkg ? pkg.words : root.query);
     }
-    onMenuPathChanged: root.loadLevel()
+    property string levelBefore: ""
+    onMenuPathChanged: {
+        // A password must not live on in the box once you leave that level.
+        const left = root.levelBefore;
+        root.levelBefore = root.menuPath;
+        if (left.startsWith("wifipass:") && root.query !== "") root.setQuery("");
+        root.loadLevel();
+    }
 
     function row(entry) {
         const on = entry.checked !== undefined ? entry.checked : SearchIndex.state(entry.state);
@@ -269,6 +279,11 @@ Singleton {
             name: file.name, verb: Translation.tr("Open"), group: folder, iconName: file.dir ? "folder" : "draft",
             execute: () => Quickshell.execDetached(["xdg-open", file.path]),
             actions: [resultComp.createObject(null, {
+                name: Translation.tr("Share, convert and more"),
+                iconName: "more_horiz",
+                iconType: LauncherSearchResult.IconType.Material,
+                execute: () => root.openDetail(`file:${file.path}`)
+            }), resultComp.createObject(null, {
                 name: Translation.tr("Open its folder"), iconName: "folder_open", iconType: LauncherSearchResult.IconType.Material,
                 execute: () => {
                     GlobalStates.overviewOpen = false;
@@ -305,7 +320,8 @@ Singleton {
         const symbols = Object.values({ a: Config.options.search.prefix.action, b: Config.options.search.prefix.app,
             c: Config.options.search.prefix.clipboard, d: Config.options.search.prefix.emojis, e: Config.options.search.prefix.math,
             f: Config.options.search.prefix.shellCommand, g: Config.options.search.prefix.webSearch, h: Cockpit.prefix });
-        SearchIndex.findFiles(root.menuPath !== "" || symbols.some(s => root.query.startsWith(s)) ? "" : root.query);
+        const onFile = /^(share|send|convert)\s+(\S.*)$/i.exec(root.query.trim());
+        SearchIndex.findFiles(root.menuPath !== "" || symbols.some(s => root.query.startsWith(s)) ? "" : onFile ? onFile[2] : root.query);
         if (Rank.isMath(root.query) || root.query.startsWith(Config.options.search.prefix.math)) {
             root.mathResult = "";
             nonAppResultsTimer.restart();
@@ -450,6 +466,21 @@ Singleton {
         }
         const text = slash ? query.slice(prefix.action.length) : query;
 
+        // "webapp name address", "tui name command"
+        if (!slash && /^(webapp|tui)(\s|$)/i.test(text.trim())) return [root.row(SystemMenus.appRow(text))];
+        // "share words" and "convert words" pick a file to act on.
+        const onFile = slash ? null : /^(share|send|convert)\s+(\S.*)$/i.exec(text.trim());
+        if (onFile) {
+            const sending = onFile[1].toLowerCase() !== "convert";
+            const files = SearchIndex.filesFor === onFile[2] ? SearchIndex.files.filter(f => !f.dir && (sending || SystemMenus.kindOf(f.path))) : [];
+            return files.map(f => {
+                const row = root.fileRow(f);
+                row.verb = sending ? Translation.tr("Send") : Translation.tr("Convert");
+                row.keepOpen = !sending || !SystemMenus.canShare;
+                row.execute = () => !sending ? root.openDetail(`file:${f.path}`) : SystemMenus.canShare ? SystemMenus.share([f.path]) : SystemMenus.installShare();
+                return row;
+            });
+        }
         const pkg = slash ? null : root.packageQuery(text);
         if (pkg) return (pkg.remove ? SystemMenus.installedRows(pkg.words) : SystemMenus.searchRows(pkg.words)).map(e => root.row(e));
 
@@ -467,7 +498,7 @@ Singleton {
         const found = value || math || asked ? [] : SearchIndex.search(text, 8);
         for (const e of found) result.push(root.row(e));
         if (!slash && !asked && SearchIndex.filesFor === text.trim())
-            for (const f of SearchIndex.files.slice(0, Math.max(0, 9 - found.length))) result.push(root.fileRow(f));
+            for (const f of SearchIndex.files.slice(0, Math.max(0, Math.min(4, 9 - found.length)))) result.push(root.fileRow(f));
 
         if (!value && !math && !slash) {
             if (found.length === 0 && !asked && SearchIndex.programs[text.trim().split(" ")[0]]) result.push(root.commandRow(text.trim()));

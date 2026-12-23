@@ -237,6 +237,8 @@ Singleton {
     function title(path) {
         if (path === "root") return Translation.tr("Menu");
         if (path.startsWith("package:")) return path.slice(8);
+        if (path.startsWith("wifipass:")) return Translation.tr("Password");
+        if (path.startsWith("file:")) return path.slice(path.lastIndexOf("/") + 1);
         const parts = path.split(".");
         return parts.map((_, i) => Translation.tr(root.menu[parts.slice(0, i + 1).join(".")]?.label ?? parts[i])).join(" › ");
     }
@@ -300,6 +302,7 @@ Singleton {
         const terminal = Config.options.apps.terminal;
         root.sh(`${terminal} -e bash -c ${"'" + StringUtils.shellSingleQuoteEscape(`${command}; echo; read -rp 'Press Enter to close'`) + "'"}`);
     }
+    function scriptPath(name) { return `'${StringUtils.shellSingleQuoteEscape(Quickshell.shellPath("scripts/" + name))}'`; }
     function openSettings(page, section) {
         Quickshell.execDetached(["env", `ASHURA_SETTINGS_PAGE=${page}`, `ASHURA_SETTINGS_SECTION=${section}`,
             "qs", "-p", Quickshell.shellPath("settings.qml")]);
@@ -350,6 +353,9 @@ Singleton {
         case "light": case "dark":
             Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", name, "--noswitch"]); break;
         case "restart": root.restart(arg); break;
+        case "shareClipboard": if (SystemMenus.canShare) SystemMenus.share(["clipboard"]); else SystemMenus.installShare(); break;
+        case "shareReceive": if (SystemMenus.canShare) SystemMenus.share([]); else SystemMenus.installShare(); break;
+        case "speedtest": root.inTerminal(`${root.scriptPath("ashura/speedtest")} ${arg}`); break;
         case "editFile": root.editFile(arg); break;
         case "editAgents": Agents.edit(); break;
         case "addCockpit": Cockpit.openPicker(); break;
@@ -480,7 +486,7 @@ Singleton {
                 const depth = p => p.split("/").length;
                 rows.sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))
                     || depth(a.path) - depth(b.path) || a.name.length - b.name.length);
-                root.files = rows.slice(0, 4);
+                root.files = rows.slice(0, 12);
                 root.filesFor = finder.query;
             }
         }

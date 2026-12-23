@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Ashura: cursor THEME | cursor restore
+saved=${XDG_CONFIG_HOME:-$HOME/.config}/ashura/cursor
+name=$1
+if [ "$name" = restore ]; then
+    [ -s "$saved" ] || exit 0
+    name=$(cat "$saved")
+    sleep 2  # after the default set at login
+else
+    mkdir -p "$(dirname "$saved")" && printf '%s\n' "$name" > "$saved"
+fi
+hyprctl setcursor "$name" 24 > /dev/null
+gsettings set org.gnome.desktop.interface cursor-theme "$name"

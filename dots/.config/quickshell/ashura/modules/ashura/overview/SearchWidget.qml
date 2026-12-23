@@ -202,10 +202,16 @@ Item { // Wrapper
                 // under you (a switch, a late file) leaves the selection alone.
                 function fill() {
                     const now = `${LauncherSearch.menuPath}|${LauncherSearch.query}`;
-                    const keep = now === root.shownFor ? appResults.currentIndex : 0;
+                    const same = now === root.shownFor;
+                    // Coming back to a list while something in it is running, start there.
+                    const chosen = same ? appResults.currentItem?.entry?.entryId
+                        : SystemMenus.job.state === "busy" ? SystemMenus.job.id : "";
+                    let keep = same ? appResults.currentIndex : 0;
                     root.shownFor = now;
                     const all = LauncherSearch.results ?? [];
                     resultModel.values = LauncherSearch.menuPath === "" ? all.slice(0, root.typingResultLimit) : all;
+                    const at = chosen ? resultModel.values.findIndex(r => r.entryId === chosen) : -1;
+                    if (at >= 0) keep = at;
                     appResults.currentIndex = Math.max(0, Math.min(keep, resultModel.values.length - 1));
                     if (keep === 0) {
                         appResults.positionViewAtBeginning();

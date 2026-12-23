@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Drives search and the menu in a nested Hyprland session and checks what comes
 out: typed queries, menu navigation, a switch flipping in place, hold to run,
-odd input. Needs wtype, and QA_RUN set to a command that runs its arguments
+odd input. The Wi-Fi connect checks run only when the session's shell was
+started with fake-nmcli (copied to a folder as `nmcli`, first on its PATH), so
+no real network is ever touched. Needs wtype, and QA_RUN set to a command that runs its arguments
 inside that session (never point it at your live desktop: it types and toggles).
 
     QA_RUN=~/ricelab/in.sh ashura/qa/search_qa.py [screenshot-dir]
@@ -198,7 +200,7 @@ first("wif", "Wi-Fi networks")
 type_("install zbar")
 check("packages are searched", wait_for(lambda: names()[:1] == ["zbar"], 20), str(names()[:3]))
 key("Return")  # the details, which install nothing by themselves
-check("Enter shows a package's details", wait_for(lambda: "Install zbar" in names(), 20), str(names()[:4]))
+check("Enter shows a package's details", wait_for(lambda: {"Install zbar", "Reinstall or update zbar"} & set(names()), 20), str(names()[:4]))
 shot("package")
 key("BackSpace")
 check("Backspace returns to the results", wait_for(lambda: names()[:1] == ["zbar"], 10), str(names()[:3]))
@@ -226,6 +228,58 @@ finally:
     else:
         with open(agents, "w") as f:
             f.write(had)
+
+# Your own apps, and acting on a file. Both live in the session's home folder.
+home = run("sh", "-c", 'echo "$HOME"')
+apps = os.path.join(home, ".local/share/applications")
+fresh()
+type_("webapp qaprobe example.org")
+check("a website can be made an app", wait_for(lambda: names()[:1] == ["Add web app qaprobe"]), str(names()[:2]))
+key("Return")
+made = os.path.join(apps, "ashura-web-qaprobe.desktop")
+check("and it is written", wait_for(lambda: os.path.exists(made)))
+if os.path.exists(made):
+    os.remove(made)
+downloads = os.path.join(home, "Downloads")
+os.makedirs(downloads, exist_ok=True)
+picture = os.path.join(downloads, "qaconvert.png")
+run("magick", "-size", "40x30", "xc:red", picture)
+fresh()
+type_("convert qaconvert")
+check("convert finds the file", wait_for(lambda: names()[:1] == ["qaconvert.png"], 8), str(names()[:3]))
+key("Return")
+check("and offers formats", wait_for(lambda: "WebP" in names()), str(names()))
+for _ in range(names().index("WebP") if "WebP" in names() else 0):
+    key("Down")
+key("Return")
+result = os.path.join(downloads, "qaconvert.webp")
+check("and converts it", wait_for(lambda: os.path.exists(result), 10))
+for path in (picture, result):
+    if os.path.exists(path):
+        os.remove(path)
+
+level("style.theme")
+check("colour themes are listed", wait_for(lambda: {"Nord", "Gruvbox", "Follow the wallpaper"} <= set(names())), str(names()[:4]))
+
+# Connecting, against the stand-in nmcli only.
+level("set.wifi")
+if wait_for(lambda: "HomeNet" in names(), 5):
+    run("sh", "-c", 'rm -f "$HOME/ricelab-fake-active" "$HOME/ricelab-fake-log"')
+    level("set.wifi")
+    state = lambda name: next((r[1] for r in rows() if r[0] == name), "")
+    for _ in range(names().index("Cafe")):
+        key("Down")
+    key("Return")
+    type_("wrongpassword")
+    key("Return")
+    check("the list stays while connecting", wait_for(lambda: "Cafe" in names()), str(names()))
+    check("a failure is said on the row", wait_for(lambda: "did not work" in str(rows()), 8), str(rows()))
+    key("Return")  # try again, from the same row
+    type_("goodpassword")
+    key("Return")
+    check("retrying connects", wait_for(lambda: dict((r[0], r[2]) for r in rows()).get("Cafe") == "1", 10), str(rows()))
+    check("the password was never an argument",
+          "goodpassword" not in run("sh", "-c", 'cat "$HOME/ricelab-fake-log"'))
 
 ipc("close")
 print(f"{total - len(failed)}/{total} passed")

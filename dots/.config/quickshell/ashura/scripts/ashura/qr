@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Ashura: qr read (a QR or bar code on screen, to the clipboard) | qr make (from the clipboard)
+if [ "$1" = make ]; then
+    file=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" qr-XXXXXX.png)
+    if wl-paste --no-newline | qrencode -s 10 -o "$file"; then
+        xdg-open "$file"
+    else
+        notify-send -a Ashura "Nothing to put in a code"
+    fi
+else
+    region=$(slurp) || exit 0
+    if text=$(grim -g "$region" - | zbarimg -q --raw -) && [ -n "$text" ]; then
+        printf %s "$text" | wl-copy
+        notify-send -a Ashura "Copied from the code" "$text"
+    else
+        notify-send -a Ashura "No code found there"
+    fi
+fi
