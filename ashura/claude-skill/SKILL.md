@@ -34,4 +34,6 @@ The repo is the source; `~/.config` holds copies. Find the repo with
   `~/.local/state/quickshell/user/generated/`.
 - `monitors.lua` is per machine and not in the repo.
 - A service or a widget behind a Loader is not hot reloaded: restart the shell.
+- A new app window (`qs -p name.qml`) has to be added to the list of apps in
+  `custom/scripts/ashura-lockguard`, or the guard takes it for the shell.
 - Every keybind has to work without an Alt key.
