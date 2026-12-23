@@ -84,15 +84,31 @@ Item {
                 }
             }
         }
-        RippleButtonWithIcon {
+        RippleButton {
             Layout.fillWidth: true
             implicitHeight: 38
             visible: library.hasSteam
-            materialIcon: "open_in_new"
-            mainText: Translation.tr("Open Steam")
+            horizontalPadding: 10
+            buttonRadius: Appearance.rounding.small
+            colBackground: Appearance.colors.colLayer2
             onClicked: {
                 library.run(["steam"]);
                 GlobalStates.sidebarLeftOpen = false;
+            }
+            contentItem: RowLayout {
+                CustomIcon {
+                    Layout.preferredWidth: Appearance.font.pixelSize.larger
+                    Layout.preferredHeight: Appearance.font.pixelSize.larger
+                    source: "steam-symbolic"
+                    colorize: true
+                    color: Appearance.colors.colOnSecondaryContainer
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Open Steam")
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colOnSecondaryContainer
+                }
             }
         }
         RippleButtonWithIcon {
