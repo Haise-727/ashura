@@ -3,72 +3,23 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// The library as gamepit sees it. Views read it from here and change it only
-// through the `gamepit` command. While `active` it is read again every couple
-// of seconds, which is how running games and finished file windows show up.
+// The library as gamepit sees it, for the sidebar. It is read with the
+// `gamepit` command and changed only through it. While `active` it is read
+// again every couple of seconds, which is how running games show up.
 Item {
     id: root
     property bool active: true
     property var games: []
-    property var folders: []
-    property var protons: []
-    property var installs: []
-    property var protonDownload: ({})
-    property var found: []
-    property var space: null        // filled while the space page is open
-    property var protonLatest: null // answer to "is there a newer GE-Proton"
-    property var share: null        // saves of the game being asked about
-    property var trophies: null     // achievements of the game being looked at
     property bool hasSteam: false
-    property bool installed: true
-    property bool loaded: false
     property string seen: ""
 
-    readonly property var byId: {
-        const map = {};
-        for (const game of games) map[game.id] = game;
-        return map;
-    }
-
     function refresh() { reader.running = true; }
-    function findGames() { finder.running = true; }
-    function measure() { measurer.running = true; }
-    function checkProton() { protonLatest = null; checker.running = true; }
-    function checkShare(id) {
-        share = null;
-        job.createObject(root, {
-            command: ["gamepit", "share", id, "status"], quiet: true,
-            answer: text => {
-                try { root.share = Object.assign({ id: id }, JSON.parse(text)); }
-                catch (e) { root.share = { id: id, possible: false, on: false, why: Translation.tr("Could not look at the saves") }; }
-            }
-        });
-    }
 
-    function loadTrophies(id) {
-        job.createObject(root, {
-            command: ["gamepit", "achievements", id, "--json"], quiet: true,
-            answer: text => {
-                try {
-                    const found = JSON.parse(text);
-                    root.trophies = found.total ? Object.assign({ id: id }, found) : null;
-                } catch (e) {
-                    console.warn("[GameData] could not read the achievements:", e);
-                }
-            }
-        });
-    }
-
-    // Long jobs (a game, a download, a file window) live on by themselves.
+    // A game and Steam live on by themselves.
     function run(args) {
         Quickshell.execDetached(["gamepit"].concat(args));
         soon.restart();
     }
-    // Quick changes: wait for them, then read the library again.
-    function change(args, after) {
-        job.createObject(root, { command: ["gamepit"].concat(args), after: after ?? null });
-    }
-
     function play(game) {
         if (game && !game.running && !game.missing) root.run(["run", game.id]);
     }
@@ -86,39 +37,10 @@ Item {
         return minutes < 60 ? Translation.tr("%1 min played").arg(minutes)
             : Translation.tr("%1 h played").arg((minutes / 60).toFixed(1));
     }
-    function sizeText(bytes) {
-        if (!bytes) return "";
-        return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-    }
-    function date(seconds) {
-        return new Date(seconds * 1000).toLocaleDateString(Qt.locale(), "d MMM yyyy");
-    }
-    // A file path as a picture source, safe for names with # or ? in them.
-    function url(path) {
-        return path ? "file://" + encodeURIComponent(path).replace(/%2F/g, "/") : "";
-    }
 
     onActiveChanged: if (active) refresh()
     Component.onCompleted: { refresh(); fetcher.running = true; }
 
-    Component {
-        id: job
-        Process {
-            id: one
-            property var after: null
-            property var answer: null
-            property bool quiet: false // only asks, changes nothing
-            running: true
-            stdout: StdioCollector {
-                onStreamFinished: if (one.answer) one.answer(text)
-            }
-            onExited: code => {
-                if (after) after(code);
-                if (!quiet) root.refresh();
-                destroy(1000);
-            }
-        }
-    }
     Process {
         id: reader
         command: ["gamepit", "library"]
@@ -129,46 +51,10 @@ Item {
                     const data = JSON.parse(text);
                     root.seen = text;
                     root.games = data.games;
-                    root.folders = data.folders;
-                    root.protons = data.protons;
-                    root.installs = data.installs;
-                    root.protonDownload = data.proton;
                     root.hasSteam = data.has_steam;
-                    root.loaded = true;
                 } catch (e) {
                     console.warn("[GameData] could not read the library:", e);
                 }
-            }
-        }
-        onExited: code => root.installed = code === 0
-    }
-    Process {
-        id: finder
-        command: ["gamepit", "found", "--json"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try { root.found = JSON.parse(text); }
-                catch (e) { console.warn("[GameData] could not read what was found:", e); }
-            }
-        }
-    }
-    Process {
-        id: measurer
-        command: ["gamepit", "space", "--json"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try { root.space = JSON.parse(text); }
-                catch (e) { console.warn("[GameData] could not read the sizes:", e); }
-            }
-        }
-    }
-    Process {
-        id: checker
-        command: ["gamepit", "proton", "check"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try { root.protonLatest = JSON.parse(text); }
-                catch (e) { root.protonLatest = { error: true }; }
             }
         }
     }
