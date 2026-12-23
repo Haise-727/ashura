@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """Ashura: ask for files with the desktop's own file picker, one path per line.
 
-  pick-file [--multiple] [--title TEXT] [--folder DIR]
+  pick-file [--multiple] [--title TEXT] [--folder DIR] [--directory]
 
 Goes through the file chooser portal, so it is whichever picker your desktop
 uses; kdialog if there is no portal. Prints nothing when you cancel.
@@ -10,7 +10,7 @@ import os, subprocess, sys
 from urllib.parse import unquote, urlparse
 
 
-def portal(title, multiple, folder):
+def portal(title, multiple, folder, directory):
     from gi.repository import Gio, GLib
 
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
@@ -30,6 +30,7 @@ def portal(title, multiple, folder):
                          f"/org/freedesktop/portal/desktop/request/{sender}/{token}", None,
                          Gio.DBusSignalFlags.NONE, answered)
     options = {"handle_token": GLib.Variant("s", token), "multiple": GLib.Variant("b", multiple),
+               "directory": GLib.Variant("b", directory),
                "current_folder": GLib.Variant("ay", os.fsencode(folder) + b"\0")}
     bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
                   "org.freedesktop.portal.FileChooser", "OpenFile",
@@ -38,8 +39,8 @@ def portal(title, multiple, folder):
     return picked
 
 
-def kdialog(title, multiple, folder):
-    command = ["kdialog", "--title", title, "--getopenfilename", folder]
+def kdialog(title, multiple, folder, directory):
+    command = ["kdialog", "--title", title, "--getexistingdirectory" if directory else "--getopenfilename", folder]
     if multiple:
         command += ["--multiple", "--separate-output"]
     return subprocess.run(command, capture_output=True, text=True).stdout.splitlines()
@@ -50,8 +51,9 @@ if __name__ == "__main__":
     title = args[args.index("--title") + 1] if "--title" in args else "Choose a file"
     multiple = "--multiple" in args
     folder = args[args.index("--folder") + 1] if "--folder" in args else os.path.expanduser("~")
+    directory = "--directory" in args
     try:
-        paths = portal(title, multiple, folder)
+        paths = portal(title, multiple, folder, directory)
     except Exception:
-        paths = kdialog(title, multiple, folder)
+        paths = kdialog(title, multiple, folder, directory)
     print("\n".join(p for p in paths if p))
