@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 import Quickshell
+import Quickshell.Io
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -11,6 +12,22 @@ import qs.modules.common.functions
 ContentPage {
     id: page
     forceWidth: true
+
+    // The library window is gamepit's own program. It keeps its settings in a
+    // file of its own and takes a change to it while it is open.
+    property var gamesWindow: ({})
+    FileView {
+        id: gamesSettings
+        property bool found: false
+        path: Quickshell.env("HOME") + "/.config/gamepit/window.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            found = true;
+            try { page.gamesWindow = JSON.parse(text()); } catch (e) {}
+        }
+    }
 
     // The wallpaper buttons call the running shell (this window is its own
     // process), through its global shortcuts.
@@ -318,10 +335,14 @@ ContentPage {
             onCheckedChanged: Config.options.windows.centerTitle = checked
         }
         ContentSubsection {
-            title: Translation.tr("Icon in the Games window")
+            title: Translation.tr("Icon in the gamepit window")
+            visible: gamesSettings.found
             ConfigSelectionArray {
-                currentValue: Config.options.games.icon
-                onSelected: newValue => Config.options.games.icon = newValue
+                currentValue: page.gamesWindow.icon ?? "distro"
+                onSelected: newValue => {
+                    page.gamesWindow = Object.assign({}, page.gamesWindow, { icon: newValue });
+                    gamesSettings.setText(JSON.stringify(page.gamesWindow, null, 2) + "\n");
+                }
                 options: [
                     { displayName: Translation.tr("Distro logo"), icon: "deployed_code", value: "distro" },
                     { displayName: "阿 Ashura", value: "ashura" },
