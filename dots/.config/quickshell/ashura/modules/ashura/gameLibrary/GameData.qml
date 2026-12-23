@@ -12,6 +12,7 @@ Item {
     property var games: []
     property bool hasSteam: false
     property string seen: ""
+    property int now: 0 // the time, for how long a session has run
 
     function refresh() { reader.running = true; }
 
@@ -28,7 +29,16 @@ Item {
         return game.missing ? Translation.tr("File not found")
             : game.phase === "setup" ? Translation.tr("Setting up for first launch")
             : game.phase === "starting" ? Translation.tr("Starting in Steam")
-            : game.running ? Translation.tr("Running") : "";
+            : !game.running ? ""
+            : game.phase === "stopping" ? Translation.tr("Stopping")
+            : !game.since ? Translation.tr("Running")
+            : now - game.since < 60 ? Translation.tr("Just started")
+            : Translation.tr("Playing for %1").arg(sessionTime(now - game.since));
+    }
+    function sessionTime(seconds) {
+        const minutes = Math.floor(seconds / 60);
+        return minutes < 60 ? Translation.tr("%1 min").arg(minutes)
+            : Translation.tr("%1 h %2 min").arg(Math.floor(minutes / 60)).arg(minutes % 60);
     }
     function playTime(seconds) {
         if (seconds <= 0) return Translation.tr("Not played yet");
@@ -65,4 +75,11 @@ Item {
     }
     Timer { id: soon; interval: 700; onTriggered: root.refresh() }
     Timer { interval: 2000; repeat: true; running: root.active; onTriggered: root.refresh() }
+    Timer {
+        interval: 10000
+        repeat: true
+        running: root.active && root.games.some(g => g.running)
+        triggeredOnStart: true
+        onTriggered: root.now = Date.now() / 1000
+    }
 }
