@@ -2,6 +2,9 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.ashura.gameLibrary
+import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -27,11 +30,18 @@ Item {
     property bool translatorEnabled: Config.options.sidebar.translator.enable
     property bool animeEnabled: Config.options.policies.weeb !== 0
     property bool animeCloset: Config.options.policies.weeb === 2
+    property bool hasGames: false // gamepit has a library
+    FileView {
+        path: Quickshell.env("HOME") + "/.config/gamepit/games.json"
+        printErrors: false
+        onLoaded: root.hasGames = true
+    }
     // name is what the left edge rail asks for (GlobalStates.sidebarLeftTab)
     property var tabButtonList: [
         ...(root.translatorEnabled ? [{ icon: "translate", name: Translation.tr("Translator"), key: "translator", wide: false }] : []),
         ...((root.animeEnabled && !root.animeCloset) ? [{ icon: "bookmark_heart", name: Translation.tr("Booru"), key: "booru", wide: true }] : []),
         { icon: "photo_library", name: Translation.tr("Images"), key: "images", wide: true },
+        ...(root.hasGames ? [{ icon: "sports_esports", name: Translation.tr("Games"), key: "games", wide: false }] : []),
     ]
     property int current: 0
     readonly property int tabCount: tabButtonList.length
@@ -165,7 +175,8 @@ Item {
                         // Built the first time it is shown, then kept
                         active: root.current === index || item !== null
                         sourceComponent: modelData.key === "translator" ? translator
-                            : modelData.key === "booru" ? anime : images
+                            : modelData.key === "booru" ? anime
+                            : modelData.key === "games" ? games : images
                     }
                 }
             }
@@ -179,6 +190,10 @@ Item {
     Component {
         id: anime
         Anime {}
+    }
+    Component {
+        id: games
+        SidebarGames {}
     }
     Component {
         id: images
