@@ -28,7 +28,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 6
-            model: library.games
+            model: library.games.filter(g => !g.hidden)
             delegate: Rectangle {
                 id: row
                 required property var modelData

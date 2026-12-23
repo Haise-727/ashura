@@ -4,11 +4,20 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
-// A game's picture: its cover, else the icon from its program, else a pad.
+// A game's tall picture: its cover, else the icon from its program, else a pad.
 Rectangle {
     id: root
     property var game: null
     property bool named: true // write the name when there is no cover
+    readonly property string wanted: path(game?.cover)
+    readonly property int stamp: game?.stamp ?? 0
+
+    function path(file) {
+        return file ? "file://" + encodeURIComponent(file).replace(/%2F/g, "/") : "";
+    }
+    // A picture replaced under the same name has the same address: load it again.
+    onStampChanged: { cover.source = ""; cover.source = Qt.binding(() => root.wanted); }
+
     radius: Appearance.rounding.small
     color: Appearance.colors.colLayer2
     layer.enabled: true
@@ -30,7 +39,7 @@ Rectangle {
             visible: status === Image.Ready
             asynchronous: true
             sourceSize: Qt.size(256, 256)
-            source: root.game?.icon ? Qt.resolvedUrl(root.game.icon) : ""
+            source: root.path(root.game?.icon)
         }
         MaterialSymbol {
             Layout.alignment: Qt.AlignHCenter
@@ -57,6 +66,8 @@ Rectangle {
         cache: false
         fillMode: Image.PreserveAspectCrop
         sourceSize.width: Math.max(1, root.width * 2)
-        source: root.game?.cover ? Qt.resolvedUrl(root.game.cover) : ""
+        source: root.wanted
+        opacity: status === Image.Ready ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
     }
 }

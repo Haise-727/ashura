@@ -8,27 +8,32 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import Quickshell
+import Quickshell.Io
+import Qt5Compat.GraphicalEffects
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.ashura.gameLibrary
 
-// Ashura Games: the window of gamepit, the game library. A sidebar of
-// filters, the covers, and the chosen game with its options.
+// Ashura Games: the window of gamepit, the game library. Filters on the left,
+// the chosen game's banner across the top and the covers under it.
 ApplicationWindow {
     id: root
     title: "Games"
     visible: true
     onClosing: Qt.quit()
     minimumWidth: 940
-    minimumHeight: 560
+    minimumHeight: 600
     width: 1200
-    height: 780
+    height: 800
     color: Appearance.m3colors.m3background
 
+    property string page: "library" // library, add or space
+    property bool options: false
+    property bool couch: false
     property string filter: "all"
-    property bool adding: false
     property string search: ""
     property string selected: ""
     property string order: "recent"
@@ -38,35 +43,92 @@ ApplicationWindow {
         { key: "favourite", icon: "favorite", name: Translation.tr("Favourites") },
         { key: "played", icon: "history", name: Translation.tr("Played") },
         { key: "exe", icon: "deployed_code", name: "EXE" },
-        { key: "steam", icon: "cloud", name: "Steam" }
-    ]
+        { key: "steam", icon: "cloud", name: "Steam" },
+        { key: "hidden", icon: "visibility_off", name: Translation.tr("Hidden") }
+    ].filter(f => f.key !== "hidden" || root.filter === "hidden" || shelf.games.some(g => g.hidden))
     function matches(game, key) {
+        if (key === "hidden") return game.hidden;
+        if (game.hidden) return false;
         return key === "favourite" ? game.favourite : key === "played" ? game.last > 0
             : key === "exe" ? !game.steam : key === "steam" ? !!game.steam : true;
     }
     readonly property var shown: {
-        const list = library.games.filter(g => matches(g, filter) && g.name.toLowerCase().includes(search.toLowerCase()));
+        const list = shelf.games.filter(g => matches(g, filter) && g.name.toLowerCase().includes(search.toLowerCase()));
         if (order === "name") list.sort((a, b) => a.name.localeCompare(b.name));
         else if (order === "time") list.sort((a, b) => b.seconds - a.seconds);
         return list; // gamepit sends them most recently played first
     }
     readonly property var current: shown.find(g => g.id === selected) ?? shown[0] ?? null
+    onCurrentChanged: if (!current) options = false
+
+    onCouchChanged: {
+        visibility = couch ? Window.FullScreen : Window.Windowed;
+        if (couch) { options = false; couchView.forceActiveFocus(); }
+        else searchField.forceActiveFocus();
+    }
+
+    function open(which) {
+        options = false;
+        page = which;
+    }
+    function choose(key) {
+        filter = key;
+        open("library");
+    }
+    function cycle(by) {
+        const at = filters.findIndex(f => f.key === filter);
+        choose(filters[(at + by + filters.length) % filters.length].key);
+    }
+    function step(by) {
+        const at = shown.findIndex(g => g.id === current?.id) + by;
+        if (at < 0 || at >= shown.length) return;
+        selected = shown[at].id;
+        grid.reveal(selected);
+    }
+    // One word from the controller, or from a key in couch mode.
+    function act(word) {
+        if (shareBox.shown) {
+            if (word === "back") shareBox.close();
+            return;
+        }
+        if (word === "back") back();
+        else if (word === "menu") { if (couch || current) { open("library"); couch = !couch; } }
+        else if (word === "previous") cycle(-1);
+        else if (word === "next") cycle(1);
+        else if (page !== "library") return;
+        else if (word === "left") step(-1);
+        else if (word === "right") step(1);
+        else if (word === "up" && !couch) step(-grid.columns);
+        else if (word === "down" && !couch) step(grid.columns);
+        else if (word === "accept") shelf.play(current);
+        else if (word === "favourite" && current)
+            shelf.change(["set", current.id, "favourite", String(!current.favourite)]);
+        else if (word === "options" && !couch && current) options = !options;
+    }
+    function back() {
+        if (shareBox.shown) shareBox.close();
+        else if (couch) couch = false;
+        else if (options) options = false;
+        else if (page !== "library") page = "library";
+        else searchField.text = "";
+        if (!couch) searchField.forceActiveFocus();
+    }
 
     Component.onCompleted: MaterialThemeLoader.reapplyTheme()
 
-    GameData { id: library }
+    GameData { id: shelf }
+    Process { // a controller, only while this window has the focus
+        running: root.active
+        command: ["gamepit", "pad"]
+        stdout: SplitParser { onRead: word => root.act(word) }
+    }
 
     Shortcut { sequence: "Ctrl+W"; onActivated: root.close() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: searchField.forceActiveFocus() }
-    Shortcut { sequence: "Ctrl+N"; onActivated: root.adding = true }
-    Shortcut {
-        sequence: "Escape"
-        onActivated: {
-            if (root.adding) root.adding = false;
-            else searchField.text = "";
-            searchField.forceActiveFocus();
-        }
-    }
+    Shortcut { sequence: "Ctrl+F"; onActivated: { root.open("library"); searchField.forceActiveFocus(); } }
+    Shortcut { sequence: "Ctrl+N"; onActivated: root.open("add") }
+    Shortcut { sequence: "Ctrl+O"; onActivated: root.act("options") }
+    Shortcut { sequence: "F11"; onActivated: root.act("menu") }
+    Shortcut { sequence: "Escape"; onActivated: root.back() }
 
     component NavButton: RippleButton {
         id: nav
@@ -92,6 +154,7 @@ ApplicationWindow {
             StyledText {
                 Layout.fillWidth: true
                 text: nav.label
+                elide: Text.ElideRight
                 color: nav.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
             }
             StyledText {
@@ -102,16 +165,23 @@ ApplicationWindow {
             }
         }
     }
-    component ActionButton: RippleButtonWithIcon {
-        Layout.fillWidth: true
-        implicitHeight: 36
-        materialIconFill: false
+    // A page fades and rises into place.
+    component Page: Item {
+        id: sheet
+        property bool shown
+        anchors.fill: parent
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        enabled: shown
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        transform: Translate { y: (1 - sheet.opacity) * 14 }
     }
 
     RowLayout {
         anchors.fill: parent
         anchors.margins: 8
         spacing: 8
+        visible: !root.couch
 
         // ---------------- filters
         Rectangle {
@@ -135,405 +205,220 @@ ApplicationWindow {
                         required property var modelData
                         glyph: modelData.icon
                         label: modelData.name
-                        count: library.games.filter(g => root.matches(g, modelData.key)).length
-                        toggled: !root.adding && root.filter === modelData.key
-                        onClicked: { root.filter = modelData.key; root.adding = false; }
+                        count: shelf.games.filter(g => root.matches(g, modelData.key)).length
+                        toggled: root.page === "library" && root.filter === modelData.key
+                        onClicked: root.choose(modelData.key)
                     }
                 }
                 Item { Layout.fillHeight: true }
                 NavButton {
-                    visible: library.hasSteam
-                    glyph: "open_in_new"
-                    label: Translation.tr("Open Steam")
-                    onClicked: library.run(["steam"])
-                }
-                NavButton {
                     glyph: "add"
                     label: Translation.tr("Add games")
-                    toggled: root.adding
-                    onClicked: root.adding = true
+                    count: shelf.installs.length || ""
+                    toggled: root.page === "add"
+                    onClicked: root.open("add")
+                }
+                NavButton {
+                    glyph: "hard_drive"
+                    label: Translation.tr("Space")
+                    toggled: root.page === "space"
+                    onClicked: root.open("space")
+                }
+                NavButton {
+                    glyph: "tv"
+                    label: Translation.tr("Couch mode")
+                    enabled: shelf.games.length > 0
+                    onClicked: { root.open("library"); root.couch = true; }
+                }
+                NavButton {
+                    visible: shelf.hasSteam
+                    glyph: "open_in_new"
+                    label: Translation.tr("Open Steam")
+                    onClicked: shelf.run(["steam"])
                 }
             }
         }
 
-        // ---------------- covers, or what can be added
-        ColumnLayout {
+        // ---------------- the page
+        Item {
+            id: content
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 8
+            clip: true
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                spacing: 8
-                ToolbarTextField {
-                    id: searchField
-                    Layout.fillWidth: true
-                    Layout.fillHeight: false
-                    implicitHeight: 40
-                    focus: true
-                    placeholderText: Translation.tr("Search")
-                    onTextChanged: root.search = text
-                    Component.onCompleted: forceActiveFocus()
-                    Keys.onPressed: event => {
-                        const step = event.key === Qt.Key_Down ? grid.columns : event.key === Qt.Key_Up ? -grid.columns
-                            : event.key === Qt.Key_Right ? 1 : event.key === Qt.Key_Left ? -1 : 0;
-                        if (root.adding) return;
-                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) library.play(root.current);
-                        else if (step) {
-                            const at = root.shown.findIndex(g => g.id === root.current?.id) + step;
-                            if (at >= 0 && at < root.shown.length) {
-                                root.selected = root.shown[at].id;
-                                grid.positionViewAtIndex(at, GridView.Contain);
-                            }
-                        } else return;
-                        event.accepted = true;
-                    }
-                }
-                StyledComboBox {
-                    Layout.fillWidth: false
-                    implicitWidth: 180
-                    visible: !root.adding
-                    textRole: "name"
-                    model: [{ name: Translation.tr("Recent first"), key: "recent" },
-                            { name: Translation.tr("By name"), key: "name" },
-                            { name: Translation.tr("Most played"), key: "time" }]
-                    onActivated: index => root.order = model[index].key
-                }
-            }
-
-            Item {
-                visible: !root.adding
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                GridView {
-                    id: grid
-                    anchors.fill: parent
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    readonly property int columns: Math.max(1, Math.floor(width / 180))
-                    cellWidth: Math.floor(width / columns)
-                    cellHeight: (cellWidth - 14) * 1.5 + 14
-                    model: root.shown
-                    delegate: Item {
-                        id: cell
-                        required property var modelData
-                        width: grid.cellWidth
-                        height: grid.cellHeight
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            radius: Appearance.rounding.normal
-                            color: "transparent"
-                            border.width: root.current?.id === cell.modelData.id ? 3 : 0
-                            border.color: Appearance.colors.colPrimary
-                        }
-                        GameCover {
-                            anchors.fill: parent
-                            anchors.margins: 7
-                            game: cell.modelData
-                            Rectangle {
-                                visible: library.status(cell.modelData) !== ""
-                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                                height: 28
-                                color: cell.modelData.missing ? Appearance.colors.colError : Appearance.colors.colPrimary
-                                StyledText {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                    text: library.status(cell.modelData)
-                                    color: cell.modelData.missing ? Appearance.colors.colOnError : Appearance.colors.colOnPrimary
-                                }
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: { root.selected = cell.modelData.id; searchField.forceActiveFocus(); }
-                            onDoubleClicked: library.play(cell.modelData)
-                        }
-                    }
-                }
-                StyledText {
-                    anchors.centerIn: parent
-                    visible: root.shown.length === 0
-                    color: Appearance.colors.colSubtext
-                    text: !library.installed ? Translation.tr("gamepit is not installed")
-                        : library.games.length === 0 ? Translation.tr("No games yet. Press Add games.")
-                        : Translation.tr("Nothing here")
-                }
-            }
-
-            ColumnLayout {
-                visible: root.adding
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 8
-                RowLayout {
-                    spacing: 8
-                    RippleButtonWithIcon {
-                        implicitHeight: 38
-                        materialIcon: "folder_open"
-                        mainText: Translation.tr("Browse for a .exe")
-                        onClicked: library.run(["browse"])
-                    }
-                    RippleButtonWithIcon {
-                        implicitHeight: 38
-                        materialIcon: "create_new_folder"
-                        mainText: Translation.tr("Add a folder of games")
-                        onClicked: library.run(["folder", "pick"])
-                    }
-                }
-                Repeater {
-                    model: library.folders
-                    delegate: RowLayout {
-                        id: folderRow
-                        required property string modelData
-                        Layout.fillWidth: true
-                        MaterialSymbol { text: "folder"; iconSize: 18; color: Appearance.colors.colSubtext }
-                        StyledText {
-                            Layout.fillWidth: true
-                            elide: Text.ElideMiddle
-                            text: folderRow.modelData
-                            color: Appearance.colors.colSubtext
-                        }
-                        RippleButtonWithIcon {
-                            materialIcon: "close"
-                            mainText: Translation.tr("Stop looking here")
-                            onClicked: library.run(["folder", "remove", folderRow.modelData])
-                        }
-                    }
-                }
-                StyledText {
-                    Layout.topMargin: 8
-                    text: Translation.tr("Found on this computer")
-                    color: Appearance.colors.colOnLayer0
-                }
-                StyledListView {
-                    id: foundList
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 4
-                    model: library.found.filter(c => c.name.toLowerCase().includes(root.search.toLowerCase()))
-                    delegate: Rectangle {
-                        id: entry
-                        required property var modelData
-                        width: foundList.width
-                        height: 50
-                        radius: Appearance.rounding.small
-                        color: Appearance.colors.colLayer1
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 8
-                            spacing: 12
-                            StyledText {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: entry.modelData.name
-                                color: Appearance.colors.colOnLayer1
-                            }
-                            StyledText {
-                                text: entry.modelData.steam ? "Steam" : "EXE"
-                                color: Appearance.colors.colSubtext
-                            }
-                            RippleButtonWithIcon {
-                                materialIcon: "add"
-                                mainText: Translation.tr("Add")
-                                onClicked: library.run(["add", entry.modelData.id])
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ---------------- the chosen game
-        Rectangle {
-            id: detail
-            visible: !root.adding && root.current !== null
-            Layout.fillHeight: true
-            Layout.preferredWidth: 300
-            radius: Appearance.rounding.normal
-            color: Appearance.m3colors.m3surfaceContainerLow
-
-            readonly property var game: root.current
-            readonly property bool windows: !!game && !game.steam
-            readonly property string gameId: game?.id ?? ""
-            property bool renaming: false
-            property bool sure: false
-            onGameIdChanged: {
-                renaming = false;
-                sure = false;
-                argsField.text = game?.args ?? "";
-            }
-            function toggle(key) { library.run(["set", gameId, key, String(!game[key])]); }
-
-            StyledFlickable {
-                anchors.fill: parent
-                anchors.margins: 12
-                clip: true
-                contentHeight: column.implicitHeight
+            Page {
+                shown: root.page === "library"
 
                 ColumnLayout {
-                    id: column
-                    width: parent.width
-                    spacing: 6
+                    anchors.fill: parent
+                    spacing: 8
 
-                    GameCover {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 150
-                        Layout.preferredHeight: 225
-                        game: detail.game
-                    }
-                    RowLayout {
+                    Item {
+                        id: banner
+                        visible: shelf.games.length > 0
                         Layout.fillWidth: true
-                        visible: !detail.renaming
-                        StyledText {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: detail.game?.name ?? ""
-                            font.pixelSize: Appearance.font.pixelSize.larger
-                            color: Appearance.colors.colOnLayer0
-                        }
-                        RippleButton {
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            buttonRadius: Appearance.rounding.full
-                            onClicked: detail.toggle("favourite")
-                            contentItem: MaterialSymbol {
-                                horizontalAlignment: Text.AlignHCenter
-                                text: "favorite"
-                                fill: detail.game?.favourite ? 1 : 0
-                                iconSize: 20
-                                color: detail.game?.favourite ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                        Layout.preferredHeight: Math.max(280, Math.min(content.height * 0.45, 440))
+
+                        Item {
+                            anchors.fill: parent
+                            layer.enabled: true
+                            layer.effect: OpacityMask {
+                                maskSource: Rectangle {
+                                    width: banner.width
+                                    height: banner.height
+                                    radius: Appearance.rounding.normal
+                                }
+                            }
+                            GameBackdrop {
+                                anchors.fill: parent
+                                game: root.current
+                                shade: Appearance.m3colors.m3background
                             }
                         }
-                    }
-                    MaterialTextField {
-                        id: nameField
-                        visible: detail.renaming
-                        Layout.fillWidth: true
-                        onAccepted: {
-                            if (text.trim()) library.run(["rename", detail.gameId, text.trim()]);
-                            detail.renaming = false;
+                        GameHero {
+                            anchors.fill: parent
+                            library: shelf
+                            game: root.current
+                            onOptionsRequested: root.options = !root.options
                         }
                     }
-                    StyledText {
+                    GameGrid {
+                        id: grid
                         Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: Appearance.colors.colSubtext
-                        text: !detail.windows ? Translation.tr("Steam game")
-                            : library.playTime(detail.game?.seconds ?? 0)
-                                + (detail.game?.last > 0 ? "\n" + Translation.tr("Last started %1").arg(new Date(detail.game.last * 1000).toLocaleDateString()) : "")
-                    }
-                    RippleButton {
-                        Layout.fillWidth: true
-                        implicitHeight: 46
-                        enabled: !!detail.game && !detail.game.missing
-                        colBackground: detail.game?.running ? Appearance.colors.colSecondaryContainer : Appearance.colors.colPrimary
-                        colBackgroundHover: detail.game?.running ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colPrimaryHover
-                        buttonRadius: Appearance.rounding.full
-                        onClicked: detail.game.running ? library.run(["stop", detail.gameId]) : library.play(detail.game)
-                        contentItem: StyledText {
-                            horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: Appearance.font.pixelSize.larger
-                            color: detail.game?.running ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnPrimary
-                            text: detail.game?.running ? Translation.tr("Stop") : Translation.tr("Play")
-                        }
-                    }
-                    StyledText {
-                        visible: !!detail.game && library.status(detail.game) !== ""
-                        Layout.alignment: Qt.AlignHCenter
-                        color: Appearance.colors.colSubtext
-                        text: detail.game ? library.status(detail.game) : ""
-                    }
+                        Layout.fillHeight: true
+                        library: shelf
+                        shown: root.shown
+                        selected: root.current?.id ?? ""
+                        onPicked: id => { root.selected = id; searchField.forceActiveFocus(); }
+                        onActivated: game => shelf.play(game)
 
-                    // options for games gamepit starts itself
-                    ColumnLayout {
-                        visible: detail.windows
-                        Layout.fillWidth: true
-                        Layout.topMargin: 6
-                        spacing: 4
-                        ConfigSwitch {
-                            buttonIcon: "speed"
-                            font.family: Appearance.font.family.main
-                            text: Translation.tr("Performance overlay")
-                            checked: detail.game?.hud ?? false
-                            onClicked: detail.toggle("hud")
-                        }
-                        ConfigSwitch {
-                            buttonIcon: "shield"
-                            font.family: Appearance.font.family.main
-                            text: Translation.tr("Sandbox")
-                            checked: detail.game?.sandbox ?? true
-                            onClicked: detail.toggle("sandbox")
-                        }
-                        StyledComboBox {
-                            model: [Translation.tr("Newest GE-Proton")].concat(library.protons)
-                            currentIndex: library.protons.indexOf(detail.game?.proton ?? "") + 1
-                            onActivated: index => library.run(["set", detail.gameId, "proton", index ? library.protons[index - 1] : ""])
-                        }
-                        MaterialTextField {
-                            id: argsField
-                            Layout.fillWidth: true
-                            placeholderText: Translation.tr("Launch options, Enter to save")
-                            onAccepted: library.run(["set", detail.gameId, "args", text])
-                        }
-                    }
-
-                    ActionButton {
-                        Layout.topMargin: 6
-                        materialIcon: "image"
-                        mainText: Translation.tr("Change cover")
-                        onClicked: library.run(["cover", detail.gameId])
-                    }
-                    ActionButton {
-                        materialIcon: "edit"
-                        mainText: Translation.tr("Rename")
-                        onClicked: {
-                            nameField.text = detail.game.name;
-                            detail.renaming = true;
-                            nameField.forceActiveFocus();
-                        }
-                    }
-                    ActionButton {
-                        visible: detail.windows
-                        materialIcon: "terminal"
-                        mainText: Translation.tr("Change its .exe")
-                        onClicked: library.run(["set", detail.gameId, "exe"])
-                    }
-                    ActionButton {
-                        visible: detail.windows
-                        materialIcon: "folder_open"
-                        mainText: Translation.tr("Open its folder")
-                        onClicked: Quickshell.execDetached(["xdg-open", detail.game.folder])
-                    }
-                    ActionButton {
-                        visible: detail.windows
-                        materialIcon: "download"
-                        mainText: Translation.tr("Bring saves from Windows")
-                        onClicked: library.run(["import", detail.gameId])
-                    }
-                    ActionButton {
-                        visible: !!detail.game?.log
-                        materialIcon: "description"
-                        mainText: Translation.tr("Open the last log")
-                        onClicked: Quickshell.execDetached(["xdg-open", detail.game.log])
-                    }
-                    ActionButton {
-                        materialIcon: "delete"
-                        mainText: detail.sure ? Translation.tr("Press again to remove") : Translation.tr("Remove from library")
-                        onClicked: {
-                            if (!detail.sure) { detail.sure = true; return; }
-                            library.run(["remove", detail.gameId]);
-                            detail.sure = false;
+                        StyledText {
+                            anchors.centerIn: parent
+                            visible: shelf.games.length > 0 && root.shown.length === 0
+                            color: Appearance.colors.colSubtext
+                            text: Translation.tr("Nothing here")
                         }
                     }
                 }
+                // search and order, over the banner
+                RowLayout {
+                    anchors { right: parent.right; top: parent.top; margins: 12 }
+                    visible: shelf.games.length > 0
+                    spacing: 8
+                    ToolbarTextField {
+                        id: searchField
+                        Layout.fillHeight: false
+                        implicitWidth: 220
+                        implicitHeight: 40
+                        focus: true
+                        placeholderText: Translation.tr("Search")
+                        colBackground: Appearance.m3colors.m3surfaceContainer
+                        onTextChanged: root.search = text
+                        Component.onCompleted: forceActiveFocus()
+                        Keys.onPressed: event => {
+                            const word = { [Qt.Key_Up]: "up", [Qt.Key_Down]: "down", [Qt.Key_Left]: "left",
+                                           [Qt.Key_Right]: "right", [Qt.Key_Return]: "accept",
+                                           [Qt.Key_Enter]: "accept" }[event.key];
+                            // left and right move the caret once something is typed
+                            if (!word || (text !== "" && (word === "left" || word === "right"))) return;
+                            root.act(word);
+                            event.accepted = true;
+                        }
+                    }
+                    StyledComboBox {
+                        Layout.fillWidth: false
+                        implicitWidth: 170
+                        textRole: "name"
+                        model: [{ name: Translation.tr("Recent first"), key: "recent" },
+                                { name: Translation.tr("By name"), key: "name" },
+                                { name: Translation.tr("Most played"), key: "time" }]
+                        onActivated: index => root.order = model[index].key
+                    }
+                }
+                ColumnLayout { // nothing in the library yet
+                    anchors.centerIn: parent
+                    visible: shelf.games.length === 0 && (shelf.loaded || !shelf.installed)
+                    spacing: 10
+                    MaterialSymbol {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "sports_esports"
+                        iconSize: 56
+                        color: Appearance.colors.colSubtext
+                    }
+                    StyledText {
+                        Layout.alignment: Qt.AlignHCenter
+                        color: Appearance.colors.colSubtext
+                        text: shelf.installed ? Translation.tr("No games yet") : Translation.tr("gamepit is not installed")
+                    }
+                    RippleButtonWithIcon {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: shelf.installed
+                        implicitHeight: 40
+                        materialIcon: "add"
+                        mainText: Translation.tr("Add games")
+                        onClicked: root.open("add")
+                    }
+                }
+            }
+
+            Page {
+                shown: root.page === "add"
+                GameAdd { anchors.fill: parent; library: shelf; active: root.page === "add" }
+            }
+            Page {
+                shown: root.page === "space"
+                GameSpace { anchors.fill: parent; library: shelf; active: root.page === "space" }
+            }
+
+            // ---------------- the options drawer
+            Rectangle {
+                anchors.fill: parent
+                radius: Appearance.rounding.normal
+                color: Qt.rgba(0, 0, 0, 0.4)
+                opacity: root.options ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+                MouseArea { anchors.fill: parent; onClicked: root.back() }
+            }
+            GameOptions {
+                width: 340
+                height: parent.height
+                x: root.options ? parent.width - width : parent.width + 8
+                visible: x < parent.width
+                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                library: shelf
+                game: root.current
+                onClosed: { root.options = false; searchField.forceActiveFocus(); }
+                onShareRequested: shareBox.open(root.current)
             }
         }
+    }
+
+    GameCouch {
+        id: couchView
+        anchors.fill: parent
+        opacity: root.couch ? 1 : 0
+        visible: opacity > 0
+        enabled: root.couch
+        Behavior on opacity { NumberAnimation { duration: 220 } }
+        library: shelf
+        games: root.shown
+        game: root.current
+        filterName: root.filters.find(f => f.key === root.filter)?.name ?? ""
+        onPicked: id => root.selected = id
+        Keys.onPressed: event => {
+            const word = { [Qt.Key_Up]: "up", [Qt.Key_Down]: "down", [Qt.Key_Left]: "left",
+                           [Qt.Key_Right]: "right", [Qt.Key_Return]: "accept", [Qt.Key_Enter]: "accept",
+                           [Qt.Key_F]: "favourite", [Qt.Key_PageUp]: "previous", [Qt.Key_PageDown]: "next" }[event.key];
+            if (!word) return;
+            root.act(word);
+            event.accepted = true;
+        }
+    }
+
+    GameShare {
+        id: shareBox
+        anchors.fill: parent
+        library: shelf
     }
 }
