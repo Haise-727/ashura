@@ -90,7 +90,9 @@ Scope {
     readonly property var screen: root.anchorItem?.QsWindow?.window?.screen ?? Quickshell.screens[0]
 
     function update() {
-        if (root.pinned || (root.wanted && root.armed)) root.open = true;
+        // another panel does this one's job: it never opens, however it is asked
+        if (root.disabled) root.open = false;
+        else if (root.pinned || (root.wanted && root.armed)) root.open = true;
         else if (root.open && !(root.panelHovered || root.holdHovered || grace.running)) root.open = false;
     }
     onWantedChanged: {
@@ -104,7 +106,12 @@ Scope {
         root.update();
     }
     onArmedChanged: root.update()
-    onPinnedChanged: root.update()
+    // The search asks every dashboard on the screen. A hidden one that stayed
+    // pinned could never be left, and the wallpaper kept sliding away from it.
+    onPinnedChanged: {
+        if (root.disabled) root.pinned = false;
+        root.update();
+    }
     // Leaving the bar's middle (on the way down from the top edge into the
     // panel) gets the same grace as leaving the edge strip; without it a slow
     // pointer crossing the gap under the workspace pills closed the panel.
