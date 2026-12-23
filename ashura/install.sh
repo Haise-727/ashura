@@ -17,6 +17,8 @@
 #                                  PyTorch with CUDA, CLIP, two default models)
 #   ashura/install.sh --models     also install the wallpaper transition models (about
 #                                  5 GB: character cut-out, line art, head and eye finders)
+#   ashura/install.sh --agents     also connect Claude Code: hooks so the shell shows
+#                                  which sessions need you, and the Ashura skill
 #   ashura/install.sh --no-packages --home DIR
 #                                  rehearse the file steps on another folder
 set -euo pipefail
@@ -30,6 +32,7 @@ FONTS=1
 VENV=1
 UPSCALE=0
 MODELS=0
+AGENTS=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -39,8 +42,9 @@ while [ $# -gt 0 ]; do
         --no-venv) VENV=0 ;;
         --upscale) UPSCALE=1 ;;
         --models) MODELS=1 ;;
+        --agents) AGENTS=1 ;;
         --home) TARGET="$(readlink -f "$2")"; shift ;;
-        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -409,6 +413,27 @@ if [ "$MODELS" = 1 ]; then
     run env HOME="$TARGET" python3 "$TARGET/.config/quickshell/ashura/scripts/ashura/wallfx" instalar
 else
     note "Character cut-out models not installed (about 5 GB): Settings, Wallpapers, Install, or rerun with --models"
+fi
+
+# ----------------------------------------------------------------- 10. Claude Code (optional)
+if [ "$AGENTS" = 1 ]; then
+    say "Claude Code hooks (devpit) and the Ashura skill"
+    devpit_bin="$REPO/devpit/bin/devpit"
+    [ -x "$devpit_bin" ] || devpit_bin="$(command -v devpit || true)"
+    skill="$TARGET/.claude/skills/ashura"
+    if [ -z "$devpit_bin" ]; then
+        note "devpit not found: run 'git submodule update --init', then again with --agents"
+    else
+        [ "$DRY" = 1 ] || printf 'env HOME="$T" "%s" agent setup --remove\n' "$devpit_bin" >> "$ROLLBACK"
+        run env HOME="$TARGET" "$devpit_bin" agent setup
+    fi
+    if [ -e "$skill" ] && [ ! -L "$skill" ]; then
+        note "left your own $skill alone"
+    else
+        [ "$DRY" = 1 ] || printf '[ -L "$T/.claude/skills/ashura" ] && rm "$T/.claude/skills/ashura"\n' >> "$ROLLBACK"
+        run mkdir -p "$TARGET/.claude/skills"
+        run ln -sfn "$REPO/ashura/claude-skill" "$skill"
+    fi
 fi
 
 # ----------------------------------------------------------------- done

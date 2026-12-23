@@ -15,13 +15,14 @@ import Quickshell.Services.UPower
 import Qt5Compat.GraphicalEffects
 
 // Ashura dashboard: hover the top edge (middle half) and it drops out of the
-// bar, with four tabs:
+// bar, with five tabs:
 //
 //   Dashboard    the 12 hour ring, you, the calendar with the agenda inside
 //                it (AgendaCalendar), the player
 //   Performance  CPU/GPU, battery as a gauge, storage, network, memory
 //   Apps         every app with a window, by memory, close or kill on hover
 //   Cockpits     devpit's repos: git line, CI, pull requests, agents
+//   Agents       Claude Code: limits, tokens, sessions (AgentsTab)
 HoverPanel {
     id: root
     namespace: "quickshell:dashboard"
@@ -97,7 +98,8 @@ HoverPanel {
                     { name: Translation.tr("Dashboard"), icon: "dashboard" },
                     { name: Translation.tr("Performance"), icon: "speed" },
                     { name: Translation.tr("Apps"), icon: "apps" },
-                    { name: Translation.tr("Cockpits"), icon: "rocket_launch" }
+                    { name: Translation.tr("Cockpits"), icon: "rocket_launch" },
+                    { name: Translation.tr("Agents"), icon: "smart_toy" }
                 ]
                 delegate: SecondaryTabButton {
                     required property var modelData
@@ -134,6 +136,10 @@ HoverPanel {
             PerformanceTab {}
             AppsTab {}
             CockpitsTab {}
+            AgentsTab {
+                active: root.shown && root.tab === 4
+                onPicked: session => { root.pinned = false; AgentSessions.focus(session); }
+            }
         }
     }
 
@@ -982,10 +988,12 @@ HoverPanel {
                             delegate: CockpitChip {
                                 required property var modelData
                                 icon: "smart_toy"
-                                label: `${modelData.name} · ${modelData.busy ? Translation.tr("working") : Translation.tr("idle")}`
-                                tint: modelData.busy ? Appearance.colors.colPrimary : Appearance.colors.colLayer1
-                                ink: modelData.busy ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
-                                pulse: modelData.busy
+                                readonly property bool busy: modelData.state !== "idle"
+                                label: `${modelData.name} · ${modelData.state === "needs" ? Translation.tr("needs you")
+                                    : modelData.state === "working" ? Translation.tr("working") : Translation.tr("idle")}`
+                                tint: busy ? Appearance.colors.colPrimary : Appearance.colors.colLayer1
+                                ink: busy ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+                                pulse: busy
                             }
                         }
                         CockpitChip {

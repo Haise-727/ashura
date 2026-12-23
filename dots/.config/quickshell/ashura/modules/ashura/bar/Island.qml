@@ -94,7 +94,7 @@ Item {
     }
     function arm() {
         if (news.current === null || hover.hovered) { shown.stop(); return; }
-        shown.interval = news.current.kind === "notif" ? 4500 : 3500;
+        shown.interval = news.current.hold ?? (news.current.kind === "notif" ? 4500 : 3500);
         shown.restart();
     }
     // A short breath between two lines
@@ -117,6 +117,22 @@ Item {
                 image: Quickshell.iconPath(AppSearch.guessIcon(notif.appName), "image-missing"),
                 text: notif.summary || notif.appName,
                 sub: notif.summary ? notif.appName : ""
+            });
+        }
+    }
+
+    // A coding agent needs you, or finished. A click goes to its window.
+    Connections {
+        target: AgentSessions
+        function onAnnounce(session) {
+            news.push({
+                kind: `agent:${session.id}`,
+                icon: session.state === "done" ? "task_alt" : session.state === "failed" ? "error" : "front_hand",
+                text: session.name,
+                sub: session.detail,
+                tone: session.state === "failed" ? "error" : "",
+                hold: session.state === "done" ? 6000 : 9000,
+                open: () => AgentSessions.focus(session)
             });
         }
     }
@@ -218,8 +234,13 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
-                // A click while news shows closes it; otherwise it holds the dashboard open.
-                onPressed: news.current !== null ? news.dismiss() : dashboardPanel.pinned = !dashboardPanel.pinned
+                // A click while news shows closes it (and follows it, if it leads
+                // somewhere); otherwise it holds the dashboard open.
+                onPressed: {
+                    if (news.current === null) { dashboardPanel.pinned = !dashboardPanel.pinned; return; }
+                    news.current.open?.();
+                    news.dismiss();
+                }
                 z: -1
             }
 

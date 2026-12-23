@@ -5,8 +5,8 @@ For every cockpit devpit knows (`devpit cockpit list --json`):
   ci      the latest GitHub Actions run on the repo's branch: success, failure,
           running or none (needs `gh` logged in and a GitHub remote)
   prs     open pull requests: how many, and the one for this branch if any
-  agents  coding agents running inside the repo (claude, codex, aider, ...),
-          each marked busy when it used CPU in the last half second
+  agents  coding agents running inside the repo and what each is doing
+          (`devpit agent list --json`)
 
 GitHub answers are cached for two minutes in ~/.cache/ashura/cockpit-status.json
 so opening the tab never waits on the network more than once in a while.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 CACHE = Path.home() / ".cache/ashura/cockpit-status.json"
 GH_TTL = 120
-AGENTS = {"claude", "codex", "aider", "gemini", "opencode", "cursor-agent", "goose", "amp"}
+RANK = ["needs", "working", "idle"]   # the most urgent session names the chip
 
 
 def run(cmd, timeout=6, cwd=None):
@@ -28,8 +28,12 @@ def run(cmd, timeout=6, cwd=None):
         return ""
 
 
+def run_devpit(args):
+    return run(["devpit"] + args) or run([str(Path.home() / ".local/bin/devpit")] + args)
+
+
 def devpit_list():
-    out = run(["devpit", "cockpit", "list", "--json"]) or run([str(Path.home() / ".local/bin/devpit"), "cockpit", "list", "--json"])
+    out = run_devpit(["cockpit", "list", "--json"])
     try:
         return json.loads(out).get("cockpits", [])
     except ValueError:
@@ -68,49 +72,21 @@ def github_state(path, branch):
     return {"ci": ci, "prs": prs}
 
 
-def cpu_ticks(pid):
-    try:
-        f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
-        return int(f[11]) + int(f[12])
-    except (OSError, IndexError, ValueError):
-        return 0
-
-
 def agents_by_repo(paths):
-    """pid list of agent processes whose working directory is inside a repo."""
-    found = {p: [] for p in paths}
-    for d in os.listdir("/proc"):
-        if not d.isdigit():
-            continue
-        try:
-            comm = open(f"/proc/{d}/comm").read().strip()
-            cmd = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0")
-            name = comm if comm in AGENTS else None
-            if not name and comm in ("node", "bun", "python3", "python"):
-                for part in cmd[1:3]:
-                    base = os.path.basename(part.decode(errors="ignore"))
-                    if base in AGENTS:
-                        name = base
-            if not name:
-                continue
-            cwd = os.readlink(f"/proc/{d}/cwd")
-        except OSError:
-            continue
+    """The agents devpit sees running, by the repo they are in."""
+    out = run_devpit(["agent", "list", "--json"])
+    try:
+        found = json.loads(out)["running"]
+    except (ValueError, KeyError):
+        return {}
+    repos = {}
+    for agent in found:
         for p in paths:
-            if cwd == p or cwd.startswith(p.rstrip("/") + "/"):
-                found[p].append((name, int(d)))
-    # Busy: CPU used over half a second.
-    before = {pid: cpu_ticks(pid) for lst in found.values() for _, pid in lst}
-    if before:
-        time.sleep(0.5)
-    out = {}
-    for p, lst in found.items():
-        seen = {}
-        for name, pid in lst:
-            busy = cpu_ticks(pid) - before.get(pid, 0) > 2
-            seen[name] = seen.get(name, False) or busy
-        out[p] = [{"name": n, "busy": b} for n, b in seen.items()]
-    return out
+            if agent["cwd"] == p or agent["cwd"].startswith(p.rstrip("/") + "/"):
+                seen = repos.setdefault(p, {})
+                name = agent["command"]
+                seen[name] = min(seen.get(name, "idle"), agent["state"], key=RANK.index)
+    return {p: [{"name": n, "state": s} for n, s in seen.items()] for p, seen in repos.items()}
 
 
 def main():

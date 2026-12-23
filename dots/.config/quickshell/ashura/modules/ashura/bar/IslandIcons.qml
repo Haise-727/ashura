@@ -10,6 +10,18 @@ import QtQuick
 // hover.
 Row {
     spacing: 2
+    // Only while an agent is waiting on you: a click goes to the first one.
+    BarIcon {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: AgentSessions.waiting > 0
+        action: () => { AgentSessions.focus(AgentSessions.sessions[0]); }
+        MaterialSymbol {
+            text: "front_hand"
+            fill: 1
+            iconSize: Appearance.font.pixelSize.larger
+            color: Appearance.colors.colBarAccent
+        }
+    }
     BarIcon {
         anchors.verticalCenter: parent.verticalCenter
         action: () => { GlobalStates.oskOpen = !GlobalStates.oskOpen; }
