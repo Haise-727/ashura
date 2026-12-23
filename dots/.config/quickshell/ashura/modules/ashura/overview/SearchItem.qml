@@ -43,6 +43,7 @@ RippleButton {
     readonly property bool selected: root.focus || ListView.isCurrentItem
     readonly property bool hold: entry?.hold ?? false
     property real holdProgress: 0
+    readonly property int holdTime: 800
     property string heldKey: ""
 
     function fire() {
@@ -53,13 +54,27 @@ RippleButton {
     // its bar has filled.
     function press() {
         if (root.hold) {
+            // carries on from where the bar is, if it was still draining
+            drainAnimation.stop();
             root.heldKey = root.entry.entryKey;
+            holdAnimation.from = root.holdProgress;
+            holdAnimation.duration = root.holdTime * (1 - root.holdProgress);
             holdAnimation.restart();
         } else root.fire();
     }
+    // Let go early and the bar drains at the pace it filled.
     function release() {
         if (!root.hold) return;
         holdAnimation.stop();
+        if (drainAnimation.running || root.holdProgress <= 0) return;
+        drainAnimation.from = root.holdProgress;
+        drainAnimation.duration = root.holdTime * root.holdProgress;
+        drainAnimation.start();
+    }
+    // For a row that now shows something else, or a list that closed.
+    function reset() {
+        holdAnimation.stop();
+        drainAnimation.stop();
         root.holdProgress = 0;
     }
     onDownChanged: if (root.hold) root.down ? root.press() : root.release()
@@ -86,20 +101,20 @@ RippleButton {
     // selection moves, the row is reused or the search closes.
     readonly property bool current: ListView.isCurrentItem
     onCurrentChanged: if (!current) root.release()
-    onEntryChanged: if (root.entry?.entryKey !== root.heldKey) root.release()
+    onEntryChanged: if (root.entry?.entryKey !== root.heldKey) root.reset()
     Connections {
         target: GlobalStates
-        function onOverviewOpenChanged() { root.release(); }
+        function onOverviewOpenChanged() { root.reset(); }
     }
 
     NumberAnimation {
         id: holdAnimation
         target: root
         property: "holdProgress"
-        from: 0; to: 1
-        duration: 800
+        to: 1
         onFinished: { root.holdProgress = 0; root.fire(); }
     }
+    NumberAnimation { id: drainAnimation; target: root; property: "holdProgress"; to: 0 }
 
     Rectangle {
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: root.horizontalMargin }
