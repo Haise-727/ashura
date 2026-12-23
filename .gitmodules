@@ -6,3 +6,7 @@
 	path = wallsong
 	url = https://github.com/Haise-727/wallsong.git
 	branch = main
+[submodule "gamepit"]
+	path = gamepit
+	url = https://github.com/Haise-727/gamepit.git
+	branch = main
