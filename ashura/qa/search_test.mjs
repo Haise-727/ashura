@@ -29,7 +29,7 @@ const DEFAULTS = ["kitty", "firefox", "dev.noctalia.luciole", "code"];
 
 const entries = [];
 for (const [id, e] of Object.entries(menu))
-    if (e.action) entries.push(prepare({ id, label: e.label, words: e.words ?? [], group: menu[id.split(".")[0]]?.label, boost: e.boost ?? 10 }));
+    entries.push(prepare({ id, label: e.label, words: e.words ?? [], group: menu[id.split(".")[0]]?.label, boost: e.boost ?? (e.action ? 10 : 0) }));
 for (const [id, name] of Object.entries(APPS))
     if (!appData.hidden.includes(id))
         entries.push(prepare({ id: `app:${id}`, label: name, words: wordsFor(id, appData.words), group: "Apps",
@@ -50,6 +50,11 @@ google lens = capture.lens
 wallpap = style.wallpaper
 wallpaper = style.wallpaper
 brightness = set.brightness
+wif = set.wifi
+change wifi = set.wifi
+headphones = set.bluetooth set.output
+uninstall = packages.remove
+default browser = set.defaults.browser
 bright = set.brightness toggle.light style.light
 volume = set.volume
 google = capture.lens
@@ -115,9 +120,9 @@ visualizer = toggle.visualizer
 lyrics = toggle.lyrics
 clock = toggle.clock
 keyboard = toggle.osk
-wifi = toggle.wifi
-wi-fi = toggle.wifi
-bluetooth = toggle.bluetooth
+wifi = set.wifi
+wi-fi = set.wifi
+bluetooth = set.bluetooth
 mute = toggle.mute
 mute mic = toggle.mic
 pause = music.play
@@ -128,7 +133,7 @@ previous = music.previous
 player = music.player
 settings = set.settings
 preferences = set.settings
-vpn = set.network
+vpn = set.wifi.advanced
 pair device = set.bluetooth
 mixer = set.audio
 task manager = set.tasks

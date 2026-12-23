@@ -77,7 +77,9 @@ Singleton {
 
     function focus(session) {
         const win = root.windowOf(session);
-        if (!win) return;
+        if (win) root.focusWindow(win);
+    }
+    function focusWindow(win) {
         // A cockpit's window may be parked: put its repo on stage first.
         const tag = (win.tags ?? []).find(t => t.startsWith("repo:"));
         const repo = tag ? tag.slice(5).replace(/\*$/, "") : "";

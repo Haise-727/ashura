@@ -210,13 +210,20 @@ Singleton {
     }
 
     function search(query, limit) {
-        const windows = query.trim().length >= 3 ? root.windowEntries().map(e => Rank.prepare(e)) : [];
-        return Rank.rank(query, root.visible.concat(windows), root.usage, limit);
+        const live = query.trim().length >= 3 ? root.windowEntries().concat(SystemMenus.globalRows()).map(e => Rank.prepare(e)) : [];
+        return Rank.rank(query, root.visible.concat(live), root.usage, limit);
     }
 
     // The menu below `path` ("root" is the top): its children, or a ranking of
     // everything under it when something is typed.
     function browse(path, query) {
+        const made = SystemMenus.rows(path, query);
+        if (made !== null) {
+            const extra = root.visible.filter(e => e.id.startsWith(`${path}.`) && e.id.split(".").length === path.split(".").length + 1);
+            const rows = made.concat(extra).map(e => Rank.prepare(e));
+            if (SystemMenus.takesQuery(path) || query.trim() === "") return rows;
+            return Rank.rank(query, rows, null, 30);
+        }
         const under = e => path === "root" || (path === "apps" ? e.id.startsWith("app:") : e.id.startsWith(`${path}.`));
         if (query.trim() !== "") return Rank.rank(query, root.visible.filter(under), root.usage, 12);
         if (path === "apps")
@@ -229,6 +236,7 @@ Singleton {
 
     function title(path) {
         if (path === "root") return Translation.tr("Menu");
+        if (path.startsWith("package:")) return path.slice(8);
         const parts = path.split(".");
         return parts.map((_, i) => Translation.tr(root.menu[parts.slice(0, i + 1).join(".")]?.label ?? parts[i])).join(" › ");
     }
@@ -297,10 +305,53 @@ Singleton {
             "qs", "-p", Quickshell.shellPath("settings.qml")]);
     }
 
+    // A web address opens in your browser, and you are taken to it.
+    property string browserClass: ""
+    Process {
+        running: true
+        command: ["xdg-settings", "get", "default-web-browser"]
+        stdout: StdioCollector { onStreamFinished: root.browserClass = text.trim().replace(/\.desktop$/, "").split(".").pop().toLowerCase() }
+    }
+    function openUrl(url) {
+        Quickshell.execDetached(["xdg-open", url]);
+        browserFocus.tries = 0;
+        browserFocus.restart();
+    }
+    Timer {
+        id: browserFocus
+        property int tries: 0
+        interval: 500
+        onTriggered: {
+            const mine = HyprlandData.windowList.filter(w => root.browserClass && w.class.toLowerCase().includes(root.browserClass));
+            // a browser opens the tab in the window you used last
+            mine.sort((a, b) => a.focusHistoryID - b.focusHistoryID);
+            if (mine.length > 0) AgentSessions.focusWindow(mine[0]);
+            else if (++browserFocus.tries < 8) browserFocus.restart(); // still starting
+        }
+    }
+
+    function restart(what) {
+        const done = Translation.tr("Restarted");
+        const failed = Translation.tr("Could not restart it");
+        if (what === "audio") SystemMenus.say("systemctl --user restart wireplumber pipewire pipewire-pulse", [], done, failed);
+        else if (what === "wifi") SystemMenus.say("nmcli radio wifi off && sleep 1 && nmcli radio wifi on", [], done, failed);
+        else if (what === "bluetooth") SystemMenus.say("bluetoothctl power off && sleep 1 && bluetoothctl power on", [], done, failed);
+        else if (what === "shell") Quickshell.reload(true);
+    }
+
+    // Edit a file of yours in VS Code if you have it, else whatever opens it.
+    function editFile(path) {
+        const file = "'" + StringUtils.shellSingleQuoteEscape(`${Quickshell.env("HOME")}/${path}`) + "'";
+        root.sh(`if command -v code >/dev/null; then code ${file}; else xdg-open ${file}; fi`);
+    }
+
     function fn(name, arg) {
         switch (name) {
         case "light": case "dark":
             Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", name, "--noswitch"]); break;
+        case "restart": root.restart(arg); break;
+        case "editFile": root.editFile(arg); break;
+        case "editAgents": Agents.edit(); break;
         case "addCockpit": Cockpit.openPicker(); break;
         case "closeCockpit": if (Cockpit.current) Cockpit.close(Cockpit.current); break;
         case "accent": Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--noswitch", "--color"]); break;
@@ -369,6 +420,7 @@ Singleton {
         case "window": Hyprland.dispatch(`hl.dsp.focus({window = "address:${rest}"})`); break;
         case "query": LauncherSearch.menuPath = ""; LauncherSearch.setQuery(rest); break;
         case "menu": LauncherSearch.openMenu(rest); break;
+        case "url": root.openUrl(rest); break;
         case "fn": root.fn(rest.split(" ")[0], rest.split(" ")[1] ?? ""); break;
         default: console.warn("[SearchIndex] unknown action:", entry.action);
         }
@@ -436,7 +488,9 @@ Singleton {
 
     // ------------------------------------------------------------- programs
     property var programs: ({})
+    function refresh() { programsProc.running = true; }
     Process {
+        id: programsProc
         running: true
         command: ["bash", "-c", "compgen -c"]
         stdout: StdioCollector {

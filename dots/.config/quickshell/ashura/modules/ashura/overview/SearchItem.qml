@@ -254,7 +254,7 @@ RippleButton {
                     model: root.query == root.itemName ? [] : root.urls
                     Favicon {
                         required property var modelData
-                        size: parent.height
+                        size: parent?.height ?? 0
                         url: modelData
                     }
                 }
@@ -267,8 +267,17 @@ RippleButton {
                     color: root.colForeground
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
+                    wrapMode: root.entry?.wraps ? Text.Wrap : Text.NoWrap
                     text: root.selected ? StringUtils.escapeHtml(root.itemName) : root.displayContent
                 }
+            }
+            StyledText { // What a package is
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.entry?.about ?? ""
+                elide: Text.ElideRight
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: root.selected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
             }
             Loader { // Clipboard image preview
                 active: root.cliphistRawString && Cliphist.entryIsImage(root.cliphistRawString)
@@ -293,10 +302,22 @@ RippleButton {
             color: root.selected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
         }
 
+        // A network's signal, a package's version: always worth seeing
+        StyledText {
+            Layout.fillWidth: false
+            Layout.maximumWidth: 240
+            elide: Text.ElideRight
+            visible: text.length > 0
+            text: root.entry?.status ?? ""
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            color: root.selected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
+        }
+
         // A switch shows where it stands
         MaterialSymbol {
             visible: (root.entry?.checkedState ?? -1) >= 0
-            text: root.entry?.checkedState === 1 ? "toggle_on" : "toggle_off"
+            text: root.entry?.picker ? "check"
+                : root.entry?.checkedState === 1 ? "toggle_on" : "toggle_off"
             fill: root.entry?.checkedState === 1 ? 1 : 0
             iconSize: 30
             color: root.entry?.checkedState === 1 && !root.selected ? Appearance.colors.colPrimary : root.colForeground

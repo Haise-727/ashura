@@ -27,6 +27,7 @@ for k,e in m.items():
         tg,fn=arg.split('.',1); fn=fn.split()[0]
         if fn not in targets.get(tg,()): bad.append((k,a))
     elif kind=='fn' and arg.split()[0] not in fns: bad.append((k,a))
+    elif kind=='fn' and arg.startswith('editFile ') and not arg.endswith('monitors.lua') and not os.path.exists(repo+'/dots/'+arg.split()[1]): bad.append((k,a,'no file'))
     elif kind=='script' and not os.path.exists(base+'scripts/'+arg.split()[0]): bad.append((k,a))
     elif kind in('sh','term'):
         w=arg.split()[0]

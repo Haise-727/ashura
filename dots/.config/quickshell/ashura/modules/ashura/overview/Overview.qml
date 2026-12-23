@@ -52,6 +52,7 @@ Scope {
                     }
                     GlobalFocusGrab.addDismissable(panelWindow);
                     Cockpit.refresh();
+                    SearchIndex.refresh();
                 }
             }
         }
@@ -219,6 +220,11 @@ Scope {
         function rows(): string {
             if (!GlobalStates.overviewOpen) return "closed";
             return (LauncherSearch.results ?? []).map(r => [r.name, r.group, r.checkedState].join("\t")).join("\n");
+        }
+        function type(text: string): void {
+            overviewScope.dontAutoCancelSearch = true;
+            GlobalStates.overviewOpen = true;
+            LauncherSearch.setQuery(text);
         }
         function menu(path: string): void {
             overviewScope.toggleMenu(path);

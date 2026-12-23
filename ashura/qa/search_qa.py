@@ -177,6 +177,56 @@ finally:
         with open(menu, "w") as f:
             f.write(had)
 
+# Pickers and packages. Only looked at: these rows would change the real machine.
+def level(path):
+    ipc("close")
+    time.sleep(0.8)
+    ipc("menu", path)
+    time.sleep(1.0)
+
+
+level("set.output")
+check("sound output marks the one in use", wait_for(lambda: [r[2] for r in rows()].count("1") == 1), str(rows()))
+level("set.timezone")
+type_("kolkata")
+check("timezones filter as you type", wait_for(lambda: names()[:1] == ["Asia/Kolkata"], 6), str(names()[:3]))
+level("set.wifi")
+check("Wi-Fi level offers its settings", wait_for(lambda: "Network settings" in names(), 6), str(names()))
+
+fresh()
+first("wif", "Wi-Fi networks")
+type_("install zbar")
+check("packages are searched", wait_for(lambda: names()[:1] == ["zbar"], 20), str(names()[:3]))
+key("Return")  # the details, which install nothing by themselves
+check("Enter shows a package's details", wait_for(lambda: "Install zbar" in names(), 20), str(names()[:4]))
+shot("package")
+key("BackSpace")
+check("Backspace returns to the results", wait_for(lambda: names()[:1] == ["zbar"], 10), str(names()[:3]))
+clear()
+type_("claude why is it slow")
+check("a question for an agent comes first", wait_for(lambda: names()[:1] == ["why is it slow"]), str(names()[:3]))
+clear()
+
+# An agent of your own, one that only creates the file it is given.
+agents = os.path.expanduser(run("sh", "-c", 'echo "$HOME/.config/ashura/agents.json"'))
+asked = os.path.join(tempfile.mkdtemp(), "asked")
+had = open(agents).read() if os.path.exists(agents) else None
+try:
+    with open(agents, "w") as f:
+        json.dump({"qaprobe": {"label": "Probe", "command": "touch", "ask": ["{prompt}"]}}, f)
+    time.sleep(1.0)
+    fresh()
+    type_("qaprobe " + asked)
+    check("your own agent is offered", wait_for(lambda: names()[:1] == [asked]), str(names()[:3]))
+    key("Return")
+    check("and gets the question", wait_for(lambda: os.path.exists(asked), 8))
+finally:
+    if had is None:
+        os.remove(agents)
+    else:
+        with open(agents, "w") as f:
+            f.write(had)
+
 ipc("close")
 print(f"{total - len(failed)}/{total} passed")
 sys.exit(1 if failed else 0)

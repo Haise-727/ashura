@@ -168,17 +168,43 @@ Singleton {
     signal textRequested(string text) // the box should show this
     function setQuery(text) { root.query = text; root.textRequested(text); }
     function openMenu(path) { root.menuPath = path; root.setQuery(""); }
-    function menuUp() { root.openMenu(SearchIndex.parentOf(root.menuPath)); }
+    // Where a package's details were opened from, to go back to.
+    property var packageFrom: ({ path: "", query: "" })
+    function openPackage(name) {
+        root.packageFrom = { path: root.menuPath, query: root.query };
+        root.openMenu(`package:${name}`);
+    }
+    function menuUp() {
+        if (!root.menuPath.startsWith("package:")) { root.openMenu(SearchIndex.parentOf(root.menuPath)); return; }
+        root.menuPath = root.packageFrom.path;
+        root.setQuery(root.packageFrom.query);
+    }
+    // "pkg x", "install x", "aur x" and "remove x" search packages.
+    function packageQuery(text) {
+        const m = /^(pkg|package|install|aur|remove|uninstall)\s+(\S.*)$/i.exec(text.trim());
+        return m ? { remove: /^(remove|uninstall)$/i.test(m[1]), words: m[2] } : null;
+    }
+    function loadLevel() {
+        const pkg = root.menuPath === "" ? root.packageQuery(root.query) : null;
+        const path = pkg ? (pkg.remove ? "packages.remove" : "packages.install") : root.menuPath;
+        SystemMenus.load(path, root.query);
+        if (path === "packages.install") SystemMenus.findPackages(pkg ? pkg.words : root.query);
+    }
+    onMenuPathChanged: root.loadLevel()
 
     function row(entry) {
-        const on = SearchIndex.state(entry.state);
+        const on = entry.checked !== undefined ? entry.checked : SearchIndex.state(entry.state);
         const keys = SearchIndex.keysFor(entry.bind);
         return resultComp.createObject(null, {
             entryId: entry.id,
-            entryKey: `${entry.id}:${on}:${keys}`,
+            entryKey: `${entry.id}:${on}:${keys}:${entry.label}:${entry.dynamic ? entry.group : ""}`,
             name: entry.label,
             type: entry.app ? Translation.tr("App") : "",
-            group: entry.app ? "" : entry.group,
+            group: entry.app || entry.dynamic ? "" : entry.group,
+            status: entry.dynamic ? entry.group : "",
+            picker: entry.dynamic === true,
+            about: entry.about ?? "",
+            wraps: entry.id.startsWith("pkg."),
             hint: keys,
             checkedState: on === null ? -1 : on ? 1 : 0,
             keepOpen: entry.keep === true,
@@ -188,7 +214,7 @@ Singleton {
             iconName: entry.icon,
             iconType: entry.system ? LauncherSearchResult.IconType.System : LauncherSearchResult.IconType.Material,
             execute: () => SearchIndex.run(entry),
-            actions: entry.folder || entry.id.startsWith("window.") ? [] : [resultComp.createObject(null, {
+            actions: entry.folder || entry.dynamic || entry.id.startsWith("window.") ? [] : [resultComp.createObject(null, {
                 name: Translation.tr("Hide from search"),
                 iconName: "visibility_off",
                 iconType: LauncherSearchResult.IconType.Material,
@@ -231,7 +257,7 @@ Singleton {
             execute: () => {
                 let url = Config.options.search.engineBaseUrl + encodeURIComponent(text);
                 for (const site of Config.options.search.excludedSites) url += encodeURIComponent(` -site:${site}`);
-                Qt.openUrlExternally(url);
+                SearchIndex.openUrl(url);
             }
         });
     }
@@ -275,6 +301,7 @@ Singleton {
     }
 
     onQueryChanged: {
+        root.loadLevel();
         const symbols = Object.values({ a: Config.options.search.prefix.action, b: Config.options.search.prefix.app,
             c: Config.options.search.prefix.clipboard, d: Config.options.search.prefix.emojis, e: Config.options.search.prefix.math,
             f: Config.options.search.prefix.shellCommand, g: Config.options.search.prefix.webSearch, h: Cockpit.prefix });
@@ -423,18 +450,27 @@ Singleton {
         }
         const text = slash ? query.slice(prefix.action.length) : query;
 
+        const pkg = slash ? null : root.packageQuery(text);
+        if (pkg) return (pkg.remove ? SystemMenus.installedRows(pkg.words) : SystemMenus.searchRows(pkg.words)).map(e => root.row(e));
+
+        const asked = slash ? null : Agents.question(text);
+        if (asked) result.push(root.plain(`ask:${asked.agent.id}`, {
+            name: asked.prompt, verb: Translation.tr("Ask"), status: asked.agent.label, iconName: "smart_toy",
+            execute: () => Agents.ask(asked.agent, asked.prompt)
+        }));
+
         const value = Rank.parseValue(text);
         if (value) result.push(root.valueRow(value));
         const math = Rank.isMath(text);
         if (math && root.mathResult) result.push(root.mathRow());
 
-        const found = value || math ? [] : SearchIndex.search(text, 8);
+        const found = value || math || asked ? [] : SearchIndex.search(text, 8);
         for (const e of found) result.push(root.row(e));
-        if (!slash && SearchIndex.filesFor === text.trim())
+        if (!slash && !asked && SearchIndex.filesFor === text.trim())
             for (const f of SearchIndex.files.slice(0, Math.max(0, 9 - found.length))) result.push(root.fileRow(f));
 
         if (!value && !math && !slash) {
-            if (found.length === 0 && SearchIndex.programs[text.trim().split(" ")[0]]) result.push(root.commandRow(text.trim()));
+            if (found.length === 0 && !asked && SearchIndex.programs[text.trim().split(" ")[0]]) result.push(root.commandRow(text.trim()));
             result.push(root.webRow(text));
         }
         return result;

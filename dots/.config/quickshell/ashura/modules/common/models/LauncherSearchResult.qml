@@ -30,6 +30,10 @@ QtObject {
     // Ashura search and menu (services/SearchIndex)
     property string entryId: ""
     property string entryKey: name
+    property string status
+    property bool picker: false
+    property string about
+    property bool wraps: false
     property string group: ""       // shown dim at the right: where it is from
     property string hint: ""        // its keybind
     property int checkedState: -1   // -1 not a switch, 0 off, 1 on

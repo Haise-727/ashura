@@ -8,14 +8,18 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 
-// The dashboard's Agents tab: how much of your Claude limits is used, tokens
-// over the last week, and the sessions running now (click one to go to it).
-// Numbers from `devpit agent usage`, read only while the tab is open.
+// The dashboard's Agents tab: your coding agents (open or resume one, add your
+// own), how much of your Claude limits is used, tokens over the last week, and
+// the sessions running now (click one to go to it). Usage is Claude Code's
+// only, from `devpit agent usage`, read while the tab is open.
 GridLayout {
     id: tab
     property bool active: false
     property var usage: ({})
     signal picked(var session)
+    signal launched()
+
+    Binding { target: Agents; property: "watching"; value: tab.active }
 
     columns: 3
     rowSpacing: 10
@@ -72,6 +76,67 @@ GridLayout {
         SubLabel { visible: meter.note.length > 0; text: meter.note }
     }
 
+    component SmallButton: RippleButton {
+        id: small
+        property string symbol
+        property string tip
+        implicitWidth: 30
+        implicitHeight: 30
+        buttonRadius: 15
+        colBackground: Appearance.colors.colLayer1
+        contentItem: MaterialSymbol {
+            horizontalAlignment: Text.AlignHCenter
+            text: small.symbol
+            iconSize: 18
+            color: Appearance.colors.colOnLayer1
+        }
+        StyledToolTip { text: small.tip }
+    }
+
+    // The agents on this machine
+    RowLayout {
+        Layout.columnSpan: 3
+        Layout.fillWidth: true
+        spacing: 8
+        Repeater {
+            model: Agents.installed
+            delegate: Card {
+                id: chip
+                required property var modelData
+                implicitWidth: chipRow.implicitWidth + 16
+                implicitHeight: 40
+                RowLayout {
+                    id: chipRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    Label { Layout.leftMargin: 4; text: chip.modelData.label }
+                    SmallButton {
+                        symbol: "add"
+                        tip: Translation.tr("Open")
+                        onClicked: { tab.launched(); Agents.open(chip.modelData); }
+                    }
+                    SmallButton {
+                        visible: !!chip.modelData.resume
+                        symbol: "history"
+                        tip: Translation.tr("Resume")
+                        onClicked: { tab.launched(); Agents.resume(chip.modelData); }
+                    }
+                }
+            }
+        }
+        SmallButton {
+            symbol: "edit_note"
+            tip: Translation.tr("Add or change an agent")
+            onClicked: { tab.launched(); Agents.edit(); }
+        }
+        SmallButton {
+            symbol: "download"
+            tip: Translation.tr("Find one to install")
+            onClicked: { tab.launched(); Agents.getMore(); }
+        }
+        Item { Layout.fillWidth: true }
+    }
+
     // Limits
     Card {
         Layout.preferredWidth: 250
@@ -80,7 +145,7 @@ GridLayout {
             anchors.fill: parent
             anchors.margins: 14
             spacing: 14
-            Label { text: Translation.tr("Limits"); font.weight: Font.DemiBold }
+            Label { text: Translation.tr("Claude limits"); font.weight: Font.DemiBold }
             Repeater {
                 model: tab.usage.limits ?? []
                 delegate: Meter {
@@ -185,7 +250,7 @@ GridLayout {
                 Layout.fillHeight: true
                 clip: true
                 spacing: 6
-                model: ScriptModel { values: AgentSessions.sessions; objectProp: "id" }
+                model: ScriptModel { values: AgentSessions.sessions.concat(Agents.others); objectProp: "id" }
                 delegate: RippleButton {
                     id: row
                     required property var modelData
@@ -202,7 +267,7 @@ GridLayout {
                             iconSize: Appearance.font.pixelSize.larger
                             fill: 1
                             color: Appearance.colors.colPrimary
-                            text: row.wants ? "front_hand" : row.modelData.state === "working" ? "autorenew"
+                            text: row.wants ? "front_hand" : row.modelData.state === "running" ? "smart_toy" : row.modelData.state === "working" ? "autorenew"
                                 : row.modelData.state === "done" ? "task_alt" : "bedtime"
                         }
                         Column {
@@ -215,13 +280,13 @@ GridLayout {
                         }
                         SubLabel {
                             Layout.rightMargin: 6
-                            text: Qt.formatTime(new Date(row.modelData.at * 1000), "hh:mm")
+                            text: row.modelData.at ? Qt.formatTime(new Date(row.modelData.at * 1000), "hh:mm") : ""
                         }
                     }
                 }
             }
             SubLabel {
-                visible: AgentSessions.sessions.length === 0
+                visible: AgentSessions.sessions.length === 0 && Agents.others.length === 0
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: Translation.tr("No sessions. They appear here once the hooks are set up (devpit agent setup).")

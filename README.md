@@ -166,11 +166,20 @@ Tap **Super** and type what you want. Nothing needs a symbol.
   `terminal`, `record`, `lens`, `keys`, `wallpaper`. A switch shows whether it
   is on, and flips without closing the list. Rows with a key binding show it.
 - **Settings**: every page and section, opened at that spot.
+- **Wi-Fi, Bluetooth and sound**: pick a network, connect headphones, switch
+  speakers or microphone. Also default apps, timezone and DNS.
+- **Packages**: `install firefox` searches the repos and the AUR, `remove x`
+  what you installed. Enter shows a package's details; installing and removing
+  happen in a terminal where you confirm.
+- **Agents**: `claude why is my bar slow` starts Claude Code with that question
+  (also `codex`, `gemini` and others you have installed; `ask` takes the first).
+  In a cockpit it starts in that repo. Add your own in
+  `~/.config/ashura/agents.json`.
 - **Open windows**, and **files** in your home folder (hidden ones left out).
 - **Values**: `volume 40`, `brightness 60`, `timer 10m`, `accent #7aa2f7`,
   `remind friday 6pm call home`.
 - **Sums and units**: `45*12`, `5 km to miles`. Enter copies the answer.
-- The web is always the last row.
+- The web is always the last row, and it takes you to the browser.
 
 **Super+G** shows the same things as a menu you walk with the arrows: Enter
 opens a folder, Backspace goes back, and typing filters the level you are on.

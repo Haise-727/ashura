@@ -150,6 +150,7 @@ HoverPanel {
             AgentsTab {
                 active: root.shown && root.tab === 4
                 onPicked: session => { root.pinned = false; AgentSessions.focus(session); }
+                onLaunched: root.pinned = false
             }
         }
     }

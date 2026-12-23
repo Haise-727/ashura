@@ -207,7 +207,10 @@ Item { // Wrapper
                     const all = LauncherSearch.results ?? [];
                     resultModel.values = LauncherSearch.menuPath === "" ? all.slice(0, root.typingResultLimit) : all;
                     appResults.currentIndex = Math.max(0, Math.min(keep, resultModel.values.length - 1));
-                    if (keep === 0) appResults.positionViewAtBeginning();
+                    if (keep === 0) {
+                        appResults.positionViewAtBeginning();
+                        appResults.contentY -= appResults.topMargin; // the line above leaves the margin out
+                    }
                 }
 
                 Connections {

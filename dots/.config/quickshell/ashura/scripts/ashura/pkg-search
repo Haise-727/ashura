@@ -1,0 +1,104 @@
+#!/usr/bin/env -S python3 -I
+"""Ashura: packages for search, as JSON on stdout.
+
+  pkg-search WORDS...      the repos (pacman) and the AUR
+  pkg-search --installed   what you installed yourself
+  pkg-search --info NAME   the details of one package
+
+Only the AUR lookup leaves this machine; it sends the words you typed.
+"""
+import json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
+
+ENV = dict(os.environ, LANG="C", LC_ALL="C")
+
+
+def out(*cmd, timeout=20):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def repo(words):
+    found, lines = [], out("pacman", "-Ss", "--", *map(re.escape, words)).splitlines()
+    for head, text in zip(lines[::2], lines[1::2]):
+        m = re.match(r"^([^/]+)/(\S+) (\S+)(.*)$", head)
+        if m:
+            found.append({"name": m[2], "repo": m[1], "version": m[3], "about": text.strip(),
+                          "installed": "[installed" in m[4], "votes": 0})
+    return found
+
+
+def aur(words):
+    # The AUR searches one word; the others are filtered here.
+    longest = max(words, key=len)
+    if len(longest) < 2:
+        return []
+    url = "https://aur.archlinux.org/rpc/v5/search/" + urllib.parse.quote(longest, safe="")
+    try:
+        with urllib.request.urlopen(url, timeout=6) as reply:
+            results = json.load(reply).get("results", [])
+    except (OSError, ValueError):
+        return []
+    mine = {line.split()[0] for line in out("pacman", "-Qm").splitlines() if line.split()}
+    found = []
+    for r in results:
+        hay = f"{r['Name']} {r.get('Description') or ''}".lower()
+        if all(w.lower() in hay for w in words):
+            found.append({"name": r["Name"], "repo": "aur", "version": r["Version"], "about": r.get("Description") or "",
+                          "installed": r["Name"] in mine, "votes": r.get("NumVotes", 0)})
+    return found
+
+
+def search(words):
+    query = "-".join(words).lower()
+
+    def rank(p):
+        name = p["name"].lower()
+        how = 0 if name == query else 1 if name.startswith(query) else 2 if query in name else 3
+        return how, p["repo"] == "aur", -p["votes"], len(name)
+
+    return sorted(repo(words) + aur(words), key=rank)[:30]
+
+
+def fields(text):
+    """The "Key : value" blocks pacman prints, one dict per package."""
+    blocks, last = [{}], None
+    for line in text.splitlines():
+        if not line.strip():
+            blocks.append({})
+            last = None
+        elif " : " in line and not line.startswith(" "):
+            last, value = line.split(" : ", 1)
+            last = last.strip()
+            blocks[-1][last] = value.strip()
+        elif last and line.startswith(" "):
+            blocks[-1][last] += " " + line.strip()
+    return [b for b in blocks if b.get("Name")]
+
+
+def installed():
+    return [{"name": b["Name"], "repo": "installed", "version": b.get("Version", ""), "about": b.get("Description", ""),
+             "installed": True, "size": b.get("Installed Size", "")} for b in fields(out("pacman", "-Qei"))]
+
+
+def info(name):
+    helper = shutil.which("yay") or shutil.which("paru") or "pacman"
+    local = fields(out("pacman", "-Qi", "--", name))
+    remote = fields(out(helper, "-Si", "--", name))
+    data = dict(remote[0] if remote else {})
+    if local:
+        data["Installed"] = local[0].get("Version", "yes")
+        for key in ("Installed Size", "Required By", "Description", "Version", "URL", "Depends On"):
+            data.setdefault(key, local[0].get(key, ""))
+    return data
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["--installed"]:
+        print(json.dumps(installed()))
+    elif args[:1] == ["--info"] and len(args) == 2:
+        print(json.dumps(info(args[1])))
+    else:
+        print(json.dumps(search(args) if args else []))
