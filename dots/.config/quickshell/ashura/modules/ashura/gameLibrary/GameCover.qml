@@ -70,4 +70,20 @@ Rectangle {
         opacity: status === Image.Ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 180 } }
     }
+    Rectangle { // a quiet mark on the games Steam runs
+        visible: !!root.game?.steam
+        anchors { right: parent.right; top: parent.top; margins: 6 }
+        width: 22
+        height: 22
+        radius: 11
+        color: Qt.rgba(0, 0, 0, 0.6)
+        CustomIcon {
+            anchors.centerIn: parent
+            width: 14
+            height: 14
+            source: "steam-symbolic"
+            colorize: true
+            color: "white"
+        }
+    }
 }

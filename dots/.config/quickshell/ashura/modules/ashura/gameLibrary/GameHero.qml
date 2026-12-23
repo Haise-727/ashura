@@ -23,7 +23,7 @@ Item {
         // the couch view has no button for them, so it says them here
         large && game.achievements
             ? Translation.tr("%1 of %2 achievements").arg(game.achievements.done).arg(game.achievements.total) : "",
-        library.sizeText(game.size), game.steam ? "Steam" : ""])
+        library.sizeText(game.size)])
 
     // the words settle into place when another game is chosen
     readonly property string gameId: game?.id ?? ""
@@ -74,12 +74,34 @@ Item {
             font.pixelSize: root.large ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.small
             color: Appearance.colors.colSubtext
         }
-        StyledText {
+        RowLayout {
             Layout.fillWidth: true
-            text: root.mine
-            elide: Text.ElideRight
-            font.pixelSize: root.large ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.small
-            color: Appearance.colors.colOnLayer1
+            spacing: 6
+            StyledText {
+                Layout.maximumWidth: words.width - (root.game?.steam ? 80 : 0)
+                text: root.mine
+                elide: Text.ElideRight
+                font.pixelSize: root.large ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.small
+                color: Appearance.colors.colOnLayer1
+            }
+            CustomIcon {
+                Layout.leftMargin: 6
+                Layout.preferredWidth: 15
+                Layout.preferredHeight: 15
+                width: 15
+                height: 15
+                visible: !!root.game?.steam
+                source: "steam-symbolic"
+                colorize: true
+                color: Appearance.colors.colOnLayer1
+            }
+            StyledText {
+                visible: !!root.game?.steam
+                text: "Steam"
+                font.pixelSize: root.large ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.small
+                color: Appearance.colors.colOnLayer1
+            }
+            Item { Layout.fillWidth: true }
         }
         RowLayout {
             Layout.topMargin: 6

@@ -45,7 +45,7 @@ ApplicationWindow {
         { key: "favourite", icon: "favorite", name: Translation.tr("Favourites") },
         { key: "played", icon: "history", name: Translation.tr("Played") },
         { key: "exe", icon: "deployed_code", name: "EXE" },
-        { key: "steam", icon: "cloud", name: "Steam" },
+        { key: "steam", image: "steam-symbolic", name: "Steam" },
         { key: "hidden", icon: "visibility_off", name: Translation.tr("Hidden") }
     ].filter(f => f.key !== "hidden" || root.filter === "hidden" || shelf.games.some(g => g.hidden))
     function matches(game, key) {
@@ -183,6 +183,7 @@ ApplicationWindow {
     component NavButton: RippleButton {
         id: nav
         property string glyph
+        property string image // an icon from assets, where the icon font has none
         property string label
         property string count
         Layout.fillWidth: true
@@ -196,10 +197,24 @@ ApplicationWindow {
             spacing: 12
             MaterialSymbol {
                 Layout.leftMargin: 6
+                visible: nav.image === ""
                 text: nav.glyph
                 iconSize: 20
                 fill: nav.toggled ? 1 : 0
                 color: nav.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+            }
+            Loader {
+                Layout.leftMargin: 7
+                Layout.rightMargin: 1
+                visible: active
+                active: nav.image !== ""
+                sourceComponent: CustomIcon {
+                    width: 18
+                    height: 18
+                    source: nav.image
+                    colorize: true
+                    color: nav.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+                }
             }
             StyledText {
                 Layout.fillWidth: true
@@ -258,7 +273,8 @@ ApplicationWindow {
                     model: root.filters
                     delegate: NavButton {
                         required property var modelData
-                        glyph: modelData.icon
+                        glyph: modelData.icon ?? ""
+                        image: modelData.image ?? ""
                         label: modelData.name
                         count: shelf.games.filter(g => root.matches(g, modelData.key)).length
                         toggled: root.page === "library" && root.filter === modelData.key
@@ -293,7 +309,7 @@ ApplicationWindow {
                 }
                 NavButton {
                     visible: shelf.hasSteam
-                    glyph: "open_in_new"
+                    image: "steam-symbolic"
                     label: Translation.tr("Open Steam")
                     onClicked: shelf.run(["steam"])
                 }
@@ -438,6 +454,8 @@ ApplicationWindow {
             }
 
             // ---------------- the drawers: options, achievements and appearance
+            // Each animates how far out it is, not its position: the position also
+            // changes while the window finds its size, which slid them past on opening.
             Rectangle {
                 anchors.fill: parent
                 radius: Appearance.rounding.normal
@@ -451,9 +469,10 @@ ApplicationWindow {
             GameOptions {
                 width: 340
                 height: parent.height
-                x: root.options ? parent.width - width : parent.width + 8
-                visible: x < parent.width
-                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                property real out: root.options ? 1 : 0
+                x: parent.width + 8 - out * (width + 8)
+                visible: out > 0
+                Behavior on out { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                 library: shelf
                 game: root.current
                 onClosed: { root.options = false; searchField.forceActiveFocus(); }
@@ -463,9 +482,10 @@ ApplicationWindow {
                 id: trophyList
                 width: 340
                 height: parent.height
-                x: root.trophies ? parent.width - width : parent.width + 8
-                visible: x < parent.width
-                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                property real out: root.trophies ? 1 : 0
+                x: parent.width + 8 - out * (width + 8)
+                visible: out > 0
+                Behavior on out { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                 library: shelf
                 game: root.current
                 shown: root.trophies
@@ -474,9 +494,10 @@ ApplicationWindow {
             GameLook {
                 width: 340
                 height: parent.height
-                x: root.look ? parent.width - width : parent.width + 8
-                visible: x < parent.width
-                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                property real out: root.look ? 1 : 0
+                x: parent.width + 8 - out * (width + 8)
+                visible: out > 0
+                Behavior on out { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                 onClosed: { root.look = false; searchField.forceActiveFocus(); }
             }
         }
