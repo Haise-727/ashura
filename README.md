@@ -68,7 +68,7 @@ queue.</sub></td>
 | **Who plays first** | A video, a game or a call comes first: it pauses Spotify and the player with a short fade, and they fade back in a few seconds after it goes quiet. Wallpaper music fades under both. Within each kind, one player plays at a time. A button on the music bar turns the coming back off. |
 | **Wallpapers** | Super+Shift+W picks a random one (a picture, a video or a shader, never the one in use or one you hid), Super+W opens the picker: five looks you can tick in Settings (slanted slices, hexagons, one big picture over a strip that turns to dust as you move, a justified wall, and a fan of wedges round a hub that can sit at eight places), with filters for kind, folder, favourites and tags in a bar that hangs from the top edge when the pointer goes there (the looks dim behind it), a colour rail under the list that shows where the wallpaper in use sits in the colours, a search box and a details card where you add tags. Changes are drawn: tick the ones you want in Settings (several are taken in turn, one fixes it) from the outline of the new wallpaper's character, dust (three swipes: the old pixels dust away, the character lands alone, then the background), sand swirl (the picture turns about the middle), sketch (the wallpaper's line art is drawn, then the colour fills in), photo cutout (a colour-coded box closes on the character), a layered outline (the new character's outline with a crosshair on each head, or a painted X over the eyes in a close-up, line art in the wallpaper's own colour, black line art, watercolour, then the picture), the wallpaper's name in big letters that dusts away into the new picture, and a few plainer ones, in three length classes (quick, standard, long) you set in Settings, and preview each there. The fan has a change of its own: the chosen wedge opens out over the screen. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Playlists (hand-picked, or by folder, tag, kind and favourites; shuffled or in order) change the wallpaper every few minutes, and a schedule picks one by time, weekday and power source. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
 | **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. It fades to silence when any other app makes sound, pauses on the lock screen, and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
-| **Games** (optional) | [gamepit](https://github.com/Haise-727/gamepit), included as a submodule, keeps a library of the games you choose: Steam ones, and Windows ones through Proton. Run `gamepit/install.sh` and you get a Games window with cover art, a Games tab in the left sidebar and a Games page in the menu. Nothing of it is installed otherwise. |
+| **Games** (optional) | [gamepit](https://github.com/Haise-727/gamepit), included as a submodule, keeps a library of the games you choose: Steam ones, and Windows ones through Proton. Run `gamepit/install.sh` and you get a Games window (Super+Shift+G), a Games tab in the left sidebar and a Games page in the menu. The window has the chosen game's banner over your covers, options for each game, adding by .exe, setup file or folder, a page for disk space and Proton versions, sharing saves with Windows, and a couch mode for a controller. There is no Epic, GOG or Amazon sign-in. Nothing of it is installed otherwise. |
 | **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, cockpits, lock and battery, and the system, with a search over every option. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
 | **Login screen picker** | `/logintheme` in search: pick any [qylock](https://github.com/Darkkal44/qylock) SDDM theme from animated previews. |
@@ -84,6 +84,7 @@ queue.</sub></td>
 |---|---|
 | Super (tap) | Search and the overview |
 | Super+G | The menu: the same things as a tree |
+| Super+Shift+G | Game library (with gamepit installed) |
 | Super+Space | Pick a cockpit (repo) |
 | Super+D | Into the cockpit and back out |
 | Ctrl+Super+D | Close the repo on stage |
@@ -195,8 +196,9 @@ opens a folder, Backspace goes back, and typing filters the level you are on.
 
 A network or device you pick stays on screen and says whether it worked.
 
-Shut down, restart and log out run only while Enter is held. The eye on a row
-hides it from search, and Settings, Search brings it back.
+Shut down, restart, log out, disconnecting Wi-Fi and removing a web app or a
+game run only while Enter is held. Let go early and the bar drains back. The eye
+on a row hides it from search, and Settings, Search brings it back.
 
 Symbols still narrow the list: `;` clipboard, `:` emoji, `>` apps, `$` command,
 `?` web, `=` sums, `/` your scripts.

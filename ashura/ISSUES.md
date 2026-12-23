@@ -30,6 +30,8 @@
   - Firefox is never claimed from outside the cockpit (so a restored session or
     your own browsing is never pulled in); if you leave workspaces 101–110
     before it opens, move it in with `Ctrl+Super+Shift+D` or the overview.
+- **App windows and sync.** A Games window left open while `ashura-sync` copies
+  new files can crash inside Qt. It comes back by itself.
 - **Docker** deletes nothing (images, volumes, containers) on purpose.
 - **Booru.** Danbooru answers 403 to non browser clients. Gelbooru needs an API
   key. The blacklist matches whole space separated tags, so Zerochan's multi
