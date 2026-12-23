@@ -309,7 +309,7 @@ Singleton {
             remind: () => ({ name: Translation.tr("Add to the calendar: %1").arg(v.text), iconName: "event",
                 group: [v.date, v.time].filter(x => x).join(" "),
                 execute: () => Quickshell.execDetached(["bash", "-c",
-                    'if "$0" add "$@"; then notify-send -a Ashura "Added to the calendar" "$2"; else notify-send -a Ashura "Could not add it" "Date not understood: $3"; fi',
+                    'if "$0" add "$@"; then notify-send -a Ashura "Added to the calendar" "$2"; else notify-send -a Ashura "Could not add it" "Date not understood: $2"; fi',
                     Quickshell.shellPath("scripts/ashura/ashura-agenda"), v.text, v.date].concat(v.time ? [v.time] : [])) })
         }[v.kind]();
         return root.plain(`value:${v.kind}`, Object.assign({ verb: Translation.tr("Do it") }, fields));
@@ -322,7 +322,9 @@ Singleton {
             f: Config.options.search.prefix.shellCommand, g: Config.options.search.prefix.webSearch, h: Cockpit.prefix });
         const onFile = /^(share|send|convert)\s+(\S.*)$/i.exec(root.query.trim());
         SearchIndex.findFiles(root.menuPath !== "" || symbols.some(s => root.query.startsWith(s)) ? "" : onFile ? onFile[2] : root.query);
-        if (Rank.isMath(root.query) || root.query.startsWith(Config.options.search.prefix.math)) {
+        // Never inside a menu level: what is typed there can be a Wi-Fi password,
+        // and qalc would get it on its command line.
+        if (root.menuPath === "" && (Rank.isMath(root.query) || root.query.startsWith(Config.options.search.prefix.math))) {
             root.mathResult = "";
             nonAppResultsTimer.restart();
         }
@@ -458,9 +460,12 @@ Singleton {
         const result = [];
         if (slash) {
             const name = query.slice(prefix.action.length).split(" ")[0];
-            const action = root.allActions.find(a => a.action === name);
-            if (action) result.push(root.plain(`action:${name}`, {
-                name: query, verb: Translation.tr("Run"), group: Translation.tr("Action"), iconName: "settings_suggest",
+            // the whole name runs with what follows it; the start of one suggests it
+            const exact = root.allActions.find(a => a.action === name);
+            const matches = exact ? [exact] : root.allActions.filter(a => a.action.startsWith(name));
+            for (const action of matches) result.push(root.plain(`action:${action.action}`, {
+                name: exact ? query : prefix.action + action.action, verb: Translation.tr("Run"),
+                group: Translation.tr("Action"), iconName: "settings_suggest",
                 execute: () => action.execute(query.split(" ").slice(1).join(" "))
             }));
         }

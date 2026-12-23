@@ -209,7 +209,10 @@ Item { // Wrapper
                     let keep = same ? appResults.currentIndex : 0;
                     root.shownFor = now;
                     const all = LauncherSearch.results ?? [];
-                    resultModel.values = LauncherSearch.menuPath === "" ? all.slice(0, root.typingResultLimit) : all;
+                    // Menus, clipboard history and emoji are lists to scroll; only a search is cut.
+                    const list = LauncherSearch.menuPath !== "" || [Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis]
+                        .some(p => LauncherSearch.query.startsWith(p));
+                    resultModel.values = list ? all : all.slice(0, root.typingResultLimit);
                     const at = chosen ? resultModel.values.findIndex(r => r.entryId === chosen) : -1;
                     if (at >= 0) keep = at;
                     appResults.currentIndex = Math.max(0, Math.min(keep, resultModel.values.length - 1));

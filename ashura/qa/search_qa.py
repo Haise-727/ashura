@@ -121,6 +121,10 @@ type_(">fire")
 check("> keeps to apps", wait_for(lambda: names()[:1] == ["Firefox"]), str(names()))
 clear()
 
+type_("/su")
+check("/ suggests actions by their start", wait_for(lambda: "/superpaste" in names()), str(names()[:4]))
+clear()
+
 # The menu, by keyboard only.
 ipc("close")
 time.sleep(0.8)

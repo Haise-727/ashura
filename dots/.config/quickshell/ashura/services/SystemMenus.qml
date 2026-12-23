@@ -100,7 +100,7 @@ Singleton {
     Process {
         id: savedProc
         running: true
-        command: ["nmcli", "-g", "NAME", "connection", "show"]
+        command: ["nmcli", "--escape", "no", "-g", "NAME", "connection", "show"]
         stdout: StdioCollector { onStreamFinished: root.saved = text.split("\n").filter(x => x) }
     }
     function refreshWifi() {
@@ -243,7 +243,7 @@ Singleton {
     property var dns: ({ name: "", servers: "" })
     Process {
         id: dnsProc
-        command: ["bash", "-c", 'c=$(nmcli -g NAME,TYPE connection show --active | grep -E "wireless|ethernet" | head -1 | cut -d: -f1); echo "$c"; nmcli -g ipv4.dns connection show "$c"']
+        command: ["bash", "-c", 'c=$(nmcli --escape no -g TYPE,NAME connection show --active | grep -E "^[^:]*(wireless|ethernet)" | head -1 | cut -d: -f2-); echo "$c"; nmcli -g ipv4.dns connection show "$c"']
         stdout: StdioCollector {
             onStreamFinished: {
                 const lines = text.split("\n");

@@ -9,7 +9,7 @@ case "$args" in
   *"ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY d w")
     a=$(cat "$S"); for n in HomeNet:80:WPA2 Office:60:WPA2 Cafe:40:WPA2; do IFS=: read -r name sig sec <<<"$n"
       [ "$a" = "$name" ] && on=yes || on=no; echo "$on:$sig:2400 MHz:$name:AA\\:BB:$sec"; done ;;
-  "-g NAME connection show") printf 'HomeNet\nOffice\n' ;;
+  *"-g NAME connection show") printf 'HomeNet\nOffice\n' ;;
   *"connection up id HomeNet") log "$args"; sleep 3; echo HomeNet > "$S"; echo "Connection successfully activated" ;;
   *"connection up id Office"*) log "$args"; sleep 3; echo "Error: Secrets were required, but not provided."; exit 4 ;;
   *"--ask device wifi connect Cafe") read -r pw; log "cafe argv=[$args] stdin=${#pw}"; sleep 2
