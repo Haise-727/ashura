@@ -8,7 +8,8 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// The library in the left sidebar: recent games first, one press to play.
+// The library in the left sidebar: what is being played, then recent games, one
+// press to play.
 Item {
     id: root
 
@@ -28,7 +29,9 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: 6
-            model: library.games.filter(g => !g.hidden)
+            // a running game comes first, the rest stay as gamepit sends them
+            model: library.games.filter(g => g.running)
+                .concat(library.games.filter(g => !g.running && !g.hidden))
             delegate: Rectangle {
                 id: row
                 required property var modelData
@@ -62,7 +65,7 @@ Item {
                             text: library.status(row.modelData)
                                 || (row.modelData.steam ? "Steam" : library.playTime(row.modelData.seconds))
                             font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colSubtext
+                            color: row.modelData.running ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
                         }
                     }
                     RippleButton {
