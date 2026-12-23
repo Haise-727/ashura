@@ -112,6 +112,8 @@ Singleton {
         for (const id in root.menu) {
             if (id.startsWith("app:")) continue; // your own words for an app
             const item = root.menu[id];
+            // an entry for a tool you do not have stays out of the way
+            if (item.needs && !root.programs[item.needs]) continue;
             const top = root.menu[id.split(".")[0]];
             out.push({
                 id: id, label: Translation.tr(item.label ?? id), words: item.words ?? [], icon: item.icon ?? "chevron_right",

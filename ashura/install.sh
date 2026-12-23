@@ -417,6 +417,13 @@ else
     note "Character cut-out models not installed (about 5 GB): Settings, Wallpapers, Install, or rerun with --models"
 fi
 
+# The menu's "Update Ashura from its repo".
+if [ ! -e "$TARGET/.local/bin/ashura-sync" ]; then
+    [ "$DRY" = 1 ] || printf 'rm -f "$T/.local/bin/ashura-sync"\n' >> "$ROLLBACK"
+    run mkdir -p "$TARGET/.local/bin"
+    run ln -s "$REPO/ashura/sync.sh" "$TARGET/.local/bin/ashura-sync"
+fi
+
 # ----------------------------------------------------------------- 10. Claude Code (optional)
 if [ "$AGENTS" = 1 ]; then
     say "Claude Code hooks (devpit) and the Ashura skill"

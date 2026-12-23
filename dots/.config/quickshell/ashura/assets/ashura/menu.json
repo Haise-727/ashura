@@ -141,6 +141,8 @@
   "system.restart.wifi": {"label": "Restart Wi-Fi", "icon": "wifi", "action": "fn:restart wifi", "words": ["no internet", "wifi broken"]},
   "system.restart.bluetooth": {"label": "Restart Bluetooth", "icon": "bluetooth", "action": "fn:restart bluetooth", "words": ["bluetooth broken"]},
   "system.restart.shell": {"label": "Reload the shell", "icon": "restart_alt", "action": "fn:restart shell", "words": ["restart bar", "restart quickshell", "bar broken"]},
+  "system.sync": {"label": "Update Ashura from its repo", "icon": "sync", "action": "term:ashura-sync --ask", "needs": "ashura-sync", "words": ["sync", "sync ashura", "update ashura", "apply repo changes"]},
+  "system.backup": {"label": "Back up wallpapers", "icon": "cloud_upload", "action": "term:wallpapers status; read -rp 'Upload the changes now? [y/N] ' a; [ \"$a\" = y ] && wallpapers backup", "needs": "wallpapers", "words": ["wallpaper backup", "backup", "upload wallpapers"]},
   "system.speedtest": {"label": "Speed tests", "icon": "speed", "words": ["speedtest", "benchmark"]},
   "system.speedtest.net": {"label": "Internet speed", "icon": "network_check", "words": ["network speed", "internet speed", "download speed", "wifi speed"], "action": "fn:speedtest net"},
   "system.speedtest.disk": {"label": "Disk speed", "icon": "hard_drive", "words": ["ssd speed", "disk benchmark"], "action": "fn:speedtest disk"},

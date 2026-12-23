@@ -7,11 +7,21 @@
 #
 #   ashura/sync.sh            copy + reload
 #   ashura/sync.sh --dry-run  list what would change
+#   ashura/sync.sh --ask      list it, then copy if you say yes
+#
+# Copying also links `ashura-sync` into ~/.local/bin, which is what the menu runs.
 set -euo pipefail
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 DOTS="$REPO/dots/.config"
 DRY=()
 [ "${1:-}" = "--dry-run" ] && DRY=(--dry-run)
+if [ "${1:-}" = "--ask" ]; then
+    changes="$(bash "$REPO/ashura/sync.sh" --dry-run | grep '^>f' | cut -d' ' -f2- || true)"
+    [ -n "$changes" ] || { echo "Already up to date with $REPO"; exit 0; }
+    printf 'From %s, these would be copied over yours:\n\n%s\n\n' "$REPO" "$changes"
+    read -rp 'Copy them? [y/N] ' answer
+    [ "$answer" = y ] || { echo "Nothing changed"; exit 0; }
+fi
 
 # Never while the session is locked: the shell reloads when its files change,
 # and a reload under the lock drops the lock screen (Hyprland then shows
@@ -29,7 +39,8 @@ EXCLUDES=(
     --exclude 'custom/scripts/mpvpaper_thumbnails'
     --exclude 'monitors.lua'
 )
-rsync -a --itemize-changes "${DRY[@]}" "${EXCLUDES[@]}" "$DOTS/hypr/" "$HOME/.config/hypr/"
-rsync -a --itemize-changes "${DRY[@]}" --exclude ".git" "$DOTS/quickshell/ashura/" "$HOME/.config/quickshell/ashura/"
+rsync -a --checksum --itemize-changes "${DRY[@]}" "${EXCLUDES[@]}" "$DOTS/hypr/" "$HOME/.config/hypr/"
+rsync -a --checksum --itemize-changes "${DRY[@]}" --exclude ".git" "$DOTS/quickshell/ashura/" "$HOME/.config/quickshell/ashura/"
+[ ${#DRY[@]} -eq 0 ] && mkdir -p "$HOME/.local/bin" && ln -sfn "$REPO/ashura/sync.sh" "$HOME/.local/bin/ashura-sync"
 [ ${#DRY[@]} -eq 0 ] && hyprctl reload >/dev/null && echo "synced; Hyprland reloaded"
 true
