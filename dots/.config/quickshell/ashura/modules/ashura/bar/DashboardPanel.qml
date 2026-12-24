@@ -576,6 +576,8 @@ HoverPanel {
         property string detail
         property real usage: 0
         property int temp: -1
+        property int vramUsed: -1      // MiB, for a card that has its own memory
+        property int vramTotal: 0
         RowLayout {
             anchors.fill: parent
             anchors.margins: 14
@@ -590,6 +592,27 @@ HoverPanel {
                 }
                 SubLabel { Layout.fillWidth: true; elide: Text.ElideRight; text: chip.detail }
                 Item { Layout.fillHeight: true }
+                RowLayout {
+                    visible: chip.vramTotal > 0
+                    spacing: 6
+                    MaterialSymbol { text: "memory"; iconSize: Appearance.font.pixelSize.normal; color: Appearance.colors.colSubtext }
+                    SubLabel { text: Translation.tr("%1 / %2 GB VRAM").arg((chip.vramUsed / 1024).toFixed(1)).arg((chip.vramTotal / 1024).toFixed(1)) }
+                }
+                Rectangle {
+                    visible: chip.vramTotal > 0
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 4
+                    implicitHeight: 6
+                    radius: 3
+                    color: Appearance.colors.colSecondaryContainer
+                    Rectangle {
+                        width: parent.width * Math.min(1, chip.vramUsed / Math.max(1, chip.vramTotal))
+                        height: parent.height
+                        radius: 3
+                        color: chip.vramUsed > 0.92 * chip.vramTotal ? Appearance.colors.colError : Appearance.colors.colPrimary
+                        Behavior on width { NumberAnimation { duration: 400 } }
+                    }
+                }
                 RowLayout {
                     spacing: 6
                     MaterialSymbol { text: "thermostat"; iconSize: Appearance.font.pixelSize.normal; color: Appearance.colors.colSubtext }
@@ -649,6 +672,8 @@ HoverPanel {
             detail: root.stats.gpu ?? ""
             usage: root.stats.gpuUsage ?? 0
             temp: root.stats.gpuTemp ?? -1
+            vramUsed: root.stats.vramUsed ?? -1
+            vramTotal: root.stats.vramTotal ?? 0
         }
         // Battery, tall, with the power profile under it. The card is the
         // battery: it fills from the bottom to the charge level, in the colour

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Ashura: one JSON line for the dashboard's Performance tab (polled only while
-# it is open): CPU name and temperature, GPU name/temperature/load (nvidia-smi),
+# it is open): CPU name and temperature, GPU name/temperature/load/memory (nvidia-smi),
 # the real disks (not tmpfs, not /boot), network byte counters.
 import json
 import os
@@ -28,13 +28,14 @@ for h in sorted(os.listdir("/sys/class/hwmon")):
         break
 if shutil.which("nvidia-smi"):
     try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu",
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total",
                             "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=3)
-        name, temp, util = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+        name, temp, util, used, total = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
         out["gpu"] = name.replace("NVIDIA ", "")
         # Driver 620 prints the temperature with decimals ("62.20"), so parse
         # through float; int("62.20") raised and dropped both readings
         out["gpuTemp"], out["gpuUsage"] = round(float(temp)), float(util) / 100
+        out["vramUsed"], out["vramTotal"] = round(float(used)), round(float(total))
     except Exception:
         pass
 disks = []
