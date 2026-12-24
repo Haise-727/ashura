@@ -11,7 +11,7 @@ import QtQuick.Layouts
 // Containers can be started, stopped, restarted and their logs opened. Images
 // and volumes are listed with sizes and what uses them, but nothing here deletes
 // them: a volume can hold a real database (LienRho's does), so removal stays a
-// deliberate `devpit do` from a terminal.
+// deliberate `docker` command from a terminal.
 Item {
     id: root
     property var tabButtonList: [

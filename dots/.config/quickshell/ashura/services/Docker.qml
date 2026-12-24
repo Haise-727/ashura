@@ -22,8 +22,7 @@ import Quickshell.Io
  * view. What was seen is kept in memory, so the first look after the shell
  * starts is the baseline.
  *
- * Actions go through devpit (`devpit do container.<verb> <name> --yes --json`) so
- * every side effect lives in one auditable CLI with real error messages.
+ * Start, stop and restart run docker itself; what it says on failure is shown.
  */
 Singleton {
     id: root
@@ -101,9 +100,7 @@ Singleton {
     // start | stop | restart
     function containerAction(verb, name) {
         root.busy = name;
-        actionProc.command = ["bash", "-c",
-            'if command -v devpit >/dev/null; then exec devpit "$@"; else exec "$HOME/.local/bin/devpit" "$@"; fi',
-            "devpit", "do", `container.${verb}`, name, "--yes", "--json"];
+        actionProc.command = ["docker", verb, "--", name];
         actionProc.running = true;
     }
 
@@ -241,21 +238,9 @@ Singleton {
 
     Process {
         id: actionProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let message = "";
-                try {
-                    message = JSON.parse(text).message ?? "";
-                } catch (e) {
-                    message = "";
-                }
-                if (message.length > 0)
-                    Quickshell.execDetached(["notify-send", "Docker", message, "-a", "Shell"]);
-            }
-        }
         stderr: StdioCollector {
             onStreamFinished: {
-                // devpit prints a human-readable reason on failure.
+                // docker says why on stderr.
                 if (text.trim().length > 0)
                     Quickshell.execDetached(["notify-send", "Docker", text.trim(), "-a", "Shell", "-u", "critical"]);
             }
