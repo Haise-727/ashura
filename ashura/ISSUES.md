@@ -2,10 +2,6 @@
 
 ## Limits
 
-- **Cockpit status** (CI, pull requests) needs `gh` logged in and a GitHub
-  remote; other repos show only their git state. Agents are found by process
-  name (claude, codex, aider, gemini, opencode and a few more) and working
-  directory.
 - **Dashboard calendar** is scaled down to fit beside the agenda; it is small
   at 1080p.
 - **Frosted glass** measures only the first screen's wallpaper to pick how
@@ -20,16 +16,6 @@
 - **Outline transition.** It needs the BiRefNet model, downloaded on first use
   (Settings, Wallpapers, "Prepare transitions now"). Until then every change
   uses the pixel colonies.
-- **Cockpit window claiming.** When a cockpit first launches and you leave it
-  before a window appears, only windows that can be identified are pulled back
-  into the cockpit (within 30 s):
-  - `kitty-cockpit` terminals and VS Code windows whose title contains the
-    repo's folder name (when that folder name is unique). With a changed
-    `window.title` setting, or two repos sharing a folder name, VS Code is not
-    claimed from outside the cockpit.
-  - Firefox is never claimed from outside the cockpit (so a restored session or
-    your own browsing is never pulled in); if you leave workspaces 101–110
-    before it opens, move it in with `Ctrl+Super+Shift+D` or the overview.
 - **App windows and sync.** A Games window left open while `ashura-sync` copies
   new files can crash inside Qt. It comes back by itself.
 - **Docker** deletes nothing (images, volumes, containers) on purpose.

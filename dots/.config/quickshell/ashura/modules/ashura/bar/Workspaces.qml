@@ -408,7 +408,7 @@ ButtonMouseArea {
                     family: Config.options?.bar.workspaces.useNerdFont ? Appearance.font.family.iconNerd : defaultFont
                 }
                 color: wsNum.contentColor
-                // Ashura: numbered within their group of ten, so the cockpit's
+                // Ashura: numbered within their group of ten, so the second monitor's group
                 // 101-110 read 1-10 like user space.
                 readonly property int slot: ((wsNum.wsId - 1) % 10) + 1
                 text: Config.options?.bar.workspaces.numberMap[slot - 1] || slot

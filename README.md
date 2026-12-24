@@ -1,14 +1,13 @@
 # Ashura
 
-A Hyprland desktop built around how I work: repo cockpits that bring a
-project's windows back the way I left them, Docker in the sidebar, panels that
+A Hyprland desktop built around how I work: Docker in the sidebar, panels that
 open from the screen edges, and music that shows on the desktop while it plays.
 The shell is written in QML on [Quickshell](https://quickshell.org).
 
-![The island opens, the dashboard grows out of it, and its four tabs](ashura/screenshots/island-dashboard.webp)
+![The island opens, the dashboard grows out of it, and its tabs](ashura/screenshots/island-dashboard.webp)
 
 <sub>The island widens under the pointer. From the screen's top edge the
-dashboard grows out of it: Dashboard, Performance, Apps and Cockpits.</sub>
+dashboard grows out of it: Dashboard, Performance, Apps and Agents.</sub>
 
 ## A look around
 
@@ -41,14 +40,12 @@ notifications and the Docker line.</sub></td>
 queue.</sub></td>
 </tr>
 <tr>
-<td><img src="ashura/screenshots/cockpits.webp" alt="Cockpit picker"><br>
-<sub>Super+Space: pick a repo to put on stage.</sub></td>
 <td><img src="ashura/screenshots/settings.webp" alt="Settings"><br>
 <sub>Settings, with a search over every option.</sub></td>
-</tr>
-<tr>
 <td><img src="ashura/screenshots/keys.webp" alt="Every key"><br>
 <sub>Super+/ lists every key, searchable.</sub></td>
+</tr>
+<tr>
 <td><img src="ashura/screenshots/login-picker.webp" alt="Login screen picker"><br>
 <sub>Pick the login screen from animated previews.</sub></td>
 </tr>
@@ -59,9 +56,8 @@ queue.</sub></td>
 | | |
 |---|---|
 | **Top bar** | Four looks in Settings, Bar. **Island**, the default: one small island in the middle that widens on hover and for news (a notification, a new song, the battery passing each 10 percent, the charger) and keeps the time centred. **Line**: one plain bar. **Pills**: every group in its own pill. **Classic**. Frosted glass lets the blurred wallpaper through as far as the text stays readable, and turns solid while a panel or a window touches the bar. The window title sits in a fixed slot so nothing moves when it changes, the song's pill is its own progress bar, and the bar can slide away after 10 seconds with no input. Top or bottom of the screen. |
-| **Dashboard** | Hover the screen edge above the island or the clock, or click it. It grows out of the island, the clock pill or the bar, and the pointer can cross the gap to it freely. **Dashboard:** a clock inside a ring that fills as the day goes, you with your picture, a month where days with deadlines carry a dot (click a day to see, tick and add its items), and the player inside its visualizer ring. **Performance:** CPU, GPU, disks with free space, network, memory, and a battery card in the colour of the power profile. **Apps:** every app as a bar as long as its memory, with its icon, CPU, and close or kill on hover. **Cockpits:** each repo's unpushed commits on a small git line, with changed files, CI, pull requests and any coding agent working in it. **Agents:** below. |
-| **Repo cockpits** | A space of its own, workspaces 101 to 110, apart from your own 1 to 10. Super+D goes in and out, Super+Space picks a repo, and Super+1..0 stay inside the cockpit. Everything opened there belongs to the repo on stage: switching repo parks its windows and brings the next repo's back to the same slots. Ctrl+Super+D closes a repo. Driven by [devpit](https://github.com/Haise-727/devpit), included here as a submodule. |
-| **Coding agents** | With Claude Code connected (`ashura/install.sh --agents`, or `devpit agent setup` later), the island says when a session needs you or has finished, and a click goes to its window. The dashboard's Agents tab shows your session and weekly limits, tokens over the last 7 days by project and model, and the sessions running now. Cockpit rows show the same state. |
+| **Dashboard** | Hover the screen edge above the island or the clock, or click it. It grows out of the island, the clock pill or the bar, and the pointer can cross the gap to it freely. **Dashboard:** a clock inside a ring that fills as the day goes, you with your picture, a month where days with deadlines carry a dot (click a day to see, tick and add its items), and the player inside its visualizer ring. **Performance:** CPU, GPU, disks with free space, network, memory, and a battery card in the colour of the power profile. **Apps:** every app as a bar as long as its memory, with its icon, CPU, and close or kill on hover. **Agents:** below. |
+| **Coding agents** | The dashboard's Agents tab opens or resumes the agents you have installed, and shows Claude Code's session and weekly limits and your tokens over the last 7 days, by project and model. |
 | **Right sidebar** | A banner cut from the wallpaper (its character stands out of the top), quick toggles, notifications, and a Docker line at the bottom. The line counts running containers, images and volumes, with a badge for what changed since you last looked; click it for containers grouped by compose project with start, stop, restart and logs, and images and volumes with their sizes. It never deletes anything. |
 | **Edge panels** | Right edge: a dial out of the edge with volume and brightness arcs, their values riding the tips; drag or scroll to change them. Volume and brightness keys send a ripple out of the edge with the new value. Left edge: a rail of icons for the translator, booru and screen translation. Bottom edge: the music bar with lyrics and seeking (the top edge when the bar is at the bottom). Each edge can be switched in Settings, Desktop and edges. |
 | **Music** | The music bar opens into a full player: YouTube and Spotify playlists and search, local files, SoundCloud and internet radio, liked songs and a queue you can reorder. While something plays: a wave round the focused window, thin bars along the bottom edge, synced lyrics on the desktop ([LRCLIB](https://lrclib.net)) as a karaoke line (a bouncing note in instrumental parts) or as stickers, and a ring round the cover in the dashboard. All of it from one shared cava, all of it off when nothing plays. The player's Settings tab (the gear at the bottom of its list) sets the bars' height and thickness and the lyrics, with a live preview. |
@@ -69,7 +65,7 @@ queue.</sub></td>
 | **Wallpapers** | Super+Shift+W picks a random one (a picture, a video or a shader, never the one in use or one you hid), Super+W opens the picker: five looks you can tick in Settings (slanted slices, hexagons, one big picture over a strip that turns to dust as you move, a justified wall, and a fan of wedges round a hub that can sit at eight places), with filters for kind, folder, favourites and tags in a bar that hangs from the top edge when the pointer goes there (the looks dim behind it), a colour rail under the list that shows where the wallpaper in use sits in the colours, a search box and a details card where you add tags. Changes are drawn: tick the ones you want in Settings (several are taken in turn, one fixes it) from the outline of the new wallpaper's character, dust (three swipes: the old pixels dust away, the character lands alone, then the background), sand swirl (the picture turns about the middle), sketch (the wallpaper's line art is drawn, then the colour fills in), photo cutout (a colour-coded box closes on the character), a layered outline (the new character's outline with a crosshair on each head, or a painted X over the eyes in a close-up, line art in the wallpaper's own colour, black line art, watercolour, then the picture), the wallpaper's name in big letters that dusts away into the new picture, and a few plainer ones, in three length classes (quick, standard, long) you set in Settings, and preview each there. The fan has a change of its own: the chosen wedge opens out over the screen. Live wallpapers are videos and shaders that react to music and the mouse. Press C in the picker to recolour a picture with a palette (nord, gruvbox, catppuccin, and more) and keep a copy. Playlists (hand-picked, or by folder, tag, kind and favourites; shuffled or in order) change the wallpaper every few minutes, and a schedule picks one by time, weekday and power source. Every wallpaper recolours the shell, the terminal, GTK and Qt apps. A wallpaper smaller than the screen can be upscaled when you say yes; the original is kept in a `low res` folder beside it. |
 | **Wallpaper music** | A wallpaper can have its own song. It starts 3 seconds after the wallpaper settles and fades in; a video wallpaper's song starts where the video is. It fades to silence when any other app makes sound, pauses on the lock screen, and shows in the music bar like any player. Links are kept by [wallsong](https://github.com/Haise-727/wallsong), included here as a submodule. |
 | **Games** (optional) | [gamepit](https://github.com/Haise-727/gamepit), included as a submodule, keeps a library of the games you choose: Steam ones, and Windows ones through Proton. Run `gamepit/install.sh` and you get the gamepit window (Super+Shift+G), a Games tab in the left sidebar and a Games page in the menu. The window takes the desktop's colours and fonts. It has your Steam achievements, options for each game, adding by .exe, setup file or folder, disk space and Proton versions, key remaps and macros that work only in games, a health check, and controller support. There is no Epic, GOG or Amazon sign-in. Nothing of it is installed otherwise. |
-| **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, cockpits, lock and battery, and the system, with a search over every option. |
+| **Settings** | Super+I. One window for the look, the bar, sidebars and popups, desktop and edges, wallpapers, music, wallpaper music, lock and battery, and the system, with a search over every option. |
 | **Launch workspace** | Workspace 10 is a full screen dashboard: profile, clock, media with cava, a lofi radio, notifications and system stats. |
 | **Login screen picker** | `/logintheme` in search: pick any [qylock](https://github.com/Darkkal44/qylock) SDDM theme from animated previews. |
 | **Lock** | An on screen keyboard on the lock screen. If the shell crashes or reloads while locked, hyprlock takes over the lock, so you can always type your password. |
@@ -85,10 +81,6 @@ queue.</sub></td>
 | Super (tap) | Search and the overview |
 | Super+G | The menu: the same things as a tree |
 | Super+Shift+G | Game library (with gamepit installed) |
-| Super+Space | Pick a cockpit (repo) |
-| Super+D | Into the cockpit and back out |
-| Ctrl+Super+D | Close the repo on stage |
-| Ctrl+Super+Shift+D | Send a window to the same slot in the other space (3 and 103) |
 | Super+Shift+W | Random wallpaper |
 | Super+W | Wallpaper picker |
 | Ctrl+Super+T | Grid wallpaper picker (any folder) |
@@ -119,11 +111,8 @@ ashura/install.sh --models    # wallpaper transition models, about 5 GB
 ashura/install.sh --upscale   # wallpaper upscaler, about 8 GB
 ```
 
-`ashura/install.sh --agents` connects Claude Code: hooks in
-`~/.claude/settings.json` (merged, with a copy of the old file kept) and a skill
-that tells the agent how the desktop is put together.
-`devpit agent setup --remove` takes the hooks out, and the skill is one link,
-`~/.claude/skills/ashura`.
+`ashura/install.sh --agents` gives Claude Code a skill that tells it how the
+desktop is put together. It is one link, `~/.claude/skills/ashura`.
 
 The installer adds the packages it needs, then backs up everything it replaces
 into `~/.local/state/ashura/backup-<time>/` with a `rollback.sh`. Your own
@@ -137,8 +126,6 @@ same Hyprland login entry.
 - Hover the screen edges: right for volume and brightness, left for a second
   for the translator and booru, bottom for the music bar, the edge above the
   island for the dashboard. Settings (Super+I), Bar picks the bar's look.
-- Cockpits need [devpit](https://github.com/Haise-727/devpit). The installer
-  links the copy in `devpit/` when nothing else provides it.
 - Wallpaper music needs [wallsong](https://github.com/Haise-727/wallsong), linked
   from `wallsong/` the same way. Give a wallpaper a song with
   `wallsong link <wallpaper> <music file or URL>`; `wallsong help` lists the rest.
@@ -182,8 +169,7 @@ Tap **Super** and type what you want. Nothing needs a symbol.
 - **Looks**: colour themes (Nord, Gruvbox, Catppuccin and more), cursor and
   icon theme. Also QR codes, and internet and disk speed tests.
 - **Agents**: `claude why is my bar slow` starts Claude Code with that question
-  (also `codex`, `gemini` and others you have installed; `ask` takes the first).
-  In a cockpit it starts in that repo. Add your own in
+  (also `codex`, `gemini` and others you have installed; `ask` takes the first). Add your own in
   `~/.config/ashura/agents.json`.
 - **Open windows**, and **files** in your home folder (hidden ones left out).
 - **Values**: `volume 40`, `brightness 60`, `timer 10m`, `accent #7aa2f7`,

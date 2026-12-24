@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Ashura: how much of your Claude limits is used and the tokens of the last
+7 days, as JSON on stdout. Limits come from `claude -p /usage` (a local command,
+no model call); tokens are counted from Claude Code's transcripts."""
+from __future__ import annotations
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+CACHE = Path.home() / ".cache/ashura/agent-usage.json"
+
+
+_LIMIT = re.compile(r"^Current (session|week)(?: \(([^)]*)\))?: (\d+)% used(?:.*?resets (.+?))?(?: \([^()]*\))?$")
+
+
+def parse_limits(text: str) -> list[dict]:
+    found = []
+    for line in text.splitlines():
+        m = _LIMIT.match(line.strip())
+        if not m:
+            continue
+        span, scope, used, resets = m.groups()
+        label = "Session" if span == "session" else "Week"
+        if scope and scope != "all models":
+            label += f" ({scope})"
+        found.append({"label": label, "used": int(used), "resets": resets or ""})
+    return found
+
+
+def _limits() -> list[dict]:
+    """As `claude -p /usage` reports them: a local command, no model call."""
+    claude = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+    try:
+        out = subprocess.run(
+            [claude, "-p", "/usage", "--no-session-persistence"],
+            capture_output=True, text=True, timeout=30, cwd=Path.home(),
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return parse_limits(out)
+
+
+def _read_transcript(path: Path, since: float) -> list[list]:
+    """[timestamp, message id, model, cwd, input, output, cache read] per reply."""
+    rows = []
+    with open(path, errors="ignore") as f:
+        for line in f:
+            if '"usage"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+                if d.get("type") != "assistant":
+                    continue
+                m = d["message"]
+                u = m["usage"]
+                at = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+            except (ValueError, KeyError, TypeError):
+                continue
+            if at >= since:
+                rows.append([at, m.get("id") or d.get("uuid"), m.get("model", "?"), d.get("cwd", ""),
+                             u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0),
+                             u.get("output_tokens", 0), u.get("cache_read_input_tokens", 0)])
+    return rows
+
+
+def tokens() -> dict:
+    """Today and the last 7 days, counted from Claude Code's transcripts."""
+    midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = midnight.timestamp()
+    since = (midnight - timedelta(days=6)).timestamp()
+    try:
+        cache = json.loads(CACHE.read_text())
+    except (OSError, ValueError):
+        cache = {}
+    kept, replies = {}, {}
+    for path in (Path.home() / ".claude/projects").rglob("*.jsonl"):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        if stat.st_mtime < since:
+            continue
+        key = str(path)
+        entry = cache.get(key)
+        if not entry or entry["size"] != stat.st_size or entry["mtime"] != stat.st_mtime:
+            entry = {"size": stat.st_size, "mtime": stat.st_mtime, "rows": _read_transcript(path, since)}
+        kept[key] = entry
+        # A reply is written once per content block: the last copy has its totals.
+        for row in entry["rows"]:
+            replies[row[1]] = row
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps(kept))
+
+    def total(rows):
+        return {"input": sum(r[4] for r in rows), "output": sum(r[5] for r in rows),
+                "cached": sum(r[6] for r in rows), "replies": len(rows)}
+
+    def top(rows, name):
+        sums = {}
+        for r in rows:
+            sums[name(r)] = sums.get(name(r), 0) + r[4] + r[5]
+        return [{"name": n, "tokens": t} for n, t in sorted(sums.items(), key=lambda x: -x[1])[:4] if t]
+
+    week = [r for r in replies.values() if r[0] >= since]
+    days = []
+    for back in range(6, -1, -1):
+        start = (midnight - timedelta(days=back)).timestamp()
+        end = (midnight - timedelta(days=back - 1)).timestamp()
+        days.append({"day": datetime.fromtimestamp(start).strftime("%a"),
+                     "tokens": sum(r[4] + r[5] for r in week if start <= r[0] < end)})
+    return {"today": total([r for r in week if r[0] >= today]), "week": total(week), "days": days,
+            "projects": top(week, lambda r: os.path.basename(r[3].rstrip("/")) or "?"),
+            "models": top(week, lambda r: r[2].removeprefix("claude-"))}
+
+
+if __name__ == "__main__":
+    print(json.dumps({"limits": _limits(), "tokens": tokens(), "at": int(time.time())}))

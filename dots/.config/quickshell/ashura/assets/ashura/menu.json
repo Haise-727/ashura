@@ -1,8 +1,5 @@
 {
   "apps": {"label": "Apps", "icon": "apps", "words": ["applications", "programs", "software"]},
-  "cockpits": {"label": "Cockpits", "icon": "rocket_launch", "words": ["repos", "projects", "cockpit"]},
-  "cockpits.add": {"label": "Add a cockpit", "icon": "add", "action": "fn:addCockpit", "words": ["new cockpit", "add repo", "add project"]},
-  "cockpits.close": {"label": "Close this cockpit", "icon": "close", "action": "fn:closeCockpit", "words": ["close repo", "close project"], "hold": true},
   "agents": {"label": "Agents", "icon": "smart_toy", "words": ["ai", "coding agent", "assistant"]},
   "agents.edit": {"label": "Add or change an agent", "icon": "edit_note", "action": "fn:editAgents", "words": ["add agent", "new cli"]},
   "capture": {"label": "Capture", "icon": "screenshot_region", "words": ["grab"]},
@@ -119,8 +116,7 @@
   "panels.dashboard": {"label": "Dashboard", "icon": "dashboard", "action": "fn:dashboard 0", "words": ["calendar", "agenda", "today"]},
   "panels.performance": {"label": "Performance", "icon": "speed", "action": "fn:dashboard 1", "words": ["cpu", "gpu", "temperature", "temps", "battery health", "disk space", "storage"]},
   "panels.apps": {"label": "Running apps", "icon": "apps", "action": "fn:dashboard 2", "words": ["memory by app", "close apps"]},
-  "panels.cockpits": {"label": "Cockpits panel", "icon": "rocket_launch", "action": "fn:dashboard 3", "words": ["git status", "ci", "pull requests"]},
-  "panels.agents": {"label": "Agents", "icon": "smart_toy", "action": "fn:dashboard 4", "words": ["claude", "claude code", "usage", "tokens", "limits", "ai sessions"]},
+  "panels.agents": {"label": "Agents", "icon": "smart_toy", "action": "fn:dashboard 3", "words": ["claude", "claude code", "usage", "tokens", "limits", "ai sessions"]},
   "learn": {"label": "Learn", "icon": "school", "words": ["help", "docs", "documentation"]},
   "learn.ashura": {"label": "Ashura readme", "icon": "menu_book", "action": "url:https://github.com/Haise-727/ashura#readme", "words": ["ashura help", "how to use"]},
   "learn.arch": {"label": "Arch wiki", "icon": "menu_book", "action": "url:https://wiki.archlinux.org/", "words": ["archwiki", "linux help"]},

@@ -21,7 +21,7 @@ hl.bind = function(keys, action, opts)
         and not (opts and opts.release) then
         -- A second bind on the same keys, not a wrapper around the first:
         -- dispatching the global from inside a Lua bind made Hyprland run the
-        -- bind twice (Super+D toggled the cockpit in and straight back out).
+        -- bind twice (a toggle went on and straight back off).
         orig_bind(keys, interrupt, { submap_universal = opts and opts.submap_universal or nil })
     end
     return result

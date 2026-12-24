@@ -51,7 +51,6 @@ Scope {
                         searchWidget.cancelSearch();
                     }
                     GlobalFocusGrab.addDismissable(panelWindow);
-                    Cockpit.refresh();
                     SearchIndex.refresh();
                 }
             }
@@ -156,19 +155,6 @@ Scope {
         GlobalStates.overviewOpen = true;
     }
 
-    // Ashura: the cockpit picker is this search with the cockpit prefix filled in,
-    // the same way the clipboard toggle works. hypr/custom/cockpit.lua asks for it
-    // when Super+D is pressed with no repo on stage.
-    function toggleCockpit() {
-        if (GlobalStates.overviewOpen && overviewScope.dontAutoCancelSearch) {
-            GlobalStates.overviewOpen = false;
-            return;
-        }
-        overviewScope.dontAutoCancelSearch = true;
-        panelWindow.setSearchingText(Cockpit.prefix);
-        GlobalStates.overviewOpen = true;
-    }
-
     // Ashura: the menu is this search, opened on a level of its tree.
     function toggleMenu(path) {
         if (GlobalStates.overviewOpen && LauncherSearch.menuPath !== ""
@@ -186,12 +172,6 @@ Scope {
         name: "searchMenu"
         description: "Opens the menu"
         onPressed: overviewScope.toggleMenu("root")
-    }
-
-    GlobalShortcut {
-        name: "cockpitPicker"
-        description: "Opens the cockpit picker"
-        onPressed: overviewScope.toggleCockpit()
     }
 
     IpcHandler {

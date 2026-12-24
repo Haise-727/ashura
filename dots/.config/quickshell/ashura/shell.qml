@@ -30,7 +30,6 @@ ShellRoot {
         Wallpapers.load()
         AutoPause.load() // Ashura: one player at a time
         PaperMusic.load() // Ashura: wallpaper music (the wallsong tool)
-        AgentSessions.load() // Ashura: coding agents that need you or finished
         BorderPulse.load() // Ashura: window border follows the music
     }
 

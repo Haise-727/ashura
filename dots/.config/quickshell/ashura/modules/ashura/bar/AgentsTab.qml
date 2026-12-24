@@ -9,17 +9,14 @@ import Quickshell
 import Quickshell.Io
 
 // The dashboard's Agents tab: your coding agents (open or resume one, add your
-// own), how much of your Claude limits is used, tokens over the last week, and
-// the sessions running now (click one to go to it). Usage is Claude Code's
-// only, from `devpit agent usage`, read while the tab is open.
+// own), how much of your Claude limits is used, and tokens over the last week.
+// Usage is Claude Code's only, from scripts/ashura/agent-usage, read while the
+// tab is open.
 GridLayout {
     id: tab
     property bool active: false
     property var usage: ({})
-    signal picked(var session)
     signal launched()
-
-    Binding { target: Agents; property: "watching"; value: tab.active }
 
     columns: 3
     rowSpacing: 10
@@ -34,7 +31,7 @@ GridLayout {
 
     Process {
         id: proc
-        command: Cockpit.devpit(["agent", "usage", "--json"])
+        command: [Quickshell.shellPath("scripts/ashura/agent-usage")]
         stdout: StdioCollector { onStreamFinished: { try { tab.usage = JSON.parse(text); } catch (e) {} } }
     }
     Timer {
@@ -217,6 +214,18 @@ GridLayout {
                     }
                 }
             }
+            Item { Layout.fillHeight: true }
+        }
+    }
+
+    // Where the tokens went
+    Card {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 10
             SubLabel { text: Translation.tr("By project, 7 days") }
             Repeater {
                 model: tokenColumn.t.projects ?? []
@@ -233,64 +242,6 @@ GridLayout {
                 text: (tokenColumn.t.models ?? []).map(m => `${m.name} ${tab.count(m.tokens)}`).join("  ·  ")
             }
             Item { Layout.fillHeight: true }
-        }
-    }
-
-    // Sessions
-    Card {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 14
-            spacing: 8
-            Label { text: Translation.tr("Sessions"); font.weight: Font.DemiBold }
-            StyledListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                spacing: 6
-                model: ScriptModel { values: AgentSessions.sessions.concat(Agents.others); objectProp: "id" }
-                delegate: RippleButton {
-                    id: row
-                    required property var modelData
-                    readonly property bool wants: modelData.state === "needs" || modelData.state === "failed"
-                    width: ListView.view.width
-                    implicitHeight: 46
-                    buttonRadius: 14
-                    colBackground: wants ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer1
-                    onClicked: tab.picked(row.modelData)
-                    contentItem: RowLayout {
-                        spacing: 8
-                        MaterialSymbol {
-                            Layout.leftMargin: 6
-                            iconSize: Appearance.font.pixelSize.larger
-                            fill: 1
-                            color: Appearance.colors.colPrimary
-                            text: row.wants ? "front_hand" : row.modelData.state === "running" ? "smart_toy" : row.modelData.state === "working" ? "autorenew"
-                                : row.modelData.state === "done" ? "task_alt" : "bedtime"
-                        }
-                        Column {
-                            Layout.fillWidth: true
-                            Label { width: parent.width; elide: Text.ElideRight; text: row.modelData.name }
-                            SubLabel {
-                                width: parent.width; elide: Text.ElideRight
-                                text: row.modelData.detail || (row.modelData.state === "working" ? Translation.tr("working") : Translation.tr("idle"))
-                            }
-                        }
-                        SubLabel {
-                            Layout.rightMargin: 6
-                            text: row.modelData.at ? Qt.formatTime(new Date(row.modelData.at * 1000), "hh:mm") : ""
-                        }
-                    }
-                }
-            }
-            SubLabel {
-                visible: AgentSessions.sessions.length === 0 && Agents.others.length === 0
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: Translation.tr("No sessions. They appear here once the hooks are set up (devpit agent setup).")
-            }
         }
     }
 }

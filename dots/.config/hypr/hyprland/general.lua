@@ -15,11 +15,7 @@ hl.gesture({
     action = "fullscreen"
 })
 -- Ashura: the native workspace swipe, so the workspaces follow the fingers and
--- a slow swipe can stop halfway and go either way. workspace_swipe_use_r makes
--- it step by id (101 -> 102, empty ones too) instead of jumping to the next
--- open workspace on the monitor, which could be in the other group. A swipe
--- past the end of a group (10 -> 11, 101 -> 100, 110 -> 111) is bounced back by
--- the workspace.active handler in custom/cockpit.lua.
+-- a slow swipe can stop halfway and go either way.
 hl.gesture({
     fingers = 3,
     direction = "horizontal",

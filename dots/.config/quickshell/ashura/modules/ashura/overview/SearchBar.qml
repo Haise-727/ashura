@@ -121,22 +121,6 @@ RowLayout {
         }
     }
 
-    // Ashura: show the cockpits (services/Cockpit.qml) in this same search.
-    IconToolbarButton {
-        Layout.topMargin: 4
-        Layout.bottomMargin: 4
-        toggled: root.searchingText.startsWith(Cockpit.prefix)
-        colText: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurfaceVariant
-        onClicked: {
-            root.searchInput.text = toggled ? "" : Cockpit.prefix;
-            root.searchInput.forceActiveFocus();
-        }
-        text: "rocket_launch"
-        StyledToolTip {
-            text: Translation.tr("Cockpits")
-        }
-    }
-
     IconToolbarButton {
         Layout.topMargin: 4
         Layout.bottomMargin: 4

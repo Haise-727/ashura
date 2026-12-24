@@ -19,10 +19,7 @@ local function unbind(...)
 end
 
 ----------------------------------------------------------------------- habits
--- Tap Super = search and overview (base bind). Super+Space is the cockpit
--- picker: the '@' key does not work on this keyboard, so typing '@' in search
--- is not an option.
-hl.bind("SUPER + Space", global("quickshell:cockpitPicker"), { description = "Cockpit: Pick a repo" })
+-- Tap Super = search and overview (base bind).
 hl.bind("SUPER + G", global("quickshell:searchMenu"), { description = "Shell: Menu" })
 hl.bind("SUPER + SHIFT + G", hl.dsp.exec_cmd("gamepit app"), { description = "Games: Library" })
 
@@ -55,21 +52,14 @@ hl.bind("SUPER + S", hl.dsp.global("quickshell:regionScreenshot"), { description
 -- Super+M shows the music bar at the bottom edge (press again to hide).
 hl.bind("SUPER + M", global("quickshell:musicBarToggle"), { description = "Media: Show the music bar" })
 
--- Super+D is the cockpit (custom/cockpit.lua). Maximize moves to
--- Super+Shift+D.
-local cockpit = require("custom.cockpit")
+-- Maximize is Super+Shift+D.
 unbind("SUPER + D")
-hl.bind("SUPER + D", function() cockpit.toggle() end, { description = "Cockpit: Show/hide" })
-hl.bind("CTRL + SUPER + D", function() if cockpit.current then cockpit.close(cockpit.current) end end,
-    { description = "Cockpit: Close this repo fully" })
-hl.bind("CTRL + SUPER + SHIFT + D", function() cockpit.send_other() end,
-    { description = "Cockpit: Send window to the other space (3 <-> 103)" })
 hl.bind("SUPER + SHIFT + D", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
     { description = "Window: Maximize" })
 
 ------------------------------------------------------- stay inside the group
 -- The base "workspace left/right" binds step plain ids ("r+1", "+1"), which walk
--- out of the cockpit (101-110) into user space. These step within the group.
+-- past workspace 10. These step within the group of ten.
 for _, k in ipairs({ "CTRL + SUPER + Left", "SUPER + Page_Up", "CTRL + SUPER + Page_Up",
     "SUPER + mouse_up", "CTRL + SUPER + mouse_up", "CTRL + SUPER + BracketLeft" }) do
     unbind(k)

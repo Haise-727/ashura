@@ -17,8 +17,7 @@
 #                                  PyTorch with CUDA, CLIP, two default models)
 #   ashura/install.sh --models     also install the wallpaper transition models (about
 #                                  5 GB: character cut-out, line art, head and eye finders)
-#   ashura/install.sh --agents     also connect Claude Code: hooks so the shell shows
-#                                  which sessions need you, and the Ashura skill
+#   ashura/install.sh --agents     also give Claude Code the Ashura skill
 #   ashura/install.sh --no-packages --home DIR
 #                                  rehearse the file steps on another folder
 set -euo pipefail
@@ -350,21 +349,9 @@ if [ "$PACKAGES" = 1 ]; then
     run sudo install -m 755 -o root -g root "$REPO/ashura/sddm/ashura-sddm-theme" /usr/local/bin/ashura-sddm-theme
 fi
 
-# ----------------------------------------------------------------- 6. devpit and wallsong
-# The cockpits call `devpit`. When none is on PATH, link the copy in the devpit/
+# ----------------------------------------------------------------- 6. wallsong
+# wallsong (wallpaper music, services/PaperMusic.qml), linked from the wallsong/
 # submodule (clone with --recursive, or run `git submodule update --init`).
-if ! command -v devpit >/dev/null 2>&1 && [ ! -e "$TARGET/.local/bin/devpit" ]; then
-    if [ -x "$REPO/devpit/bin/devpit" ]; then
-        say "devpit on PATH (from the devpit/ submodule)"
-        [ "$DRY" = 1 ] || printf 'rm -f "$T/.local/bin/devpit"\n' >> "$ROLLBACK"
-        run mkdir -p "$TARGET/.local/bin"
-        run ln -s "$REPO/devpit/bin/devpit" "$TARGET/.local/bin/devpit"
-    else
-        note "devpit not found: run 'git submodule update --init' for the cockpits"
-    fi
-fi
-
-# wallsong (wallpaper music, services/PaperMusic.qml) the same way, from wallsong/.
 if ! command -v wallsong >/dev/null 2>&1 && [ ! -e "$TARGET/.local/bin/wallsong" ]; then
     if [ -x "$REPO/wallsong/bin/wallsong" ]; then
         say "wallsong on PATH (from the wallsong/ submodule)"
@@ -426,16 +413,8 @@ fi
 
 # ----------------------------------------------------------------- 10. Claude Code (optional)
 if [ "$AGENTS" = 1 ]; then
-    say "Claude Code hooks (devpit) and the Ashura skill"
-    devpit_bin="$REPO/devpit/bin/devpit"
-    [ -x "$devpit_bin" ] || devpit_bin="$(command -v devpit || true)"
+    say "The Ashura skill for Claude Code"
     skill="$TARGET/.claude/skills/ashura"
-    if [ -z "$devpit_bin" ]; then
-        note "devpit not found: run 'git submodule update --init', then again with --agents"
-    else
-        [ "$DRY" = 1 ] || printf 'env HOME="$T" "%s" agent setup --remove\n' "$devpit_bin" >> "$ROLLBACK"
-        run env HOME="$TARGET" "$devpit_bin" agent setup
-    fi
     if [ -e "$skill" ] && [ ! -L "$skill" ]; then
         note "left your own $skill alone"
     else

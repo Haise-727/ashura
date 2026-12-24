@@ -43,16 +43,10 @@ Singleton {
         onLoaded: root.user = SearchIndex.parse(text(), {})
     }
 
-    // In a cockpit an agent starts in that repo, otherwise in your home folder.
-    function folder() {
-        const repo = Cockpit.visible ? Cockpit.cockpits.find(c => c.id === Cockpit.current) : null;
-        return repo?.path ?? Quickshell.env("HOME");
-    }
-
     function start(agent, args) {
         Quickshell.execDetached({
             command: Config.options.apps.terminal.split(" ").concat(["-e", agent.command], args),
-            workingDirectory: root.folder()
+            workingDirectory: Quickshell.env("HOME")
         });
     }
     function open(agent) { root.start(agent, agent.open ?? []); }
@@ -82,32 +76,5 @@ Singleton {
         SearchIndex.sh(`f=${"'" + StringUtils.shellSingleQuoteEscape(root.userPath) + "'"}; [ -e "$f" ] || printf '%s\\n' ` +
             `'{' '  "mine": { "label": "My agent", "command": "my-agent", "open": [], "ask": ["{prompt}"] }' '}' > "$f"; ` +
             `code "$f" || xdg-open "$f"`);
-    }
-
-    // Agents without hooks are found by their process, while someone is looking.
-    property bool watching: false
-    property var others: []  // [{ id, name, state, detail, cwd, pids }]
-    Process {
-        id: ps
-        command: Cockpit.devpit(["agent", "list", "--json"])
-            .concat(root.installed.filter(a => a.id !== "claude").map(a => a.command))
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let found = [];
-                try { found = JSON.parse(text).running; } catch (e) { return; }
-                root.others = found.map(s => ({
-                    id: `pid-${s.pid}`, state: "running", at: 0, cwd: s.cwd, pids: s.pids,
-                    name: AgentSessions.nameOf(s.cwd),
-                    detail: root.list.find(a => a.command === s.command)?.label ?? s.command
-                }));
-            }
-        }
-    }
-    Timer {
-        interval: 3000
-        repeat: true
-        triggeredOnStart: true
-        running: root.watching && root.installed.length > 1
-        onTriggered: if (!ps.running) ps.running = true
     }
 }

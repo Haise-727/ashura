@@ -319,7 +319,7 @@ Singleton {
         root.loadLevel();
         const symbols = Object.values({ a: Config.options.search.prefix.action, b: Config.options.search.prefix.app,
             c: Config.options.search.prefix.clipboard, d: Config.options.search.prefix.emojis, e: Config.options.search.prefix.math,
-            f: Config.options.search.prefix.shellCommand, g: Config.options.search.prefix.webSearch, h: Cockpit.prefix });
+            f: Config.options.search.prefix.shellCommand, g: Config.options.search.prefix.webSearch });
         const onFile = /^(share|send|convert)\s+(\S.*)$/i.exec(root.query.trim());
         SearchIndex.findFiles(root.menuPath !== "" || symbols.some(s => root.query.startsWith(s)) ? "" : onFile ? onFile[2] : root.query);
         // Never inside a menu level: what is typed there can be a Wi-Fi password,
@@ -398,52 +398,6 @@ Singleton {
                     }
                 });
             }).filter(Boolean);
-        } else if (query.startsWith(Cockpit.prefix)) {
-            // Ashura cockpits (services/Cockpit.qml): open one, or add a repo.
-            const q = StringUtils.cleanPrefix(query, Cockpit.prefix).toLowerCase();
-            const matches = name => name.toLowerCase().includes(q);
-            const cockpitRows = Cockpit.cockpits.filter(c => matches(c.name)).map(c => {
-                const windows = Cockpit.windowsOf(c.id);
-                const onStage = Cockpit.current === c.id && Cockpit.visible;
-                const g = c.git ?? {};
-                const changed = (g.dirty ?? 0) + (g.staged ?? 0) + (g.untracked ?? 0);
-                const status = !c.exists ? Translation.tr("folder missing")
-                    : onStage ? Translation.tr("on stage")
-                    : windows > 0 ? Translation.tr("%1 windows waiting").arg(windows)
-                    : Translation.tr("not open");
-                const bits = [g.branch, changed > 0 ? Translation.tr("%1 changed").arg(changed) : null, status].filter(Boolean);
-                const actions = [];
-                if (windows > 0) actions.push(resultComp.createObject(null, {
-                    name: Translation.tr("Close fully"),
-                    iconName: "close",
-                    iconType: LauncherSearchResult.IconType.Material,
-                    execute: () => Cockpit.close(c.id)
-                }));
-                actions.push(resultComp.createObject(null, {
-                    name: Translation.tr("Remove cockpit"),
-                    iconName: "delete",
-                    iconType: LauncherSearchResult.IconType.Material,
-                    execute: () => Cockpit.remove(c.id)
-                }));
-                return resultComp.createObject(null, {
-                    name: c.name,
-                    iconName: onStage ? "rocket_launch" : "folder_open",
-                    iconType: LauncherSearchResult.IconType.Material,
-                    verb: Translation.tr("Open"),
-                    type: bits.join(" · "),
-                    execute: () => Cockpit.open(c.id),
-                    actions: actions
-                });
-            });
-            const addRows = Cockpit.candidates.filter(c => matches(c.name)).map(c => resultComp.createObject(null, {
-                name: c.name,
-                iconName: "add",
-                iconType: LauncherSearchResult.IconType.Material,
-                verb: Translation.tr("Add"),
-                type: Translation.tr("Add as a cockpit"),
-                execute: () => Cockpit.add(c.path)
-            }));
-            return cockpitRows.concat(addRows);
         }
 
         if (query.startsWith(prefix.shellCommand))

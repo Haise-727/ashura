@@ -18,7 +18,7 @@ import Quickshell.Services.UPower
  * Ashura: everything search and the menu can reach, and how to run it.
  *
  * The menu is data (assets/ashura/menu.json, with ~/.config/ashura/menu.json
- * laid over it); the dotted id is the tree. Apps, settings sections, cockpits,
+ * laid over it); the dotted id is the tree. Apps, settings sections,
  * playlists, your action scripts and open windows are added here. Search ranks
  * the same entries (services/search/rank.js).
  */
@@ -134,19 +134,12 @@ Singleton {
         }));
     }
 
-    function cockpitEntries() {
-        return Cockpit.cockpits.filter(c => c.exists).map(c => ({
-            id: `cockpits.${c.id}`, label: c.name, words: ["cockpit", `open ${c.name}`, c.git?.branch ?? ""], icon: "folder_open",
-            group: Translation.tr("Cockpits"), run: () => Cockpit.open(c.id), verb: Translation.tr("Open")
-        }));
-    }
-
     // Lists marked "search": true have their rows found from the top too.
     function providedEntries() {
         const out = [];
         for (const path of SystemMenus.providers) {
             const entry = root.menu[path];
-            if (!entry.search) continue;
+            if (!entry?.search) continue;
             for (const row of SystemMenus.provided[path] ?? []) {
                 if (!row.run || row.hold) continue;
                 out.push({
@@ -222,7 +215,7 @@ Singleton {
 
     // Everything but windows (those change too often to keep ready).
     readonly property var all: [].concat(root.menuEntries(), root.appEntries(), root.scriptEntries(),
-        root.cockpitEntries(), root.providedEntries(), root.playlistEntries(), root.settingsEntries()).map(e => Rank.prepare(e))
+        root.providedEntries(), root.playlistEntries(), root.settingsEntries()).map(e => Rank.prepare(e))
     readonly property var visible: root.all.filter(e => root.hiddenIds.indexOf(e.id) < 0)
 
     function usage(e) {
@@ -348,7 +341,7 @@ Singleton {
             const mine = HyprlandData.windowList.filter(w => root.browserClass && w.class.toLowerCase().includes(root.browserClass));
             // a browser opens the tab in the window you used last
             mine.sort((a, b) => a.focusHistoryID - b.focusHistoryID);
-            if (mine.length > 0) AgentSessions.focusWindow(mine[0]);
+            if (mine.length > 0) Hyprland.dispatch(`hl.dsp.focus({window = "address:${mine[0].address}"})`);
             else if (++browserFocus.tries < 8) browserFocus.restart(); // still starting
         }
     }
@@ -380,8 +373,6 @@ Singleton {
         case "speedtest": root.inTerminal(`${root.scriptPath("ashura/speedtest")} ${arg}`); break;
         case "editFile": root.editFile(arg); break;
         case "editAgents": Agents.edit(); break;
-        case "addCockpit": Cockpit.openPicker(); break;
-        case "closeCockpit": if (Cockpit.current) Cockpit.close(Cockpit.current); break;
         case "accent": Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--noswitch", "--color"]); break;
         case "barStyle": Config.options.bar.style = arg; break;
         case "barBottom": Config.options.bar.bottom = !Config.options.bar.bottom; break;

@@ -121,22 +121,6 @@ Item {
         }
     }
 
-    // A coding agent needs you, or finished. A click goes to its window.
-    Connections {
-        target: AgentSessions
-        function onAnnounce(session) {
-            news.push({
-                kind: `agent:${session.id}`,
-                icon: session.state === "done" ? "task_alt" : session.state === "failed" ? "error" : "front_hand",
-                text: session.name,
-                sub: session.detail,
-                tone: session.state === "failed" ? "error" : "",
-                hold: session.state === "done" ? 6000 : 9000,
-                open: () => AgentSessions.focus(session)
-            });
-        }
-    }
-
     // A new song: the title changed while something is playing.
     readonly property string track: MprisController.activePlayer?.trackTitle ?? ""
     onTrackChanged: {
