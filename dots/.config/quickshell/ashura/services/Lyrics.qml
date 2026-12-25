@@ -2,6 +2,8 @@ pragma Singleton
 
 import qs.services
 import qs.modules.common
+import "chorus.js" as Chorus
+import "lyricsMatch.js" as Match
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -10,7 +12,8 @@ import Quickshell.Services.Mpris
 /*
  * Ashura: synced lyrics for whatever is playing, like SekaiPop's lyrics widget.
  *
- * Looks the track up once per track: first Better Lyrics (Apple Music's word-by-word
+ * A local song with a .lrc file beside it uses that file. Otherwise it
+ * looks the track up once per track: first Better Lyrics (Apple Music's word-by-word
  * timing, for songs it has cached), then LRCLIB (free, no key) for line-synced
  * (LRC) lyrics, and follows the player's position to give the current line.
  * No synced lyrics: the YouTube video's own subtitles (songs played by the
@@ -38,10 +41,14 @@ Singleton {
         return "";
     }
 
-    function clean(title, artist) {
+    // tagged: the player names the song and the artist properly (Spotify), so a dash
+    // in the title is part of the song's name
+    function clean(title, artist, tagged) {
         let t = (title ?? "").replace(/\s*[\(\[][^\)\]]*(official|video|audio|lyric|mv|hd|4k|visuali[sz]er)[^\)\]]*[\)\]]/gi, "").trim();
         let a = (artist ?? "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
-        const dash = t.indexOf(" - ");
+        // "Song - Remastered 2011": which cut it is, not an artist and a song
+        t = t.replace(/\s+-\s+[^-]*\b(remaster(ed)?|version|edit|mix|mono|stereo|live)\b.*$/i, "");
+        const dash = tagged && a ? -1 : t.indexOf(" - ");
         const slash = t.search(/\s[／\/]\s/);
         if (dash > 0) {   // "Artist - Song" in the title wins over a channel name
             a = t.slice(0, dash).trim();
@@ -114,8 +121,13 @@ Singleton {
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== XMLHttpRequest.DONE || key !== root.trackKey) return;
             let lines = [];
-            try { lines = xhr.status === 200 ? root.parseTtml(JSON.parse(xhr.responseText).ttml ?? "") : []; } catch (e) {}
-            if (lines.length > 3) {
+            let ttml = "";
+            try {
+                ttml = xhr.status === 200 ? JSON.parse(xhr.responseText).ttml ?? "" : "";
+                lines = root.parseTtml(ttml);
+            } catch (e) {}
+            if (lines.length > 3 && lines[lines.length - 1].t <= len + 3) {   // (else: a longer cut)
+                root.namedChorus = Chorus.fromTtml(ttml);
                 console.info(`[Lyrics] Better Lyrics: ${lines.length} lines, ${lines[0].words ? "word" : "line"} timing`);
                 root.lines = lines; root.status = "found"; return;
             }
@@ -134,6 +146,17 @@ Singleton {
     // the ones before a break (where a drop comes) never run on past it.
     // On top of that, a build-up or a drop the analyzer hears ends the line there (cutLine).
     property real pace: 0.11
+    // ---- The chorus and the beat drop (calm: Settings, "Chorus and drop")
+    // The chorus comes from the lyrics (chorus.js): Apple's own label, or the lines
+    // that come back. The drop comes from the sound.
+    property var namedChorus: []    // [{from, to}] as the lyrics' source names it
+    property var chorus: []         // [{from, to}] in seconds
+    property bool inChorus: false
+    property real dropGlow: 0       // 1 at a beat drop, gone two seconds later
+    property real dropAt: 0
+    function markChorus(now) {
+        root.inChorus = AshuraSettings.chorusMode && root.chorus.some(c => now >= c.from - 0.2 && now < c.to);
+    }
     function letters(t) {
         let w = 0;
         for (const ch of t) w += /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(ch) ? 2
@@ -154,20 +177,32 @@ Singleton {
         // that is done a moment early
         return Math.max(0.05, Math.min(0.35, rs[Math.floor(rs.length * 0.4)]));
     }
-    onLinesChanged: root.pace = root.learnPace(root.lines)
+    onLinesChanged: {
+        root.pace = root.learnPace(root.lines);
+        // (not `synced`: this runs before that binding has seen the new lines)
+        const timed = root.lines.length > 0 && root.lines[0].t >= 0;
+        root.chorus = !timed ? [] : root.namedChorus.length > 0 ? root.namedChorus : Chorus.fromLines(root.lines);
+        root.inChorus = false;
+    }
 
     function fetch() {
         const p = root.player;
         // No player, or wallpaper music (its title is a file name, so a title
         // search finds some other song's words): no lyrics.
         if (!p || PaperMusic.isOurs(p)) { root.index = -1; root.lines = []; root.status = ""; root.trackKey = ""; return; }
-        const c = root.clean(p.trackTitle, p.trackArtist);
+        const c = root.clean(p.trackTitle, p.trackArtist, MusicExtras.source === "spotify");
         const key = `${c.artist}|${c.title}`;
         if (c.title.length === 0) { root.index = -1; root.lines = []; root.status = ""; root.trackKey = ""; return; }
         if (key === root.trackKey && root.status !== "none") return;
         root.trackKey = key;
+        root.songName = c.title;
+        root.songArtist = c.artist;
+        root.namedChorus = [];
+        root.dropGlow = 0;
+        root.dropAt = 0;
         root.index = -1;
         root.lines = [];
+        root.phase = "";
         root.plain = "";
         root.status = "searching";
         // LRCLIB queries, best first: title + artist, title alone, the title
@@ -183,7 +218,36 @@ Singleton {
         asks.push({ q: `${c.title} ${c.artist}`.trim() });
         if (c.artist) asks.push({ q: c.title });
         root.fallback = [];
-        root.betterLyrics(c, p, key, () => root.ask(asks, key, p));
+        root.titles = [c.title, bare, inner].filter(x => x);
+        // online only with an artist to check an answer against (lyricsMatch.js):
+        // a song nobody has written down shows no words, not another song's
+        root.local(key, p, () => c.artist ? root.betterLyrics(c, p, key, () => root.ask(asks, key, p)) : root.youtubeSubs(key, p));
+    }
+    property var titles: []
+    property string songName: ""
+    property string songArtist: ""
+    // A .lrc file beside a local song wins over anything online
+    function local(key, p, then) {
+        const url = `${p.metadata?.["xesam:url"] ?? ""}`;
+        if (!url.startsWith("file://")) { then(); return; }
+        const path = decodeURIComponent(url.slice(7)).replace(/\.[^./]+$/, ".lrc");
+        lrcFile.key = key;
+        lrcFile.then = then;
+        if (lrcFile.path === path) lrcFile.reload();
+        else lrcFile.path = path;
+    }
+    FileView {
+        id: lrcFile
+        property string key
+        property var then
+        printErrors: false
+        onLoaded: {
+            if (lrcFile.key !== root.trackKey) return;
+            const lines = root.parseLrc(lrcFile.text());
+            if (lines.length > 3) { root.lines = lines; root.status = "found"; }
+            else lrcFile.then();
+        }
+        onLoadFailed: if (lrcFile.key === root.trackKey) lrcFile.then()
     }
     property string plain: ""   // plain (untimed) lyrics, the last resort
     // Ask LRCLIB in turn until one gives synced lyrics; then the YouTube
@@ -209,8 +273,8 @@ Singleton {
                 return;
             }
             try {
-                const all = JSON.parse(xhr.responseText);
                 const len = p.length > 0 ? p.length : 0;
+                const all = JSON.parse(xhr.responseText).filter(r => Match.isSong(r, root.titles, root.songArtist, len));
                 // a Japanese (or Chinese, Korean) title wants lyrics in that script
                 // over a translation; then the closest length wins
                 const cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
@@ -218,6 +282,14 @@ Singleton {
                 const script = r => wantCjk && !cjk.test(r.syncedLyrics || r.plainLyrics || "") ? 1 : 0;
                 const byLength = (x, y) => (script(x) - script(y)) * 1000 + Math.abs(x.duration - len) - Math.abs(y.duration - len);
                 const synced = all.filter(r => r.syncedLyrics).sort(byLength);
+                // known to have no words: stop looking
+                const still = all.filter(r => r.instrumental).sort(byLength)[0];
+                if (still && (synced.length === 0 || Math.abs(still.duration - len) < Math.abs(synced[0].duration - len) - 1)) {
+                    root.fallback = [];
+                    root.plain = "";
+                    root.status = "none";
+                    return;
+                }
                 if (synced.length > 0) {
                     if (script(synced[0]) === 0) root.lines = root.parseLrc(synced[0].syncedLyrics);
                     else if (root.fallback.length === 0) root.fallback = root.parseLrc(synced[0].syncedLyrics);
@@ -262,18 +334,73 @@ Singleton {
     // `lyrics toggle` over IPC flips desktopEnabled.
     property bool desktopEnabled: true
     readonly property string desktopStyle: AshuraSettings.lyricsStyle === "lines" ? "ride" : AshuraSettings.lyricsStyle
-    // Lyrics are there to show (timed ones: a plain list has no place to follow)
-    readonly property bool desktopReady: root.desktopEnabled && root.desktopStyle !== "off" && root.playing
+    // Lyrics are there to show (timed ones: a plain list has no place to follow).
+    // After a pause the words stay, pale, for ten seconds.
+    readonly property bool desktopReady: root.desktopEnabled && root.desktopStyle !== "off" && (root.playing || root.lingering)
         && root.status === "found" && root.synced
-    readonly property bool desktopShow: root.desktopReady && root.current.length > 0
+    property bool lingering: false
+    onPlayingChanged: {
+        root.lingering = !root.playing;
+        if (root.playing) linger.stop();
+        else linger.restart();
+    }
+    Timer { id: linger; interval: 10000; onTriggered: root.lingering = false }
 
     // Timed lyrics (a line follows the song) or plain ones
     readonly property bool synced: root.lines.length > 0 && root.lines[0].t >= 0
+
+    // ---- The moment: what the desktop lyrics have to show right now.
+    // Whoever draws them calls tick() every frame.
+    property string phase: ""       // "live" a line is sung, "count" the next words are near, "gap" nobody sings, "end" no more words
+    property real sung: 0           // live: how much of the line, 0..1
+    property string waiting: ""     // count, gap: the words that come next
+    property real lead: 0           // count, gap: seconds until them
+    property real gapLeft: 0        // gap, count: how much of the break is left, 0..1
+    property bool intro: false      // count, gap: nothing has been sung yet
+    property real over: 0           // end: seconds since the singing stopped
+    function wordsFrom(i, step) {
+        for (; i >= 0 && i < root.lines.length; i += step)
+            if (root.lines[i].text.length > 0) return i;
+        return -1;
+    }
+    function tick() {
+        root.dropGlow = Math.max(0, 1 - (Date.now() - root.dropAt) / 2000);
+        if (!root.synced) { root.phase = ""; return; }
+        root.follow();
+        const L = root.lines, i = root.index, now = root.songTime();
+        // the ending starts a second after the last words, whatever follows them
+        const last = root.wordsFrom(L.length - 1, -1);
+        if (last >= 0 && i >= last && now >= root.sungEnd(last) + 1) {
+            root.over = now - root.sungEnd(last) - 1;
+            root.phase = "end";
+            return;
+        }
+        if (i >= 0 && L[i].text.length > 0 && (i === last || !root.isInterlude())) {
+            root.sung = root.lineProgress();
+            root.phase = "live";
+            return;
+        }
+        const before = root.wordsFrom(i, -1);
+        const after = root.wordsFrom(i + 1, 1);
+        const from = before >= 0 ? root.sungEnd(before) : 0;
+        if (after < 0) { root.phase = ""; return; }
+        root.waiting = L[after].text;
+        root.intro = before < 0;
+        root.lead = L[after].t - now;
+        root.gapLeft = Math.max(0, Math.min(1, root.lead / Math.max(0.1, L[after].t - from)));
+        root.phase = root.lead <= 3 ? "count" : "gap";
+    }
 
     Connections {
         target: root.player
         function onTrackTitleChanged() { root.fetch(); }
         function onTrackArtistChanged() { root.fetch(); }
+        // a seek while paused (the timer below reads the place only while playing)
+        function onPositionChanged() {
+            if (root.playing) return;
+            root.pos = root.player.position;
+            root.posStamp = Date.now();
+        }
     }
     onPlayerChanged: fetch()
     Component.onCompleted: fetch()   // a track already playing when the shell starts
@@ -346,7 +473,10 @@ Singleton {
     }
     Connections {
         target: CavaFeed
-        function onDrop() { root.cutLine(); }
+        function onDrop() {
+            root.cutLine();
+            if (AshuraSettings.chorusMode) root.dropAt = Date.now();
+        }
         function onBreakdown() { root.cutLine(); }
     }
     function sungEnd(i) {
@@ -363,6 +493,7 @@ Singleton {
         const L = root.lines;
         if (!root.synced) return;
         const now = root.songTime();
+        root.markChorus(now);
         let i = -1;
         for (let k = 0; k < L.length; k++) { if (L[k].t <= now) i = k; else break; }
         const j = i + 1;

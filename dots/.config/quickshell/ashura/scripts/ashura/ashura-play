@@ -5,14 +5,15 @@
 #                                           {id, title, channel, duration, thumb}
 #                                           source: youtube (default) or soundcloud
 #   ashura-play first "<words>"             the best YouTube match only
-#   ashura-play play  <ref> <title> [thumb] play now (replaces what plays)
-#   ashura-play queue <ref> <title> [thumb] add to the end of the queue
-#   ashura-play status                      {"pos": n, "items": [{title, thumb, ref}]}
+#   ashura-play play  <ref> <title> [thumb] [seconds] [artist]  play now (replaces what plays)
+#   ashura-play queue <ref> <title> [thumb] [seconds] [artist]  add to the end of the queue
+#   ashura-play playlist <n> '<[{ref,title,thumb,dur,artist}]>' play song n of a list,
+#                                           with the rest of the list around it
+#   ashura-play status                      {"pos": n, "items": [{title, thumb, ref, dur, artist}]}
 #   ashura-play video <ref>                 a video-only stream URL (for the stage)
 #   ashura-play subs <id>                   a video's subtitles as timed lyric lines
 #   ashura-play playlists                   your YouTube playlists (Firefox sign-in)
 #   ashura-play list <url>                  the songs of a playlist
-#   ashura-play queue-json '<[{ref,title,thumb}]>'  add many, in order
 #   ashura-play prefetch <ref>              look a song up ahead (the player does this on hover)
 #   ashura-play jump <n>                    play queue item n now
 #   ashura-play remove <n> | move <n> up|down | moveto <from> <to> | clear   edit the queue
@@ -49,18 +50,39 @@ ensure_mpv() {
         --title="ashura-play" --audio-client-name=ashura-play --gapless-audio=yes --prefetch-playlist=yes \
         --cache=yes --demuxer-max-bytes=64MiB --input-ipc-server="$sock" \
         --script="$(dirname "$(readlink -f "$0")")/ashura-play.lua" \
-        >/dev/null 2>&1 < /dev/null &
+        >/dev/null 2>&1 < /dev/null 9>&- &
     echo $! > "$pidfile"
     for _ in $(seq 40); do [ -S "$sock" ] && break; sleep 0.05; done
 }
+# What plays can change while a list is still being lined up behind it: every new
+# play takes a number, and the older line-up stops when it is no longer the last.
+genfile="$state/gen"
+take_turn() { turn="$$-$(date +%s%N)"; printf '%s' "$turn" > "$genfile"; }
+my_turn() { [ -z "${turn:-}" ] || [ "$(cat "$genfile" 2>/dev/null)" = "$turn" ]; }
+lock() { exec 9>"$state/lock"; flock -w 10 9; }
+unlock() { flock -u 9; }
 cache="$state/urls"   # ref -> audio URL, kept 3 hours (YouTube links last about 6)
 mkdir -p "$cache"
 key() { printf '%s' "$1" | md5sum | cut -c1-16; }
-lookup() { # <ref> -> the URL from yt-dlp (no cache)
+lookup() { # <ref> -> two lines from yt-dlp: the length in seconds, the URL (no cache)
     case "$1" in
-        http*) ytdlp --no-warnings -f bestaudio -g "$1" 2>/dev/null | head -1 ;;
-        *) ytdlp --no-warnings -f bestaudio -g "https://www.youtube.com/watch?v=$1" 2>/dev/null | head -1 ;;
+        http*) u="$1" ;;
+        *) u="https://www.youtube.com/watch?v=$1" ;;
     esac
+    ytdlp --no-warnings -f bestaudio -O '%(duration)s' -O urls "$u" 2>/dev/null | head -2
+}
+length() { # <ref> <known or empty> -> whole seconds, or 0 when not known (queue on a clock)
+    d="$2"
+    case "$d" in ''|0|0.*|*[!0-9.]*) d="" ;; esac
+    if [ -z "$d" ]; then
+        case "$1" in
+            /*) d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null) ;;
+            radio:*|ytdl://*) ;;   # a stream has no end
+            *) d=$(cat "$cache/$(key "$1").dur" 2>/dev/null) ;;
+        esac
+    fi
+    case "$d" in ''|*[!0-9.]*) d=0 ;; esac
+    printf '%.0f' "$d"
 }
 resolve() { # <ref> -> a playable URL or path
     case "$1" in
@@ -70,20 +92,32 @@ resolve() { # <ref> -> a playable URL or path
     esac
     f="$cache/$(key "$1")"
     if [ -s "$f" ] && [ -n "$(find "$f" -mmin -180 2>/dev/null)" ]; then cat "$f"; return; fi
-    url=$(lookup "$1")
-    [ -n "$url" ] && printf '%s' "$url" > "$f"
+    out=$(lookup "$1")
+    url=$(printf '%s\n' "$out" | sed -n 2p)
+    if [ -n "$url" ]; then
+        printf '%s' "$url" > "$f"
+        printf '%s' "$out" | head -1 > "$f.dur"
+    fi
     printf '%s' "$url"
 }
 jstr() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
-add() { # <mode replace|append-play> <ref> <title> <thumb>
+add() { # <mode replace|append-play|first> <ref> <title> <thumb> [seconds] [artist]
     url=$(resolve "$2")
-    [ -n "$url" ] || { echo "could not get the audio" >&2; exit 1; }
+    [ -n "$url" ] || return 1
+    item=$(python3 -c 'import json,sys; print(json.dumps({"ref":sys.argv[1],"title":sys.argv[2],"thumb":sys.argv[3],"dur":int(sys.argv[4]),"artist":sys.argv[5]}))' "$2" "$3" "$4" "$(length "$2" "${5:-}")" "${6:-}")
+    lock
+    # (looking a song up takes seconds: something else may have started since)
+    if ! my_turn; then unlock; return 1; fi
     ensure_mpv
-    item=$(python3 -c 'import json,sys; print(json.dumps({"ref":sys.argv[1],"title":sys.argv[2],"thumb":sys.argv[3]}))' "$2" "$3" "$4")
-    if [ "$1" = replace ]; then printf '%s\n' "$item" > "$meta"; else printf '%s\n' "$item" >> "$meta"; fi
-    ipc "{\"command\": [\"loadfile\", $(jstr "$url"), \"$1\", -1, {\"force-media-title\": $(jstr "$3")}]}" >/dev/null
+    opts="{\"force-media-title\": $(jstr "$3")}"
+    case "$1" in
+        replace) printf '%s\n' "$item" > "$meta"; at='"replace", -1' ;;
+        first)   { printf '%s\n' "$item"; cat "$meta"; } > "$meta.tmp" && mv "$meta.tmp" "$meta"; at='"insert-at", 0' ;;
+        *)       printf '%s\n' "$item" >> "$meta"; at='"append-play", -1' ;;
+    esac
+    ipc "{\"command\": [\"loadfile\", $(jstr "$url"), $at, $opts]}" >/dev/null
     [ "$1" = replace ] && ipc '{"command": ["set_property", "pause", false]}' >/dev/null
-    true
+    unlock
 }
 search() { # <prefix:words>
     ytdlp --flat-playlist --no-warnings -j "$1" 2>/dev/null | python3 -c '
@@ -115,10 +149,35 @@ case "${1:-}" in
         [ -n "${2:-}" ] || exit 1
         search "ytsearch1:$2"
         ;;
-    play)  add replace "${2:?ref}" "${3:-Music}" "${4:-}" ;;
-    queue) add append-play "${2:?ref}" "${3:-Music}" "${4:-}" ;;
+    play)
+        take_turn
+        add replace "${2:?ref}" "${3:-Music}" "${4:-}" "${5:-}" "${6:-}" || { my_turn && { echo "could not get the audio" >&2; exit 1; }; }
+        ;;
+    queue) add append-play "${2:?ref}" "${3:-Music}" "${4:-}" "${5:-}" "${6:-}" ;;
+    playlist)
+        # the song asked for first, so it starts at once; then what follows it;
+        # then what comes before it (so "previous" walks back through the list).
+        # At most 100 after and 20 before.
+        take_turn
+        printf '%s' "${3:?json}" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin); n = max(0, min(int(sys.argv[1]), len(rows) - 1))
+def put(mode, it):
+    print("\x1f".join([mode, it.get("ref", ""), it.get("title", "").replace("\n", " "), it.get("thumb", ""),
+                      str(it.get("dur") or ""), it.get("artist", "").replace("\n", " ")]))
+if rows:
+    put("replace", rows[n])
+    for it in rows[n + 1:n + 101]: put("append-play", it)
+    for it in reversed(rows[max(0, n - 20):n]): put("first", it)
+' "${2:?index}" |
+        while IFS=$'\x1f' read -r mode ref title thumb dur artist; do
+            my_turn || exit 0
+            [ -n "$ref" ] && add "$mode" "$ref" "$title" "$thumb" "$dur" "$artist"
+        done
+        ;;
     status)
         alive || { echo '{"pos": -1, "items": []}'; exit 0; }
+        lock   # not between a song going into mpv and into our list
         pos=$(ipc '{"command": ["get_property", "playlist-pos"]}' | python3 -c 'import json,sys
 try: print(json.loads(sys.stdin.readline()).get("data", -1))
 except Exception: print(-1)')
@@ -145,24 +204,22 @@ EOF
         printf '%s\n' "$v"
         ;;
     subs)
-        # a YouTube video's own subtitles as timed lines "[mm:ss.xx]text":
-        # the uploader's subtitles first, else the auto captions in the
-        # video's own language (many music videos carry their lyrics so)
+        # a YouTube video's own subtitles as timed lines "[mm:ss.xx]text": only
+        # what the uploader wrote (auto captions of sung or wordless music are
+        # nonsense), and in the video's own language, not a translation
         id="${2:?id}"
         tmp=$(mktemp -d)
-        mode=manual
-        ytdlp --no-warnings --skip-download --write-subs --sub-langs "all,-live_chat" --sub-format vtt \
-            -o "$tmp/s" "https://www.youtube.com/watch?v=$id" >/dev/null 2>&1
-        if ! ls "$tmp"/*.vtt >/dev/null 2>&1; then
-            ytdlp --no-warnings --skip-download --write-auto-subs --sub-langs ".*-orig" --sub-format vtt \
-                -o "$tmp/s" "https://www.youtube.com/watch?v=$id" >/dev/null 2>&1
-            mode=auto
-        fi
-        f=$(ls "$tmp"/*.vtt 2>/dev/null | head -1)
-        [ -n "$f" ] && python3 - "$f" "$mode" <<'PY'
+        lang=$(ytdlp --no-warnings --skip-download --no-simulate --write-subs --sub-langs "all,-live_chat" \
+            --sub-format vtt -O "%(language)s" -o "$tmp/s" "https://www.youtube.com/watch?v=$id" 2>/dev/null | head -1)
+        f=""
+        # its language; if YouTube does not say which that is, the only one there is
+        case "$lang" in
+            ""|NA) [ "$(ls "$tmp"/*.vtt 2>/dev/null | wc -l)" = 1 ] && f=$(ls "$tmp"/*.vtt) ;;
+            *) f=$(ls "$tmp/s.${lang%%-*}.vtt" "$tmp/s.${lang%%-*}"-*.vtt 2>/dev/null | head -1) ;;
+        esac
+        [ -n "$f" ] && python3 - "$f" <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-auto = sys.argv[2] == "auto"   # rolling captions: each cue repeats the line before it
 out, last = [], None
 for block in re.split(r"\n\s*\n", text):
     m = re.search(r"(\d+):(\d+):(\d+)[.,](\d+)\s*-->", block) or re.search(r"(\d+):(\d+)[.,](\d+)\s*-->", block)
@@ -174,9 +231,9 @@ for block in re.split(r"\n\s*\n", text):
     lines = [l for l in lines if l]
     if not lines:
         continue
-    line = lines[-1] if auto else " ".join(lines)
+    line = " ".join(re.sub(r"[♪♫]", " ", " ".join(lines)).split())   # the notes round sung lines
     # skip repeats and bracket-only cues like [Music] [音楽] [拍手] (applause)
-    if line == last or re.fullmatch(r"(\s*[\[\(（【♪][^\]\)）】]*[\]\)）】♪]?\s*)+", line):
+    if not line or line == last or re.fullmatch(r"(\s*[\[\(（【][^\]\)）】]*[\]\)）】]\s*)+", line):
         continue
     last = line
     out.append(f"[{int(t // 60):02d}:{t % 60:05.2f}]{line}")
@@ -207,16 +264,6 @@ for line in sys.stdin:
     print(json.dumps({"id": vid, "title": d.get("title", ""), "channel": d.get("channel") or d.get("uploader") or "",
         "duration": d.get("duration") or 0, "thumb": "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg"}))
 '
-        ;;
-    queue-json)
-        # add many songs in order: a JSON list of {ref, title, thumb}. One at a
-        # time, each looked up first, so the queue keeps the list's order and
-        # mpv can fetch every next song ahead (gapless).
-        printf '%s' "${2:?json}" | python3 -c 'import json,sys
-for it in json.load(sys.stdin): print("\t".join([it.get("ref",""), it.get("title","").replace("\t"," "), it.get("thumb","")]))' |
-        while IFS=$'\t' read -r ref title thumb; do
-            [ -n "$ref" ] && add append-play "$ref" "$title" "$thumb"
-        done
         ;;
     prefetch)
         # look songs up ahead (on hover, or the top search results), so a
@@ -273,6 +320,7 @@ PY
     clear)
         # empty the queue after the song that plays now
         alive || exit 0
+        take_turn   # and stop lining more up behind it
         pos=$(ipc '{"command": ["get_property", "playlist-pos"]}' | python3 -c 'import json,sys
 try: print(json.loads(sys.stdin.readline()).get("data", 0))
 except Exception: print(0)')
@@ -284,10 +332,11 @@ except Exception: print(0)')
         alive && ipc "{\"command\": [\"set_property\", \"playlist-pos\", ${2:?index}]}" >/dev/null
         ;;
     stop)
+        take_turn
         if alive; then ipc '{"command": ["quit"]}' >/dev/null; fi
         rm -f "$pidfile" "$sock" "$meta"
         ;;
     *)
-        sed -n '2,22p' "$0"; exit 1
+        sed -n '2,26p' "$0"; exit 1
         ;;
 esac

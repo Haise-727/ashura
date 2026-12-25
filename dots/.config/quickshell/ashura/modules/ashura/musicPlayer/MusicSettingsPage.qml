@@ -21,6 +21,37 @@ Item {
     readonly property bool realLyrics: Lyrics.playing && Lyrics.status === "found" && Lyrics.current.length > 0
     property int sampleIndex: 1
     property real sampleProgress: 0
+    // what the preview's lyrics show: the song playing, or made up lines
+    readonly property var moment: page.realLyrics && Lyrics.desktopReady ? Lyrics : demo
+    QtObject {
+        id: demo
+        readonly property string phase: "live"
+        readonly property string current: page.sample[page.sampleIndex]
+        readonly property string next: page.sample[(page.sampleIndex + 1) % 3]
+        readonly property real sung: Math.min(1, page.sampleProgress)
+        readonly property string waiting: ""
+        readonly property real lead: 0
+        readonly property real gapLeft: 0
+        readonly property bool intro: false
+        readonly property real over: 0
+        readonly property bool inChorus: false
+        readonly property real dropGlow: 0
+        readonly property bool playing: true
+        readonly property string songName: ""
+        readonly property string songArtist: ""
+    }
+    FrameAnimation {
+        running: GlobalStates.musicPlayerOpen && page.visible && !page.realLyrics
+        onTriggered: {
+            page.sampleProgress += frameTime / 3;
+            if (page.sampleProgress > 1.15) { page.sampleProgress = 0; page.sampleIndex = page.sampleIndex === 1 ? 2 : 1; }
+        }
+    }
+    readonly property bool classic: Lyrics.desktopStyle === "ride" || Lyrics.desktopStyle === "sticker"
+    readonly property real floor: Math.min(preview.height - 92, AshuraSettings.edgeHeight) + 12   // (the words stay inside)
+    // the height setting of the style on show
+    readonly property string heightKey: AshuraSettings.visualizerStyle === "waves" ? "wavesHeight"
+        : AshuraSettings.visualizerStyle === "lines" ? "linesHeight" : "barsHeight"
 
     StyledFlickable {
         anchors.fill: parent
@@ -70,16 +101,16 @@ Item {
                 }
                 VisualizerSurface {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    height: Math.min(parent.height, AshuraSettings.barsHeight)
+                    height: Math.min(parent.height, AshuraSettings.edgeHeight)
                     visible: AshuraSettings.edgeVisualizer
                 }
                 LyricsView {
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: Math.min(parent.height, AshuraSettings.barsHeight) + 14 - pad
+                    anchors.bottomMargin: page.floor - pad
                     x: sticker ? 30 : Math.round((parent.width - width) / 2)
                     width: implicitWidth
                     height: implicitHeight
-                    visible: Lyrics.desktopStyle !== "off"
+                    visible: page.classic
                     scaleFactor: 0.8
                     style: Lyrics.desktopStyle
                     previous: page.realLyrics ? Lyrics.previous : page.sample[page.sampleIndex - 1]
@@ -89,13 +120,34 @@ Item {
                     progress: page.realLyrics ? realProgress : page.sampleProgress
                     property real realProgress: 0
                     FrameAnimation {
-                        running: GlobalStates.musicPlayerOpen && page.visible
-                        onTriggered: {
-                            if (page.realLyrics) { parent.realProgress = Lyrics.lineProgress(); return; }
-                            page.sampleProgress += frameTime / 3;
-                            if (page.sampleProgress > 1.15) { page.sampleProgress = 0; page.sampleIndex = page.sampleIndex === 1 ? 2 : 1; }
-                        }
+                        running: GlobalStates.musicPlayerOpen && page.visible && page.realLyrics && page.classic
+                        onTriggered: parent.realProgress = Lyrics.lineProgress()
                     }
+                }
+                OutlineLyrics {
+                    visible: Lyrics.desktopStyle === "outline"
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: page.floor }
+                    width: implicitWidth
+                    height: implicitHeight
+                    m: page.moment
+                    scaleFactor: 0.8
+                    maxWidth: preview.width - 40
+                }
+                CaptionPlate {
+                    visible: Lyrics.desktopStyle === "caption"
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: page.floor }
+                    width: implicitWidth
+                    height: implicitHeight
+                    m: page.moment
+                    scaleFactor: 0.8
+                }
+                LyricTab {
+                    visible: Lyrics.desktopStyle === "edge"
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                    width: implicitWidth
+                    height: implicitHeight
+                    m: page.moment
+                    art: PlayQueue.now?.art ?? ""
                 }
                 StyledText {
                     visible: !CavaFeed.running
@@ -120,21 +172,40 @@ Item {
                     spacing: 12
                     ContentSection {
                         icon: "graphic_eq"
-                        title: Translation.tr("Bars")
+                        title: Translation.tr("Along the edge")
+                        ConfigSelectionArray {
+                            currentValue: AshuraSettings.visualizerStyle === "waves" || AshuraSettings.visualizerStyle === "lines"
+                                ? AshuraSettings.visualizerStyle : "bars"
+                            onSelected: v => AshuraSettings.visualizerStyle = v
+                            options: [
+                                { displayName: Translation.tr("Bars"), icon: "equalizer", value: "bars" },
+                                { displayName: Translation.tr("Waves"), icon: "water", value: "waves" },
+                                { displayName: Translation.tr("Lines"), icon: "airwave", value: "lines" }
+                            ]
+                        }
                         ConfigSwitch {
                             buttonIcon: "equalizer"
                             text: Translation.tr("Along the bottom edge")
                             checked: AshuraSettings.edgeVisualizer
                             onCheckedChanged: AshuraSettings.edgeVisualizer = checked
                         }
-                        ConfigSlider {
-                            buttonIcon: "height"
-                            text: Translation.tr("Height")
-                            usePercentTooltip: false
-                            value: (AshuraSettings.barsHeight - 20) / 160
-                            onValueChanged: AshuraSettings.barsHeight = Math.round(20 + value * 160)
+                        // one slider a style, so each keeps its own height
+                        Repeater {
+                            model: [ { key: "barsHeight", low: 20, high: 180 }, { key: "wavesHeight", low: 40, high: 260 },
+                                     { key: "linesHeight", low: 40, high: 260 } ]
+                            delegate: ConfigSlider {
+                                id: tall
+                                required property var modelData
+                                visible: page.heightKey === tall.modelData.key
+                                buttonIcon: "height"
+                                text: Translation.tr("Height")
+                                usePercentTooltip: false
+                                value: (AshuraSettings[tall.modelData.key] - tall.modelData.low) / (tall.modelData.high - tall.modelData.low)
+                                onValueChanged: AshuraSettings[tall.modelData.key] = Math.round(tall.modelData.low + value * (tall.modelData.high - tall.modelData.low))
+                            }
                         }
                         ConfigSlider {
+                            visible: AshuraSettings.visualizerStyle !== "waves" && AshuraSettings.visualizerStyle !== "lines"
                             buttonIcon: "format_line_spacing"
                             text: Translation.tr("Thickness")
                             usePercentTooltip: false
@@ -142,6 +213,14 @@ Item {
                             onValueChanged: AshuraSettings.barsThickness = Math.round(4 + value * 28)
                         }
                         ConfigSwitch {
+                            buttonIcon: "music_cast"
+                            text: Translation.tr("Chorus and drop")
+                            subtext: Translation.tr("A quiet change in the lyrics and the waves")
+                            checked: AshuraSettings.chorusMode
+                            onCheckedChanged: AshuraSettings.chorusMode = checked
+                        }
+                        ConfigSwitch {
+                            visible: AshuraSettings.visualizerStyle !== "waves" && AshuraSettings.visualizerStyle !== "lines"
                             buttonIcon: "bolt"
                             text: Translation.tr("Stand taller on a drop")
                             checked: AshuraSettings.barsDropBoost
@@ -176,6 +255,9 @@ Item {
                             currentValue: Lyrics.desktopStyle
                             onSelected: v => AshuraSettings.lyricsStyle = v
                             options: [
+                                { displayName: Translation.tr("Outline line"), icon: "border_color", value: "outline" },
+                                { displayName: Translation.tr("Caption"), icon: "subtitles", value: "caption" },
+                                { displayName: Translation.tr("Music edge"), icon: "bottom_panel_open", value: "edge" },
                                 { displayName: Translation.tr("Ride the wave"), icon: "waves", value: "ride" },
                                 { displayName: Translation.tr("Sticker pop"), icon: "sell", value: "sticker" },
                                 { displayName: Translation.tr("Off"), icon: "visibility_off", value: "off" }
@@ -196,7 +278,7 @@ Item {
                                 implicitWidth: 32; implicitHeight: 32; buttonRadius: 16
                                 colBackground: Appearance.colors.colLayer2
                                 onClicked: AshuraSettings.lyricsOffset = Math.round((AshuraSettings.lyricsOffset - 0.1) * 10) / 10
-                                contentItem: MaterialSymbol { anchors.centerIn: parent; text: "remove"; iconSize: 18; color: Appearance.colors.colOnLayer2 }
+                                contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "remove"; iconSize: 18; color: Appearance.colors.colOnLayer2 }
                                 StyledToolTip { text: Translation.tr("Lines come earlier") }
                             }
                             StyledText {
@@ -209,20 +291,42 @@ Item {
                                 implicitWidth: 32; implicitHeight: 32; buttonRadius: 16
                                 colBackground: Appearance.colors.colLayer2
                                 onClicked: AshuraSettings.lyricsOffset = Math.round((AshuraSettings.lyricsOffset + 0.1) * 10) / 10
-                                contentItem: MaterialSymbol { anchors.centerIn: parent; text: "add"; iconSize: 18; color: Appearance.colors.colOnLayer2 }
+                                contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "add"; iconSize: 18; color: Appearance.colors.colOnLayer2 }
                                 StyledToolTip { text: Translation.tr("Lines come later") }
                             }
                         }
+                        StyledText {
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            wrapMode: Text.WordWrap
+                            text: Lyrics.desktopStyle === "outline" ? (AshuraSettings.lyricsOnTop ? "" : Translation.tr("With windows open the line moves beside the island."))
+                                : Lyrics.desktopStyle === "caption" ? Translation.tr("The same plate everywhere. Point at it and it gets out of the way.")
+                                : Lyrics.desktopStyle === "edge" ? Translation.tr("A tab on the music edge. Point at it for the music bar.") : ""
+                            font.pixelSize: Appearance.font.pixelSize.smaller
+                            color: Appearance.colors.colSubtext
+                        }
                         ConfigSwitch {
+                            visible: Lyrics.desktopStyle === "outline" || page.classic
                             buttonIcon: "skip_next"
                             text: Translation.tr("Show the next line")
                             checked: AshuraSettings.lyricsShowNext
                             onCheckedChanged: AshuraSettings.lyricsShowNext = checked
                         }
                         ConfigSwitch {
+                            visible: Lyrics.desktopStyle === "caption"
+                            buttonIcon: "fullscreen"
+                            text: Translation.tr("Also over fullscreen")
+                            checked: AshuraSettings.lyricsFullscreen
+                            onCheckedChanged: AshuraSettings.lyricsFullscreen = checked
+                        }
+                        ConfigSwitch {
+                            visible: page.classic || Lyrics.desktopStyle === "outline"
                             buttonIcon: "flip_to_front"
-                            text: Translation.tr("Always on top")
-                            subtext: Translation.tr("Off: windows cover the lyrics")
+                            text: Translation.tr("Over windows")
+                            subtext: Lyrics.desktopStyle === "outline" ? Translation.tr("The line stays at the bottom, over your windows")
+                                : Translation.tr("Off: windows cover the lyrics")
                             checked: AshuraSettings.lyricsOnTop
                             onCheckedChanged: AshuraSettings.lyricsOnTop = checked
                         }
@@ -234,6 +338,25 @@ Item {
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
                     spacing: 12
+                    ContentSection {
+                        icon: "music_note"
+                        title: Translation.tr("Player")
+                        ConfigSelectionArray {
+                            currentValue: AshuraSettings.titleStyle
+                            onSelected: v => AshuraSettings.titleStyle = v
+                            options: [
+                                { displayName: Translation.tr("Outline title"), icon: "border_color", value: "outline" },
+                                { displayName: Translation.tr("Glass title"), icon: "blur_on", value: "glass" }
+                            ]
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "schedule"
+                            text: Translation.tr("Queue on a clock")
+                            subtext: Translation.tr("Along the bottom of the full player")
+                            checked: AshuraSettings.queueClock
+                            onCheckedChanged: AshuraSettings.queueClock = checked
+                        }
+                    }
                     ContentSection {
                         icon: "queue_music"
                         title: Translation.tr("Players")

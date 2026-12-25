@@ -266,6 +266,8 @@ Item { // Bar content region
         }
     }
 
+    property bool tucked: false // the bar has slid out of sight (Bar.qml)
+
     // In the island look only the island takes the pointer (Bar.qml's mask).
     readonly property Item islandInput: root.island ? (islandLoader.item?.inputItem ?? null) : null
 
@@ -292,6 +294,7 @@ Item { // Bar content region
         sourceComponent: Island {
             solid: root.solidNow
             overhang: islandLoader.overhang
+            tucked: root.tucked
         }
     }
 

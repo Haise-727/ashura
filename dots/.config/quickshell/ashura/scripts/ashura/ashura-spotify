@@ -208,11 +208,12 @@ def main():
         out({"current": track(cur) if cur else None, "next": [track(t) for t in q.get("queue", [])[:5]],
              "upcoming": [song(t) for t in q.get("queue", [])[:20] if t]})
     if cmd in ("liked", "like", "unlike") and len(args) == 2:
-        tid = urllib.parse.quote(args[1])
+        # /me/library takes URIs (it replaced /me/tracks, which now answers 403)
+        uri = urllib.parse.quote(f"spotify:track:{args[1]}", safe="")
         if cmd == "liked":
-            r = api("GET", f"/me/tracks/contains?ids={tid}")
+            r = api("GET", f"/me/library/contains?uris={uri}")
             out({"liked": bool(r and r[0])})
-        api("PUT" if cmd == "like" else "DELETE", f"/me/tracks?ids={tid}")
+        api("PUT" if cmd == "like" else "DELETE", f"/me/library?uris={uri}")
         out({"liked": cmd == "like"})
     if cmd == "playlists":
         # yours, with Liked Songs first
@@ -256,7 +257,14 @@ def main():
                     break
             if not dev:
                 out({"error": f"Spotify did not come online (opened on workspace {ws})"})
-        body = {"uris": [args[1]]} if len(args) < 3 else {"context_uri": args[2], "offset": {"uri": args[1]}}
+        if len(args) < 3:
+            body = {"uris": [args[1]]}
+        elif args[2].startswith("["):
+            # a list with no address of its own (Liked Songs): send the songs
+            # themselves, so next and previous still have something to follow
+            body = {"uris": json.loads(args[2])[:100], "offset": {"uri": args[1]}}
+        else:
+            body = {"context_uri": args[2], "offset": {"uri": args[1]}}
         api("PUT", f"/me/player/play?device_id={urllib.parse.quote(dev)}", body)
         out({"playing": args[1]})
     if cmd == "add" and len(args) == 2:

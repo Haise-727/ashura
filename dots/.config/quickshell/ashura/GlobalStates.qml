@@ -25,6 +25,9 @@ Singleton {
     property bool screenUnlockFailed: false
     property bool sessionOpen: false
     property bool musicPlayerOpen: false // Ashura: the full music player
+    property bool musicBarShown: false   // Ashura: the music bar is up (the lyrics caption stands aside)
+    property var islands: ({})           // Ashura: screen name -> the island's width now (the lyrics capsule sits beside it)
+    property var islandsTucked: ({})     // Ashura: screen name -> the bar has slid away (the capsule takes its place)
     property int barPanelsOpen: 0        // Ashura: bar hover panels (dashboard, mixer, battery) that are open
     property bool dashboardOpen: false   // Ashura: the dashboard is out (the bar turns solid under frosted glass)
     property bool superDown: false

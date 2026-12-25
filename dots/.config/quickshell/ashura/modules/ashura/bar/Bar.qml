@@ -143,7 +143,8 @@ Scope {
                     BarContent {
                         id: barContent
                         visible: !(barRoot.floatingLook && barRoot.fullscreenHere)
-                        
+                        tucked: barRoot.idleHidden || (Config.options.bar.autoHide.enable && !barRoot.mustShow)
+
                         implicitHeight: Appearance.sizes.barHeight
                         anchors {
                             right: parent.right

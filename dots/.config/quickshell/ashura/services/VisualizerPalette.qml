@@ -6,11 +6,12 @@ import Quickshell
 import Quickshell.Io
 
 /*
- * Ashura: the desktop lyrics' five colours: colours of the wallpaper that differ from
+ * Ashura: tone() gives an accent of the theme the lightness that reads on the
+ * wallpaper; the outline lyrics and the waves use it, so they keep the theme's hue.
+ * Also the desktop lyrics' five colours: colours of the wallpaper that differ from
  * each other in hue, made dark and strong over a light wallpaper and light over a dark
  * one, so they are not lost against the part of the picture the words sit on (the
- * bottom strip, measured once per wallpaper). (The wave visualizers that also used
- * these are gone; see ashura-notes/TODO.md.)
+ * bottom strip, measured once per wallpaper).
  */
 Singleton {
     id: root
@@ -20,6 +21,17 @@ Singleton {
     property real meanLight: 0.4
     readonly property real stripLight: root.measured >= 0 ? root.measured : root.meanLight
     readonly property bool onBright: root.stripLight > 0.52
+    // the middle of that strip, where the desktop lyrics stand: it can be far
+    // lighter than the strip as a whole, and filled words need its own answer
+    property real behindWords: -1
+    readonly property bool wordsOnBright: (root.behindWords >= 0 ? root.behindWords : root.stripLight) > 0.56
+
+    // an accent in the theme's own hue: light (over a dark picture) or dark (over a
+    // bright one); lift moves it further from the ground (+) or back towards it (-)
+    function tone(c, lift, bright) {
+        const l = (bright ?? root.onBright) ? 0.30 - (lift ?? 0) : 0.80 + (lift ?? 0);
+        return Qt.hsla(c.hslHue >= 0 ? c.hslHue : 0, c.hslSaturation, Math.max(0.08, Math.min(0.95, l)), 1);
+    }
 
     readonly property var colors: root.vivid.length >= 3 ? root.fromBase(root.vivid)
         : root.fromBase([Appearance.m3colors.m3primary, Appearance.m3colors.m3tertiary, Appearance.m3colors.m3secondary,
@@ -96,10 +108,14 @@ Singleton {
         command: ["python3", "-c", "import sys, urllib.parse\nfrom PIL import Image\n"
             + "p = urllib.parse.unquote(sys.argv[1].replace('file://', '', 1))\n"
             + "im = Image.open(p).convert('L'); w, h = im.size\n"
-            + "c = im.crop((0, int(h * 0.86), w, h)).resize((48, 8))\n"
-            + "d = list(c.getdata()); print(sum(d) / len(d) / 255)", quant.source.toString()]
+            + "for box in ((0, int(h * 0.86), w, h), (int(w * 0.3), int(h * 0.84), int(w * 0.7), int(h * 0.95))):\n"
+            + "    d = list(im.crop(box).resize((48, 8)).getdata()); print(sum(d) / len(d) / 255)", quant.source.toString()]
         stdout: StdioCollector {
-            onStreamFinished: { const v = parseFloat(text); if (!isNaN(v)) root.measured = v; }
+            onStreamFinished: {
+                const [strip, words] = text.trim().split("\n").map(parseFloat);
+                if (!isNaN(strip)) root.measured = strip;
+                if (!isNaN(words)) root.behindWords = words;
+            }
         }
     }
 }

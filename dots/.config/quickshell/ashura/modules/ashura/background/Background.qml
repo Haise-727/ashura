@@ -280,9 +280,6 @@ Variants {
                     }
                 }
             }
-
-            // Ashura: the desktop clock, above the wallpaper and its transitions
-            DesktopClock {}
         }
 
         // Ashura: the music visualizer and the desktop lyrics, above the picture and
@@ -293,5 +290,9 @@ Variants {
             anchors.fill: parent
             screen: bgRoot.modelData
         }
+
+        // Ashura: the desktop clock, above the wallpaper, its transitions and the
+        // waves, so a tall wave passes behind it
+        DesktopClock {}
     }
 }

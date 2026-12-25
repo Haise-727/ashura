@@ -121,6 +121,26 @@ Item {
         }
     }
 
+    // Its width as it is now, and whether the bar has slid away, for what stands
+    // beside it (the lyrics capsule)
+    property bool tucked: false
+    onTuckedChanged: root.tell(tellWidth)
+    readonly property string screenName: root.QsWindow.window?.screen?.name ?? ""
+    readonly property real tellWidth: capsule.width
+    onTellWidthChanged: root.tell(tellWidth)
+    onScreenNameChanged: root.tell(tellWidth)
+    Component.onDestruction: root.tell(-1)
+    function tell(w) {
+        if (root.screenName === "") return;
+        const all = Object.assign({}, GlobalStates.islands);
+        if (w < 0) delete all[root.screenName];
+        else all[root.screenName] = w;
+        GlobalStates.islands = all;
+        const away = Object.assign({}, GlobalStates.islandsTucked);
+        away[root.screenName] = w >= 0 && root.tucked;
+        GlobalStates.islandsTucked = away;
+    }
+
     // A new song: the title changed while something is playing.
     readonly property string track: MprisController.activePlayer?.trackTitle ?? ""
     onTrackChanged: {

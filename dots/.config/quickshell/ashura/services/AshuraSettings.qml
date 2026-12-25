@@ -16,14 +16,25 @@ Singleton {
     property alias edgeVisualizerHideWithWindows: adapter.edgeVisualizerHideWithWindows
     property alias waveBorder: adapter.waveBorder
     // The bars along the edge and the desktop lyrics (the music player's Settings tab)
+    property alias visualizerStyle: adapter.visualizerStyle
     property alias barsHeight: adapter.barsHeight
+    property alias wavesHeight: adapter.wavesHeight
+    property alias linesHeight: adapter.linesHeight
+    // how tall the chosen style stands, in px
+    readonly property int edgeHeight: adapter.visualizerStyle === "waves" ? adapter.wavesHeight
+        : adapter.visualizerStyle === "lines" ? adapter.linesHeight : adapter.barsHeight
     property alias barsThickness: adapter.barsThickness
     property alias barsDropBoost: adapter.barsDropBoost
     property alias barsOverWindows: adapter.barsOverWindows
+    // The music bar and the full player
+    property alias titleStyle: adapter.titleStyle
+    property alias queueClock: adapter.queueClock
     property alias lyricsStyle: adapter.lyricsStyle
     property alias lyricsOffset: adapter.lyricsOffset
     property alias lyricsShowNext: adapter.lyricsShowNext
     property alias lyricsOnTop: adapter.lyricsOnTop
+    property alias lyricsFullscreen: adapter.lyricsFullscreen
+    property alias chorusMode: adapter.chorusMode
     // Edge panels (EdgeHovers)
     property alias edgeRight: adapter.edgeRight
     property alias edgeLeft: adapter.edgeLeft
@@ -51,14 +62,21 @@ Singleton {
             property bool edgeVisualizer: true                   // the bars along the bottom edge
             property bool edgeVisualizerHideWithWindows: true    // off with 2+ windows (the wave border shows then)
             property bool waveBorder: true                       // the wave round the focused window
+            property string visualizerStyle: "bars"              // bars, waves (filled, slow) or lines
             property int barsHeight: 46                          // px: how tall the bars stand at most
+            property int wavesHeight: 110                        // px: how tall the filled waves stand at most
+            property int linesHeight: 130                        // px: the lines, from their lowest to their highest
             property int barsThickness: 16                       // px: how wide each bar is (they fill the width)
             property bool barsDropBoost: true                    // stand taller on a drop
             property bool barsOverWindows: true                  // drawn over windows, not under them
-            property string lyricsStyle: "ride"                  // ride (karaoke, a few lines) or sticker, or off ("lines" reads as ride)
+            property string titleStyle: "outline"                // the title slider's letters: outline or glass
+            property bool queueClock: true                       // the queue on a clock in the full player
+            property string lyricsStyle: "outline"               // outline, caption, edge (on the music edge), ride, sticker, or off ("lines" reads as ride)
             property real lyricsOffset: 0.0                      // seconds; + shows each line later
             property bool lyricsShowNext: true
-            property bool lyricsOnTop: false                     // over windows
+            property bool lyricsOnTop: false                     // over windows (outline, ride and sticker)
+            property bool lyricsFullscreen: true                 // the caption shows over fullscreen windows too
+            property bool chorusMode: true                       // the lyrics and the waves answer a chorus and a beat drop, calmly
             property bool edgeRight: true                        // right edge: volume and brightness sliders
             property bool edgeLeft: true                         // left edge: the left sidebar
             property bool edgeBottom: true                       // bottom edge: the music bar

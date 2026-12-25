@@ -12,7 +12,8 @@ import Quickshell.Wayland
 // music player's Settings tab. This window is over windows and holds what is set
 // to "Over windows" (the bars, by default) or "Always on top" (the lyrics); the rest
 // is drawn in the wallpaper's window (Background), under windows.
-// Takes no input (empty mask), so clicks go to whatever is underneath.
+// Takes no input, so clicks go to whatever is underneath; lyrics shown over windows
+// take the pointer once, to fade out of its way (SeeThrough).
 // Toggle: `qs -c ashura ipc call edgeVisualizer toggle`.
 Scope {
     id: root
@@ -31,7 +32,9 @@ Scope {
             color: "transparent"
             WlrLayershell.namespace: "quickshell:edgeVisualizer"
             WlrLayershell.layer: WlrLayer.Top
-            mask: Region {}                 // never takes input
+            // takes no input, except on the words until they have stepped aside
+            mask: Region { item: music.touchable ? music.reach : nothing }
+            Item { id: nothing; width: 0; height: 0 }
             visible: music.anything
 
             EdgeMusic {

@@ -4,6 +4,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+import qs.modules.ashura.music
 import QtQuick
 import QtQuick.Layouts
 import QtMultimedia
@@ -56,8 +57,8 @@ Scope {
     readonly property string gridKey: root.source === "spotify" ? "sp-playlists" : "playlists"
     readonly property var extraSources: Config.options.musicPlayer.extraSources
     readonly property var allExtras: [
-        { key: "soundcloud", symbol: "cloud", label: "SoundCloud", dot: "#ff7700" },
-        { key: "radio", symbol: "radio", label: Translation.tr("Internet radio"), dot: "#b388ff" },
+        { key: "soundcloud", symbol: "cloud", label: "SoundCloud" },
+        { key: "radio", symbol: "radio", label: Translation.tr("Internet radio") },
     ]
     readonly property var currentItem: (root.queuePos >= 0 && root.queuePos < root.queueItems.length
         && (root.player?.trackTitle ?? "") === root.queueItems[root.queuePos].title) ? root.queueItems[root.queuePos] : null
@@ -68,10 +69,25 @@ Scope {
         : (MusicExtras.isSpotify && MusicExtras.spotifyId !== "") ? `https://open.spotify.com/track/${MusicExtras.spotifyId}` : ""
 
     function close() { GlobalStates.musicPlayerOpen = false; }
+    property var dismissed: ({})     // player bus name -> the song it had when taken off the list
+    function dismiss(p) {
+        if (String(p.dbusName).includes("ashura-play")) Quickshell.execDetached([root.playScript, "stop"]);
+        else {
+            if (p.isPlaying && p.canPause) p.pause();
+            if (p.canControl) p.stop();
+        }
+        const d = Object.assign({}, root.dismissed);
+        d[p.dbusName] = p.trackTitle;
+        root.dismissed = d;
+        if (p !== root.player) return;
+        const other = MprisController.players.find(q => q && q !== p && d[q.dbusName] !== q.trackTitle);
+        if (other) MprisController.setActivePlayer(other);
+    }
     function time(s) { return StringUtils.friendlyTimeForSeconds(Math.max(0, s || 0)); }
     function run(args) { Quickshell.execDetached([root.playScript].concat(args)); statusPoll.restart(); }
     property string lastRef: ""   // the song just started (before the queue check confirms it)
-    function play(ref, title, thumb) {
+    // What the window shows while a song is on its way
+    function starting(ref, title) {
         root.pendingTitle = title;
         root.lastRef = ref;
         // with the video showing, fetch it now rather than when the queue check sees the new song
@@ -81,15 +97,27 @@ Scope {
             videoProc.command = [root.playScript, "video", ref];
             videoProc.running = true;
         }
-        if (thumb) MusicExtras.rememberArt(title, thumb);
-        MusicExtras.rememberRef(title, ref);
-        root.run(["play", ref, title, thumb || ""]);
         pendingClear.restart();
     }
-    function enqueue(ref, title, thumb) {
-        if (thumb) MusicExtras.rememberArt(title, thumb);
-        MusicExtras.rememberRef(title, ref);
-        root.run(["queue", ref, title, thumb || ""]);
+    function play(ref, title, thumb, duration, artist) {
+        root.starting(ref, title);
+        MusicExtras.rememberSongs([{ ref: ref, title: title, art: thumb, artist: artist }]);
+        root.run(["play", ref, title, thumb || "", String(duration || ""), artist || ""]);
+    }
+    // the song `ref` of a list, with the rest of the list queued around it
+    function playList(rows, ref) {
+        const n = rows.findIndex(r => r.ref === ref);
+        if (n < 0) return;
+        const from = Math.max(0, n - 20);
+        const around = rows.slice(from, n + 101);
+        root.starting(ref, rows[n].title);
+        MusicExtras.rememberSongs(around);
+        root.run(["playlist", String(n - from), JSON.stringify(around.map(r => ({
+            ref: r.ref, title: r.title, thumb: r.art || "", dur: r.dur || 0, artist: r.artist || "" })))]);
+    }
+    function enqueue(ref, title, thumb, duration, artist) {
+        MusicExtras.rememberSongs([{ ref: ref, title: title, art: thumb, artist: artist }]);
+        root.run(["queue", ref, title, thumb || "", String(duration || ""), artist || ""]);
         root.toast(Translation.tr("Added to the queue: %1").arg(title));
     }
     // Spotify: play on your Spotify device (inside its playlist when one is open)
@@ -127,26 +155,13 @@ Scope {
     function playAll(rows) {
         if (rows.length === 0) return;
         if (root.source === "spotify") { root.activate(rows[0]); return; }   // Spotify plays on through the playlist
-        root.play(rows[0].ref, rows[0].title, rows[0].art);
-        queueAllTimer.rows = rows.slice(1);
-        queueAllTimer.restart();
-    }
-    Timer {
-        id: queueAllTimer
-        property var rows: []
-        interval: 1500
-        onTriggered: {
-            for (const r of rows) MusicExtras.rememberArt(r.title, r.art);
-            Quickshell.execDetached([root.playScript, "queue-json",
-                JSON.stringify(rows.map(r => ({ ref: r.ref, title: r.title, thumb: r.art || "" })))]);
-            root.toast(Translation.tr("%1 songs join the queue").arg(rows.length));
-            statusPoll.restart();
-        }
+        root.playList(rows, rows[0].ref);
+        if (rows.length > 1) root.toast(Translation.tr("%1 songs join the queue").arg(Math.min(100, rows.length - 1)));
     }
     function playLiked(item) {
         const url = String(item.url ?? "");
-        if (url.startsWith("file://")) { root.play(decodeURIComponent(url.slice(7)), item.title, item.art); return; }
-        if (item.ref) { root.play(item.ref, item.title, item.art); return; }
+        if (url.startsWith("file://")) { root.play(decodeURIComponent(url.slice(7)), item.title, item.art, 0, item.artist); return; }
+        if (item.ref) { root.play(item.ref, item.title, item.art, 0, item.artist); return; }
         likedFind.item = item;
         likedFind.play = true;
         likedFind.command = [root.playScript, "first", `${item.artist} ${item.title}`];
@@ -230,7 +245,7 @@ Scope {
                 try {
                     const r = JSON.parse(text.split("\n")[0]);
                     MusicExtras.setLikedMatch(likedFind.item.title, likedFind.item.artist, r.thumb, r.id);
-                    if (likedFind.play) root.play(r.id, likedFind.item.title, r.thumb);
+                    if (likedFind.play) root.play(r.id, likedFind.item.title, r.thumb, r.duration, likedFind.item.artist);
                 } catch (e) {}
                 likedFind.play = false;
                 coverFill.next();
@@ -329,25 +344,23 @@ Scope {
     readonly property var rows: {
         const q = root.query.toLowerCase();
         const has = s => q === "" || s.toLowerCase().includes(q);
-        const yt = MusicExtras.sourceColour("youtube");
-        const sp = MusicExtras.sourceColour("spotify");
         const playingTitle = root.player?.trackTitle ?? "";
-        const songRow = (r, dot, wide, queueable) => ({
-            kind: "song", ref: r.id, title: r.title, art: r.thumb, wideArt: wide, dot: dot, queueable: queueable,
+        const songRow = (r, mark, wide, queueable) => ({
+            kind: "song", ref: r.id, title: r.title, art: r.thumb, wideArt: wide, mark: mark, queueable: queueable, dur: r.duration ?? 0, artist: r.channel ?? "",
             sub: r.channel !== undefined && r.duration !== undefined && r.duration > 0 ? `${r.channel}  ·  ${root.time(r.duration)}` : (r.channel ?? ""),
             current: root.pendingTitle === r.title || playingTitle === r.title });
         switch (root.source) {
         case "playing":
             // (a player that just quit can be null for a moment)
-            return MprisController.players.filter(p => p).map(p => ({ kind: "player", player: p, art: MusicExtras.artFor(p),
+            return MprisController.players.filter(p => p && (p.isPlaying || root.dismissed[p.dbusName] !== p.trackTitle)).map(p => ({ kind: "player", player: p, art: MusicExtras.artFor(p),
                 title: StringUtils.cleanMusicTitle(p.trackTitle) || Translation.tr("Unknown track"),
                 sub: `${MusicExtras.sourceName(MusicExtras.sourceOf(p))} · ${p.identity ?? ""}${p.isPlaying ? " · " + Translation.tr("playing") : ""}`,
-                dot: MusicExtras.sourceColour(MusicExtras.sourceOf(p)), current: p === root.player }));
+                mark: MusicExtras.sourceOf(p), current: p === root.player }));
         case "liked":
             return MusicExtras.likedSongs.slice().reverse().filter(it => has(`${it.title} ${it.artist}`)).map(it => ({
                 kind: "liked", item: it, title: it.title, sub: it.artist, art: it.art ?? "",
                 ref: String(it.url ?? "").startsWith("file://") ? decodeURIComponent(String(it.url).slice(7)) : (it.ref ?? ""),
-                wideArt: (it.art ?? "").includes("ytimg"), dot: "transparent",
+                wideArt: (it.art ?? "").includes("ytimg"), mark: "", artist: it.artist,
                 queueable: !!it.ref || String(it.url ?? "").startsWith("file://"),
                 current: playingTitle === it.title }));
         case "local":
@@ -355,34 +368,42 @@ Scope {
                 const name = f.split("/").pop();
                 const title = name.replace(/\.[^.]+$/, "");
                 return { kind: "song", ref: f, title: title, sub: f.replace(/^.*\/Music\//, "Music/").replace("/" + name, ""),
-                         art: "", dot: MusicExtras.sourceColour("local"), queueable: true, current: playingTitle === title };
+                         art: "", mark: "local", queueable: true, current: playingTitle === title };
             });
         case "youtube":
         case "spotify": {
-            const dot = root.source === "spotify" ? sp : yt;
+            const mark = root.source;
             const wide = root.source !== "spotify";
-            if (root.searching) return (root.results[root.source] ?? []).map(r => songRow(r, dot, wide, true));
-            if (root.openPlaylist) return (root.results["playlist"] ?? []).filter(r => has(r.title)).map(r => songRow(r, dot, wide, true));
+            if (root.searching) return (root.results[root.source] ?? []).map(r => songRow(r, mark, wide, true));
+            if (root.openPlaylist) return (root.results["playlist"] ?? []).filter(r => has(r.title)).map(r => songRow(r, mark, wide, true));
             return [];   // the playlist cards show instead
         }
         default: // soundcloud, radio
-            return (root.results[root.source] ?? []).map(r => songRow(r, root.source === "radio" ? "#b388ff" : "#ff7700",
+            return (root.results[root.source] ?? []).map(r => songRow(r, root.source,
                 root.source !== "radio", root.source !== "radio"));
         }
     }
+    // Songs that belong to a list (a playlist, the local files, your likes) play
+    // with the rest of it around them, so next and previous follow the list.
+    // A search result or a radio station plays alone.
     function activate(row) {
+        const inList = !root.searching && (root.openPlaylist !== null || root.source === "local" || row.kind === "liked");
         if (row.kind === "player") MprisController.setActivePlayer(row.player);
-        else if (row.kind === "liked") root.playLiked(row.item);
+        else if (row.kind === "liked" && !(row.queueable && row.ref)) root.playLiked(row.item);
         else if (String(row.ref).startsWith("spotify:")) {
-            const ctx = root.openPlaylist && !root.searching && root.openPlaylist.uri ? [root.openPlaylist.uri] : [];
+            // a playlist has an address; Liked Songs does not, so its songs are sent along
+            const ctx = !root.openPlaylist || root.searching ? []
+                : root.openPlaylist.uri ? [root.openPlaylist.uri]
+                : [JSON.stringify(root.rows.slice(Math.max(0, root.rows.findIndex(r => r.ref === row.ref) - 20)).slice(0, 100).map(r => r.ref))];
             root.toast(Translation.tr("Sending to Spotify… (it opens on a free workspace if it is closed)"));
             root.spotify(["play", row.ref].concat(ctx), Translation.tr("Playing on Spotify: %1").arg(row.title));
         }
-        else root.play(row.ref, row.title, row.art);
+        else if (inList) root.playList(root.rows.filter(r => r.ref && r.queueable), row.ref);
+        else root.play(row.ref, row.title, row.art, row.dur, row.artist);
     }
     function queueRow(row) {
         if (String(row.ref).startsWith("spotify:")) root.spotify(["add", row.ref], Translation.tr("Added to the Spotify queue: %1").arg(row.title));
-        else root.enqueue(row.ref, row.title, row.art);
+        else root.enqueue(row.ref, row.title, row.art, row.dur, row.artist);
     }
 
     // Built on opening, dropped a minute after closing. A plain flag (not
@@ -397,10 +418,12 @@ Scope {
             // It comes from the music edge: the bottom, or the top when the
             // bar is at the bottom (the dashboard has that edge then).
             readonly property bool fromTop: Config.options.bar.bottom
-            visible: GlobalStates.musicPlayerOpen || (fromTop ? sheet.y > -sheet.height : sheet.y < win.height)
+            // (from how far it has slid, not from where it is: that depends on
+            // the window's own height)
+            visible: GlobalStates.musicPlayerOpen || sheet.away < 1
             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
             anchors { bottom: !fromTop; top: fromTop; left: true; right: true }
-            implicitHeight: 700
+            implicitHeight: 860
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
             WlrLayershell.namespace: "quickshell:musicPlayer"
@@ -420,12 +443,21 @@ Scope {
             Rectangle {
                 id: sheet
                 width: Math.min(1300, win.width - 80)
-                height: 660
+                // the queue on a clock stands under the columns and makes the sheet taller
+                readonly property bool clockShown: AshuraSettings.queueClock && root.source !== "settings"
+                    && PlayQueue.kind !== "none" && PlayQueue.upcoming.length > 0
+                readonly property real baseHeight: 660
+                height: sheet.baseHeight + (sheet.clockShown ? clockArea.clockHeight + 6 : 0)
+                Behavior on height {
+                    enabled: GlobalStates.musicPlayerOpen
+                    NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                }
                 anchors.horizontalCenter: parent.horizontalCenter
                 property bool up: false
                 Component.onCompleted: Qt.callLater(() => sheet.up = Qt.binding(() => GlobalStates.musicPlayerOpen))
-                y: win.fromTop ? (sheet.up ? 0 : -height - 10) : (sheet.up ? win.height - height : win.height + 10)
-                Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                property real away: sheet.up ? 0 : 1     // 1: slid out past the edge
+                Behavior on away { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                y: win.fromTop ? -sheet.away * (height + 10) : win.height - height + sheet.away * (height + 10)
                 topLeftRadius: win.fromTop ? 0 : Appearance.rounding.verylarge
                 topRightRadius: win.fromTop ? 0 : Appearance.rounding.verylarge
                 bottomLeftRadius: win.fromTop ? Appearance.rounding.verylarge : 0
@@ -445,11 +477,30 @@ Scope {
                 // ---------------- The shared cava feed, only while open (the small
                 // bars by the cover and the cover's beat pulse use it)
                 Binding { target: CavaFeed; property: "wantMusic"; value: GlobalStates.musicPlayerOpen }
+                Binding { target: PlayQueue; property: "wantPlayer"; value: GlobalStates.musicPlayerOpen }
+                // ---------------- the queue on a clock, along the bottom
+                Item {
+                    id: clockArea
+                    readonly property real clockHeight: queueClock.implicitHeight
+                    x: 16 + 56 + 12
+                    y: sheet.baseHeight - 10
+                    width: sheet.width - x - 16
+                    height: Math.max(0, sheet.height - y - 4)
+                    clip: true
+                    visible: sheet.height > sheet.baseHeight + 2
+                    QueueClock {
+                        id: queueClock
+                        width: parent.width
+                        onCloseRequested: AshuraSettings.queueClock = false
+                    }
+                }
+
                 // ---------------- the middle and the right, beside the rail's resting width
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 16
                     anchors.leftMargin: 16 + 56 + 12
+                    anchors.bottomMargin: 16 + sheet.height - sheet.baseHeight
                     spacing: 16
 
                     // ---------------- Settings (the gear at the bottom of the rail): in place of the list and the right side
@@ -487,7 +538,7 @@ Scope {
                                     visible: root.openPlaylist !== null && !root.searching
                                     implicitWidth: 34; implicitHeight: 34; buttonRadius: 17
                                     onClicked: root.openPlaylist = null
-                                    contentItem: MaterialSymbol { anchors.centerIn: parent; text: "arrow_back"; iconSize: 20; color: Appearance.colors.colOnLayer1 }
+                                    contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "arrow_back"; iconSize: 20; color: Appearance.colors.colOnLayer1 }
                                 }
                                 StyledText {
                                     Layout.fillWidth: true
@@ -573,7 +624,7 @@ Scope {
                                             implicitWidth: 24; implicitHeight: 24; buttonRadius: 12
                                             colBackground: "transparent"
                                             onClicked: search.text = ""
-                                            contentItem: MaterialSymbol { anchors.centerIn: parent; text: "close"; iconSize: 16; color: Appearance.colors.colSubtext }
+                                            contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "close"; iconSize: 16; color: Appearance.colors.colSubtext }
                                         }
                                     }
                                 }
@@ -666,6 +717,7 @@ Scope {
                                     row: modelData
                                     onActivated: root.activate(modelData)
                                     onQueued: root.queueRow(modelData)
+                                    onRemoved: root.dismiss(modelData.player)
                                 }
                                 Empty {
                                     area: list
@@ -728,33 +780,33 @@ Scope {
                             // The stage
                             Rectangle {
                                 id: stage
+                                // the video or the lyrics; without them, the three covers
+                                readonly property bool covers: !root.lyricsMode && !(root.videoMode && root.currentIsYoutube)
                                 Layout.alignment: Qt.AlignHCenter
-                                // a small kick on each beat, a bright rim on a drop (CavaFeed)
-                                scale: 1 + CavaFeed.beatPulse * 0.025
-                                border.width: CavaFeed.dropPulse > 0.05 ? 3 : 0
-                                border.color: Qt.alpha(Appearance.colors.colPrimary, CavaFeed.dropPulse)
-                                implicitWidth: root.lyricsMode || (root.videoMode && root.currentIsYoutube) ? 340 : 260
-                                implicitHeight: root.lyricsMode ? 260 : root.videoMode && root.currentIsYoutube ? 191 : 260
-                                Behavior on implicitWidth { NumberAnimation { duration: 200 } }
+                                implicitWidth: 340
+                                implicitHeight: root.lyricsMode ? 260 : stage.covers ? 200 : 191
                                 Behavior on implicitHeight { NumberAnimation { duration: 200 } }
                                 radius: Appearance.rounding.large
-                                color: root.videoMode && root.currentIsYoutube && !root.lyricsMode ? "black" : Appearance.colors.colSecondaryContainer
+                                color: stage.covers ? "transparent" : root.videoMode && root.currentIsYoutube && !root.lyricsMode ? "black" : Appearance.colors.colSecondaryContainer
                                 clip: true
-                                MaterialSymbol {
+                                TripleCovers {
+                                    visible: stage.covers
                                     anchors.centerIn: parent
-                                    visible: stageArt.status !== Image.Ready && !stageVideoOut.visible && !root.lyricsMode
-                                    text: "album"
-                                    iconSize: 90
-                                    color: Appearance.colors.colOnSecondaryContainer
+                                    big: 196
+                                    small: 62
+                                    gap: 8
+                                    hovering: stageHover.hovered
+                                    last: PlayQueue.last
+                                    now: PlayQueue.now
+                                    next: PlayQueue.next
+                                    onLastClicked: {
+                                        if (PlayQueue.kind === "ours" && PlayQueue.isOurs && PlayQueue.at > 0) PlayQueue.jump(PlayQueue.at - 1);
+                                        else MprisController.previous();
+                                    }
+                                    onNextClicked: MprisController.next()
+                                    onNowClicked: root.player?.togglePlaying()
                                 }
-                                Image {
-                                    id: stageArt
-                                    anchors.fill: parent
-                                    visible: !stageVideoOut.visible && !root.lyricsMode
-                                    source: MusicExtras.artFor(root.player)
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                }
+                                HoverHandler { id: stageHover }
                                 VideoOutput {
                                     id: stageVideoOut
                                     anchors.fill: parent
@@ -868,62 +920,17 @@ Scope {
                                     }
                                 }
                             }
-                            StyledText {
+                            TitleSlider {
                                 Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: root.player ? (StringUtils.cleanMusicTitle(root.player.trackTitle) || Translation.tr("Unknown track"))
+                                Layout.preferredHeight: 74
+                                Layout.topMargin: 4
+                                titleSize: 26
+                                wheelSeeks: true
+                                live: GlobalStates.musicPlayerOpen
+                                player: root.player
+                                title: root.player ? (StringUtils.cleanMusicTitle(root.player.trackTitle) || Translation.tr("Unknown track"))
                                     : root.pendingTitle !== "" ? root.pendingTitle : Translation.tr("Nothing playing")
-                                font.pixelSize: Appearance.font.pixelSize.larger
-                                font.weight: Font.DemiBold
-                                color: Appearance.colors.colOnLayer0
-                            }
-                            StyledText {
-                                Layout.fillWidth: true
-                                Layout.topMargin: -6
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: root.pendingTitle !== "" && (root.player?.trackTitle ?? "") !== root.pendingTitle ? Translation.tr("Starting…") : (root.player?.trackArtist ?? "")
-                                color: Appearance.colors.colSubtext
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                // Times only when the player gives a real length; the
-                                // slider follows the song unless held, and seeks once
-                                // on release (as in the music bar).
-                                StyledText {
-                                    visible: MprisController.timesKnown(root.player)
-                                    text: root.time(fullSeek.pressed ? fullSeek.value * (root.player?.length ?? 0) : root.player?.position)
-                                    font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext
-                                }
-                                StyledSlider {
-                                    id: fullSeek
-                                    Layout.fillWidth: true
-                                    configuration: StyledSlider.Configuration.XS
-                                    enabled: (root.player?.canSeek ?? false) && MprisController.timesKnown(root.player)
-                                    from: 0; to: 1
-                                    Binding on value {
-                                        when: !fullSeek.pressed
-                                        value: MprisController.timesKnown(root.player) ? Math.min(1, root.player.position / root.player.length) : 0
-                                        restoreMode: Binding.RestoreNone
-                                    }
-                                    onPressedChanged: if (!pressed && root.player?.canSeek) {
-                                        root.player.position = value * root.player.length;
-                                        root.player.positionChanged();
-                                    }
-                                }
-                                StyledText {
-                                    visible: MprisController.timesKnown(root.player)
-                                    text: root.time(root.player?.length)
-                                    font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext
-                                }
-                            }
-                            Timer {
-                                interval: 500; repeat: true
-                                running: GlobalStates.musicPlayerOpen && root.player !== null
-                                onTriggered: root.player?.positionChanged()
+                                subtitle: root.pendingTitle !== "" && (root.player?.trackTitle ?? "") !== root.pendingTitle ? Translation.tr("Starting…") : MusicExtras.artistFor(root.player)
                             }
 
                             RowLayout {
@@ -934,9 +941,9 @@ Scope {
                                     symbol: "shuffle"; on: MprisController.hasShuffle
                                     onActivated: MprisController.setShuffle(!MprisController.hasShuffle)
                                 }
-                                IconButton { symbol: "skip_previous"; size: 44; onActivated: root.player?.previous() }
+                                IconButton { symbol: "skip_previous"; size: 34; onActivated: PlayQueue.previous() }
                                 RippleButton {
-                                    implicitWidth: 60; implicitHeight: 60
+                                    implicitWidth: 56; implicitHeight: 56
                                     buttonRadius: Appearance.rounding.large
                                     colBackground: Appearance.colors.colPrimary
                                     colBackgroundHover: Appearance.colors.colPrimaryHover
@@ -953,7 +960,7 @@ Scope {
                                         }
                                     }
                                 }
-                                IconButton { symbol: "skip_next"; size: 44; onActivated: root.player?.next() }
+                                IconButton { symbol: "skip_next"; size: 34; onActivated: root.player?.next() }
                                 IconButton {
                                     visible: MprisController.loopSupported
                                     symbol: MprisController.loopState === MprisLoopState.Track ? "repeat_one" : "repeat"
@@ -981,6 +988,7 @@ Scope {
 
                             // ---- The queue: every song, drag the handle to reorder
                             RowLayout {
+                                visible: !sheet.clockShown
                                 Layout.fillWidth: true
                                 Layout.topMargin: 6
                                 StyledText {
@@ -988,6 +996,12 @@ Scope {
                                     text: Translation.tr("Queue") + (queueList.count > 0 ? `  ·  ${queueList.count}` : "")
                                     font.weight: Font.DemiBold
                                     color: Appearance.colors.colOnLayer0
+                                }
+                                IconButton {
+                                    visible: PlayQueue.upcoming.length > 0
+                                    size: 28
+                                    symbol: "schedule"
+                                    onActivated: AshuraSettings.queueClock = true
                                 }
                                 RippleButton {
                                     visible: queueList.count > 0
@@ -1001,7 +1015,7 @@ Scope {
                                 }
                             }
                             StyledText {
-                                visible: queueList.count === 0
+                                visible: queueList.count === 0 && !sheet.clockShown
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 text: MusicExtras.isSpotify && MusicExtras.spotifyQueue.length > 0
@@ -1012,7 +1026,7 @@ Scope {
                             }
                             // Spotify's own queue, read only
                             Repeater {
-                                model: queueList.count === 0 && MusicExtras.isSpotify ? MusicExtras.spotifyQueue : []
+                                model: queueList.count === 0 && MusicExtras.isSpotify && !sheet.clockShown ? MusicExtras.spotifyQueue : []
                                 delegate: RowLayout {
                                     required property var modelData
                                     Layout.fillWidth: true
@@ -1033,6 +1047,7 @@ Scope {
                             }
                             ListView {
                                 id: queueList
+                                visible: !sheet.clockShown
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: contentHeight
                                 interactive: false
@@ -1113,7 +1128,7 @@ Scope {
                                             colBackgroundHover: Appearance.colors.colLayer2Hover
                                             onClicked: root.run(["remove", String(qRow.modelData.index)])
                                             HoverHandler { id: removeHover }
-                                            contentItem: MaterialSymbol { anchors.centerIn: parent; text: "close"; iconSize: 16; color: Appearance.colors.colOnLayer1 }
+                                            contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "close"; iconSize: 16; color: Appearance.colors.colOnLayer1 }
                                         }
                                     }
                                 }
@@ -1146,15 +1161,15 @@ Scope {
                         Item { implicitHeight: 4 }
                         SourceRow { wide: rail.wide; key: "playing"; symbol: "graphic_eq"; label: Translation.tr("Playing now"); count: MprisController.players.length }
                         SourceRow { wide: rail.wide; key: "liked"; symbol: "favorite"; label: Translation.tr("Liked"); count: MusicExtras.likedSongs.length }
-                        SourceRow { wide: rail.wide; key: "youtube"; symbol: "smart_display"; label: "YouTube"; dot: MusicExtras.sourceColour("youtube") }
-                        SourceRow { wide: rail.wide; key: "local"; symbol: "folder_open"; label: Translation.tr("Local files"); dot: MusicExtras.sourceColour("local") }
-                        SourceRow { wide: rail.wide; key: "spotify"; symbol: "library_music"; label: "Spotify"; dot: MusicExtras.sourceColour("spotify") }
+                        SourceRow { wide: rail.wide; key: "youtube"; symbol: "smart_display"; label: "YouTube"; brand: "youtube" }
+                        SourceRow { wide: rail.wide; key: "local"; symbol: "folder_open"; label: Translation.tr("Local files") }
+                        SourceRow { wide: rail.wide; key: "spotify"; symbol: "library_music"; label: "Spotify"; brand: "spotify" }
                         Repeater {
                             model: root.allExtras.filter(x => root.extraSources.includes(x.key))
                             delegate: SourceRow {
                                 required property var modelData
                                 wide: rail.wide
-                                key: modelData.key; symbol: modelData.symbol; label: modelData.label; dot: modelData.dot
+                                key: modelData.key; symbol: modelData.symbol; label: modelData.label
                                 removable: true
                             }
                         }
@@ -1275,7 +1290,7 @@ Scope {
         colBackground: on ? Appearance.colors.colPrimary : ColorUtils.transparentize(Appearance.colors.colLayer0, 0.15)
         colBackgroundHover: on ? Appearance.colors.colPrimaryHover : Appearance.colors.colLayer1Hover
         onClicked: sb.activated()
-        contentItem: MaterialSymbol { anchors.centerIn: parent; text: sb.symbol; iconSize: 18; color: sb.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0 }
+        contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: sb.symbol; iconSize: 18; color: sb.on ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer0 }
         StyledToolTip { text: sb.tip }
     }
 
@@ -1285,7 +1300,7 @@ Scope {
         property string symbol
         property string label
         property int count: -1
-        property color dot: "transparent"
+        property string brand: ""   // "youtube" or "spotify": the logo stands for the icon
         property bool removable: false
         property bool wide: false   // the rail is open (passed in: the rail lives in the window)
         readonly property bool here: root.source === key
@@ -1298,15 +1313,20 @@ Scope {
             anchors.leftMargin: 14
             anchors.rightMargin: 12
             spacing: 12
-            MaterialSymbol {
-                text: srcItem.symbol; iconSize: 20; fill: srcItem.here ? 1 : 0
-                color: srcItem.here ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer0
-                // the source's colour, as a dot on the icon while the rail is slim
-                Rectangle {
-                    visible: !srcItem.wide && srcItem.dot.a > 0
-                    anchors { right: parent.right; bottom: parent.bottom; margins: -3 }
-                    width: 7; height: 7; radius: 4
-                    color: srcItem.dot
+            Item {
+                implicitWidth: 20
+                implicitHeight: 20
+                MaterialSymbol {
+                    visible: srcItem.brand === ""
+                    anchors.centerIn: parent
+                    text: srcItem.symbol; iconSize: 20; fill: srcItem.here ? 1 : 0
+                    color: srcItem.here ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer0
+                }
+                SourceIcon {
+                    visible: srcItem.brand !== ""
+                    anchors.centerIn: parent
+                    source: srcItem.brand
+                    size: 19
                 }
             }
             StyledText {
@@ -1317,7 +1337,6 @@ Scope {
                 font.weight: srcItem.here ? Font.DemiBold : Font.Normal
                 color: srcItem.here ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer0
             }
-            Rectangle { visible: srcItem.wide && srcItem.dot.a > 0; width: 8; height: 8; radius: 4; color: srcItem.dot }
             StyledText {
                 visible: srcItem.wide && srcItem.count > 0
                 text: srcItem.count
@@ -1350,6 +1369,7 @@ Scope {
         property var row
         signal activated()
         signal queued()
+        signal removed()
         readonly property bool current: row?.current ?? false
         implicitHeight: 58
         radius: Appearance.rounding.normal
@@ -1394,7 +1414,7 @@ Scope {
                 StyledText { Layout.fillWidth: true; elide: Text.ElideRight; text: song.row?.title ?? ""; color: song.current ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1 }
                 RowLayout {
                     spacing: 6
-                    Rectangle { visible: (song.row?.dot ?? "transparent") !== "transparent"; width: 7; height: 7; radius: 4; color: song.row?.dot ?? "transparent" }
+                    SourceIcon { visible: (song.row?.mark ?? "") !== ""; source: song.row?.mark ?? ""; size: 12 }
                     StyledText { Layout.fillWidth: true; elide: Text.ElideRight; text: song.row?.sub ?? ""; font.pixelSize: Appearance.font.pixelSize.smaller; color: Appearance.colors.colSubtext }
                 }
             }
@@ -1404,14 +1424,24 @@ Scope {
                 colBackground: Appearance.colors.colLayer2
                 onClicked: song.queued()
                 HoverHandler { id: queueHover }
-                contentItem: MaterialSymbol { anchors.centerIn: parent; text: "playlist_add"; iconSize: 20; color: Appearance.colors.colOnLayer2 }
+                contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "playlist_add"; iconSize: 20; color: Appearance.colors.colOnLayer2 }
                 StyledToolTip { text: Translation.tr("Add to the queue") }
+            }
+            // "Playing now": stop this one and take it off the list
+            RippleButton {
+                visible: song.row?.kind === "player" && (songMouse.containsMouse || dropHover.hovered)
+                implicitWidth: 34; implicitHeight: 34; buttonRadius: 17
+                colBackground: Appearance.colors.colLayer2
+                onClicked: song.removed()
+                HoverHandler { id: dropHover }
+                contentItem: MaterialSymbol { horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "close"; iconSize: 18; color: Appearance.colors.colOnLayer2 }
+                StyledToolTip { text: Translation.tr("Stop and remove") }
             }
             MaterialSymbol {
                 text: song.current ? "graphic_eq" : "play_arrow"
                 iconSize: 22
                 fill: 1
-                visible: song.current || songMouse.containsMouse || queueHover.hovered
+                visible: song.current || songMouse.containsMouse || queueHover.hovered || dropHover.hovered
                 color: Appearance.colors.colPrimary
             }
         }
@@ -1429,7 +1459,8 @@ Scope {
         colBackgroundHover: Appearance.colors.colLayer1Hover
         onClicked: ib.activated()
         contentItem: MaterialSymbol {
-            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: ib.symbol
             fill: ib.on ? 1 : 0
             iconSize: ib.size > 40 ? 28 : 22

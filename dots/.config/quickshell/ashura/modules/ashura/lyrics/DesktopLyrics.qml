@@ -11,6 +11,7 @@ import Quickshell
 LyricsView {
     id: view
     property bool shown: false          // there are timed lyrics to follow
+    property real see: 1                // under 1: pointed at, over windows
     x: view.sticker ? Math.round((parent?.width ?? 0) * 0.22) : Math.round(((parent?.width ?? 0) - width) / 2)
     width: implicitWidth
     height: implicitHeight
@@ -19,7 +20,7 @@ LyricsView {
     current: Lyrics.current
     next: Lyrics.next
     showNext: AshuraSettings.lyricsShowNext
-    opacity: view.shown && (Lyrics.current.length > 0 || view.interlude) ? 1 : 0
+    opacity: view.shown && (Lyrics.current.length > 0 || view.interlude) ? view.see : 0
     Behavior on opacity { NumberAnimation { duration: 400 } }
     FrameAnimation {
         running: view.shown

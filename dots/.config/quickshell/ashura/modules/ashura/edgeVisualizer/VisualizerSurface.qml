@@ -5,18 +5,37 @@ import qs.modules.common.functions
 import QtQuick
 import Quickshell
 
-// Ashura: the music bars along the edge (and in the Settings tab's preview): thin bars
-// in the accent colour, mirrored from the middle so the bass sits in the middle of the
-// screen, tapering down onto the edge at both ends. Heights are cava's bars scaled to
-// the music's own peak (CavaFeed); a drop makes them stand taller. How tall they stand
-// and how wide each bar is are in the music player's Settings tab.
+// Ashura: the music along the edge (and in the Settings tab's preview), as bars or as
+// waves (WaveSurface). Each style has its own height. The bars: thin bars in the accent colour, mirrored from the
+// middle so the bass sits in the middle of the screen, tapering down onto the edge at
+// both ends. Heights are cava's bars scaled to the music's own peak (CavaFeed); a drop
+// makes them stand taller. The style, how tall it stands and how wide each bar is are
+// in the music player's Settings tab.
 Item {
     id: surf
     property var overWindow: x => false         // is there a window behind this x? (they take a lighter colour there)
     property bool flip: false                   // hang from the top edge instead
+    property bool quiet: false                  // windows are open: the waves lie lower
+    property bool over: false                   // drawn over those windows
+    readonly property bool waves: AshuraSettings.visualizerStyle === "waves" || AshuraSettings.visualizerStyle === "lines"
+
+    Loader {
+        active: surf.waves
+        anchors { left: parent.left; right: parent.right; bottom: surf.flip ? undefined : parent.bottom; top: surf.flip ? parent.top : undefined }
+        // the filled layers reach about four fifths of their item, the lines all of it
+        height: (AshuraSettings.visualizerStyle === "lines" ? AshuraSettings.linesHeight : AshuraSettings.wavesHeight * 1.25) * low
+        property real low: surf.quiet ? 0.65 : 1
+        Behavior on low { NumberAnimation { duration: 900; easing.type: Easing.InOutSine } }
+        sourceComponent: WaveSurface {
+            lines: AshuraSettings.visualizerStyle === "lines"
+            flip: surf.flip
+            faint: surf.over && surf.quiet
+        }
+    }
 
     Row {
         id: barRow
+        visible: !surf.waves
         anchors.bottom: surf.flip ? undefined : parent.bottom
         anchors.top: surf.flip ? parent.top : undefined
         anchors.horizontalCenter: parent.horizontalCenter
@@ -28,7 +47,7 @@ Item {
         readonly property int count: half * 2
         readonly property real barWidth: Math.max(2, surf.width / count - spacing)
         Repeater {
-            model: barRow.count
+            model: surf.waves ? 0 : barRow.count
             Rectangle {
                 required property int index
                 anchors.bottom: surf.flip ? undefined : parent.bottom

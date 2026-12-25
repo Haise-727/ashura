@@ -2,6 +2,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.ashura.lyrics
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -21,6 +22,8 @@ import Quickshell.Hyprland
 //   left    hover -> a rail of icons (translator, booru); an icon opens the
 //           sidebar on that tab. Click -> sidebar.
 //   bottom  hover -> the music card; it stays while the pointer is on it.
+//           With "lyrics on the music edge" a short tab stands there with the
+//           line, and pointing at it brings the card up too.
 //           With the bar at the bottom (Settings, Bar) the music edge is the
 //           top one instead, so it never meets the bar's dashboard edge.
 //
@@ -66,6 +69,13 @@ Scope {
     // ---- bottom (or top): music ----
     readonly property bool musicAtTop: Config.options.bar.bottom
     property bool bottomEdgeHovered: false
+    property bool tabHovered: false          // the lyrics tab on the edge is pointed at
+    // (a function, not a property: the change handlers run before a binding would update)
+    function pointed() { return root.bottomEdgeHovered || root.tabHovered; }
+    // lyrics on the music edge: the tab, and the line in the bar
+    readonly property bool edgeLyrics: Lyrics.desktopStyle === "edge" && Lyrics.desktopEnabled
+        && Lyrics.status === "found" && Lyrics.synced
+    Binding { target: GlobalStates; property: "musicBarShown"; value: root.musicShown }
     property bool musicHovered: false
     property bool musicOpen: false
     readonly property bool musicShown: AshuraSettings.edgeBottom && !GlobalStates.overviewOpen && !GlobalStates.screenLocked
@@ -136,25 +146,26 @@ Scope {
         function onMusicPlayerOpenChanged() { if (!GlobalStates.musicPlayerOpen && root.bottomEdgeHovered) root.musicSuppressed = true; }
     }
     function updateMusic() {
-        if (!root.bottomEdgeHovered) root.musicSuppressed = false;
+        if (!root.pointed()) root.musicSuppressed = false;
         // Pointed at: it opens after 130 ms of that, so a pointer only passing the edge (to
         // a window, a tab, the screen's corner) does not make its outline come up and go
-        if (root.bottomEdgeHovered && !root.musicSuppressed && !root.musicPinned && !root.musicOpen) {
+        if (root.pointed() && !root.musicSuppressed && !root.musicPinned && !root.musicOpen) {
             if (!musicHoverDelay.running) musicHoverDelay.restart();
             return;
         }
         musicHoverDelay.stop();
-        if ((root.bottomEdgeHovered && !root.musicSuppressed) || root.musicPinned) root.musicOpen = true;
+        if ((root.pointed() && !root.musicSuppressed) || root.musicPinned) root.musicOpen = true;
         else if (!root.musicHovered && !bottomGrace.running) root.musicOpen = false;
     }
     onMusicOpenChanged: if (!musicOpen) root.musicHovered = false
 
     Timer { id: rightGrace; interval: root.graceMs; onTriggered: root.updateSliders() }
-    Timer { id: musicHoverDelay; interval: 130; onTriggered: { if (root.bottomEdgeHovered && !root.musicSuppressed) root.musicOpen = true; } }
+    Timer { id: musicHoverDelay; interval: 130; onTriggered: { if (root.pointed() && !root.musicSuppressed) root.musicOpen = true; } }
     Timer { id: bottomGrace; interval: 150; onTriggered: root.updateMusic() }    // short: it closes almost at once
     onRightEdgeHoveredChanged: { if (!rightEdgeHovered) rightGrace.restart(); root.updateSliders(); }
     onSlidersHoveredChanged: { if (!slidersHovered) rightGrace.restart(); root.updateSliders(); }
     onBottomEdgeHoveredChanged: { if (!bottomEdgeHovered) bottomGrace.restart(); root.updateMusic(); }
+    onTabHoveredChanged: { if (!tabHovered) bottomGrace.restart(); root.updateMusic(); }
     onMusicHoveredChanged: {
         if (!musicHovered) { root.musicPinned = false; bottomGrace.restart(); }
         else musicPinTimeout.stop();
@@ -456,15 +467,51 @@ Scope {
                 WlrLayershell.layer: WlrLayer.Overlay
                 readonly property real fillet: Appearance.rounding.screenRounding
                 implicitWidth: musicBar.implicitWidth + fillet * 2
-                implicitHeight: 116
+                implicitHeight: 400     // room for the queue list; only the bar takes input
                 visible: true
-                mask: Region { item: root.musicShown ? musicHoverRoot : noMusicInput }
+                mask: Region { item: root.musicShown ? musicArea : tabSlide.wanted ? tab : noMusicInput }
+                readonly property bool fullscreen: Hyprland.monitorFor(perScreen.modelData)?.activeWorkspace?.hasFullscreen ?? false
                 Item { id: noMusicInput; width: 0; height: 0 }
+                Item {   // where the bar is once it is up
+                    id: musicArea
+                    x: musicWin.fillet
+                    y: root.musicAtTop ? 0 : parent.height - height
+                    width: musicBar.implicitWidth
+                    height: musicBar.height
+                }
 
                 Item {
                     id: musicHoverRoot
                     anchors.fill: parent
-                    HoverHandler { onHoveredChanged: root.musicHovered = hovered && root.musicOpen }
+                    HoverHandler {
+                        id: musicHover
+                        // (the bar can open under a pointer already in here, from the tab)
+                        readonly property bool held: musicHover.hovered && root.musicOpen
+                        onHeldChanged: root.musicHovered = musicHover.held
+                    }
+
+                    // The lyrics tab: stands on the edge until the bar comes up
+                    Item {
+                        id: tabSlide
+                        readonly property bool wanted: root.edgeLyrics && !root.musicShown && !musicWin.fullscreen
+                            && !GlobalStates.screenLocked && !GlobalStates.overviewOpen && !GlobalStates.musicPlayerOpen
+                            && !(Lyrics.phase === "end" && Lyrics.over > 9.3)
+                        property real away: tabSlide.wanted ? 0 : 1
+                        Behavior on away { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                        anchors.fill: parent
+                        // gone at once when the bar takes its place
+                        visible: !root.musicShown && tabSlide.away < 1
+                        LyricTab {
+                            id: tab
+                            atTop: root.musicAtTop
+                            art: PlayQueue.now?.art ?? ""
+                            width: implicitWidth
+                            height: implicitHeight
+                            x: Math.round((parent.width - width) / 2)
+                            y: root.musicAtTop ? -tabSlide.away * height : parent.height - height * (1 - tabSlide.away)
+                            HoverHandler { onHoveredChanged: root.tabHovered = hovered && tabSlide.visible }
+                        }
+                    }
 
                     Item {
                         id: musicSlide
@@ -472,21 +519,26 @@ Scope {
                         Behavior on slide { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
                         width: parent.width
                         height: parent.height
-                        y: (root.musicAtTop ? -1 : 1) * slide * (height + 2)
+                        y: (root.musicAtTop ? -1 : 1) * slide * (barBg.height + 2)
 
                         Rectangle {
                             id: barBg
                             x: musicWin.fillet
                             y: root.musicAtTop ? 0 : parent.height - height
                             width: musicBar.implicitWidth
-                            height: musicBar.implicitHeight
+                            height: musicBar.height
                             color: Appearance.colors.colLayer0
                             // round on the side away from the screen edge
                             topLeftRadius: root.musicAtTop ? 0 : Appearance.rounding.large
                             topRightRadius: root.musicAtTop ? 0 : Appearance.rounding.large
                             bottomLeftRadius: root.musicAtTop ? Appearance.rounding.large : 0
                             bottomRightRadius: root.musicAtTop ? Appearance.rounding.large : 0
-                            MusicBar { id: musicBar; anchors.fill: parent }
+                            MusicBar {
+                                id: musicBar
+                                width: parent.width
+                                height: implicitHeight
+                                shown: root.musicShown
+                            }
                         }
                         RoundCorner {
                             x: barBg.x - width
