@@ -3,7 +3,6 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
-import QtMultimedia
 import Quickshell
 
 // One big picture over a strip of thumbnails. Moving along the strip turns the big picture
@@ -86,17 +85,28 @@ Item {
         property real p: 1
         property int dir: 1
         property real seed: 0
-        function showNow() { run.stop(); fromPath = view.currentPath; toPath = view.currentPath; p = 1; }
+        property bool fromLive: false       // the dust starts from the frame a video stopped on
+        function showNow() { run.stop(); fromLive = false; fromPath = view.currentPath; toPath = view.currentPath; p = 1; }
         function to(path) {
             if (path === toPath) return;
             // early in a change the newest simply becomes its end; later it starts from there
-            if (!run.running || p > 0.3) { fromPath = toPath; seed = Math.random() * 100; toPath = path; p = 0; run.restart(); }
-            else toPath = path;
+            if (!run.running || p > 0.3) {
+                fromLive = p >= 1 && live.up && live.source === toPath;
+                if (fromLive) stopped.scheduleUpdate();
+                fromPath = toPath; seed = Math.random() * 100; toPath = path; p = 0; run.restart();
+            } else toPath = path;
         }
         NumberAnimation { id: run; target: sand; property: "p"; from: 0; to: 1; duration: 700 }
 
         Image { id: fromImg; visible: false; asynchronous: true; cache: true; mipmap: true; source: view.thumb(sand.fromPath) }
         Image { id: toImg; visible: false; asynchronous: true; cache: true; mipmap: true; source: view.thumb(sand.toPath) }
+        ShaderEffectSource {
+            id: stopped
+            visible: false
+            live: false
+            sourceItem: live.picture
+            width: heroArea.width; height: heroArea.height
+        }
         // cover the 16:9 place with a picture of any shape
         function crop(img) {
             const a = Math.max(img.implicitWidth, 1) / Math.max(img.implicitHeight, 1), b = 16 / 9;
@@ -105,33 +115,30 @@ Item {
         }
         ShaderEffect {
             anchors.fill: parent
-            visible: view.count > 0 && toImg.status === Image.Ready
-            property var fromTex: fromImg.status === Image.Ready ? fromImg : toImg
-            property var toTex: toImg
+            // (the picture being left stays up while the next thumbnail loads)
+            readonly property bool toReady: toImg.status === Image.Ready
+            visible: view.count > 0 && (toReady || sand.fromLive || fromImg.status === Image.Ready)
+            property var fromTex: sand.fromLive ? stopped : fromImg.status === Image.Ready ? fromImg : toImg
+            property var toTex: toReady ? toImg : fromTex
             property real p: sand.p
             property real dir: sand.dir
             property real seed: sand.seed
             property real sw: width
             property real sh: height
             property vector4d hero: Qt.vector4d(heroArea.x, heroArea.y, heroArea.width, heroArea.height)
-            property vector4d cropA: sand.crop(fromImg.status === Image.Ready ? fromImg : toImg)
-            property vector4d cropB: sand.crop(toImg)
+            property vector4d cropA: sand.fromLive ? Qt.vector4d(0, 0, 1, 1) : sand.crop(fromImg.status === Image.Ready ? fromImg : toImg)
+            property vector4d cropB: toReady ? sand.crop(toImg) : cropA
             fragmentShader: Quickshell.shellPath("assets/ashura/shaders/sandy.frag.qsb")
         }
     }
-    // a video plays in the big picture once the dust is gone (muted: no audio output)
-    Loader {
+    // a video plays in the big picture once the dust is gone
+    LivePreview {
+        id: live
         x: heroArea.x; y: heroArea.y; width: heroArea.width; height: heroArea.height
-        readonly property var entry: WallIndex.byPath[view.currentPath] ?? WallIndex.blank
-        active: entry.type === "video" && sand.p >= 1 && sand.toPath === view.currentPath
-        sourceComponent: Item {
-            MediaPlayer {
-                source: "file://" + view.currentPath
-                videoOutput: out
-                loops: MediaPlayer.Infinite
-                Component.onCompleted: play()
-            }
-            VideoOutput { id: out; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectCrop }
+        fadeMs: 0                           // the dust carries the frame on
+        path: {
+            const at = view.currentPath;     // (one value throughout: a picture's path never gets in)
+            return WallIndex.byPath[at]?.type === "video" && sand.p >= 1 && sand.toPath === at ? at : "";
         }
     }
     StyledText {

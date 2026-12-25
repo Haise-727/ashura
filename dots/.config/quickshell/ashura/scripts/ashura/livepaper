@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""
+Drives the video wallpaper (one mpvpaper per monitor, each with an mpv IPC
+socket from switchwall.sh) so that a still can hand over to it, or take over from
+it, without a jump: a video coming in is held on its first frame until the still
+is gone, and a video leaving is stopped first, so the still is the frame it
+stopped on.
+
+  livepaper wait [--at=S] PATH MONITOR...
+                                      until every player has PATH up (and, held, stands S
+                                      seconds in), then print PATH; exit 1 if it never does
+  livepaper play MONITOR...           let them run
+  livepaper pause MONITOR...
+  livepaper freeze OUT MONITOR...     stop them all on one frame, write it to OUT, print OUT
+  livepaper playing PATH MONITOR...   exit 0 when every player already plays PATH
+"""
+import json
+import os
+import socket
+import sys
+import time
+
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+# once mpv says it is ready the frame still has to be drawn and shown
+SHOWN_AFTER = 0.2
+
+
+class Player:
+    def __init__(self, monitor, timeout=1.0):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(timeout)
+        self.sock.connect(f"{RUNTIME}/ashura-mpvpaper-{monitor}.sock")
+        self.buf = b""
+        self.asked = 0
+
+    def command(self, *args):
+        """mpv's answer: its data, or None when it refused."""
+        self.asked += 1
+        self.sock.sendall((json.dumps({"command": list(args), "request_id": self.asked}) + "\n").encode())
+        while True:
+            while b"\n" not in self.buf:
+                got = self.sock.recv(65536)
+                if not got:
+                    raise OSError("player went away")
+                self.buf += got
+            line, self.buf = self.buf.split(b"\n", 1)
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                continue
+            if reply.get("request_id") == self.asked:
+                return reply.get("data") if reply.get("error") == "success" else None
+
+    def get(self, name):
+        return self.command("get_property", name)
+
+
+def players(monitors):
+    """The players that answer; a monitor without one is left out."""
+    out = []
+    for m in monitors:
+        try:
+            out.append(Player(m))
+        except OSError:
+            pass
+    return out
+
+
+def same(path, other):
+    return other is not None and os.path.realpath(path) == os.path.realpath(other)
+
+
+def up(monitor, path):
+    try:
+        p = Player(monitor, 0.5)
+        return same(path, p.get("path")) and p.get("vo-configured") is True and p.get("time-pos") is not None
+    except OSError:
+        return False
+
+
+def stand(monitors, at):
+    """Move held players to `at` seconds in (the frame a thumbnail was cut from)."""
+    moved = []
+    for p in players(monitors):
+        try:
+            if (p.get("duration") or 0) > at:
+                p.command("seek", at, "absolute+exact")
+                moved.append(p)
+        except OSError:
+            pass
+    end = time.monotonic() + 2.0
+    while moved and time.monotonic() < end:
+        time.sleep(0.04)
+        try:
+            moved = [p for p in moved if p.get("seeking") is not False]
+        except OSError:
+            return
+
+
+def wait(path, monitors, at=0.0, limit=8.0):
+    end = time.monotonic() + limit
+    left = list(monitors)
+    while left and time.monotonic() < end:
+        left = [m for m in left if not up(m, path)]
+        if left:
+            time.sleep(0.04)
+    if left:
+        return 1
+    if at > 0:
+        stand(monitors, at)
+    time.sleep(SHOWN_AFTER)
+    print(path)
+    return 0
+
+
+def set_pause(monitors, value):
+    for p in players(monitors):
+        try:
+            p.command("set_property", "pause", value)
+        except OSError:
+            pass
+
+
+def freeze(out, monitors):
+    found = players(monitors)
+    if not found:
+        return 1
+    for p in found:
+        p.command("set_property", "pause", True)
+    at = found[0].get("time-pos")
+    # monitors are started a moment apart: put them all on the first one's frame
+    for p in found[1:]:
+        if at is not None:
+            p.command("seek", at, "absolute+exact")
+    found[0].command("set_property", "screenshot-jpeg-quality", 95)
+    found[0].sock.settimeout(4)
+    found[0].command("screenshot-to-file", out, "video")
+    if not os.path.isfile(out) or os.path.getsize(out) == 0:
+        return 1
+    print(out)
+    return 0
+
+
+def playing(path, monitors):
+    found = players(monitors)
+    try:
+        return 0 if found and len(found) == len(monitors) and all(same(path, p.get("path")) for p in found) else 1
+    except OSError:
+        return 1
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    what, rest = argv[0], argv[1:]
+    try:
+        if what == "wait":
+            at = 0.0
+            if rest[0].startswith("--at="):
+                at, rest = float(rest[0][5:]), rest[1:]
+            return wait(rest[0], rest[1:], at)
+        if what in ("play", "pause"):
+            set_pause(rest, what == "pause")
+            return 0
+        if what == "freeze":
+            return freeze(rest[0], rest[1:])
+        if what == "playing":
+            return playing(rest[0], rest[1:])
+    except (OSError, IndexError) as e:
+        print(f"livepaper: {e}", file=sys.stderr)
+        return 1
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

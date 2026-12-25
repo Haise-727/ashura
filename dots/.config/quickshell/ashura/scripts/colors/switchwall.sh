@@ -50,6 +50,9 @@ VIDEO_OPTS="no-audio loop hwdec=auto scale=bilinear interpolation=no video-sync=
 # music (services/PaperMusic.qml) can start at the video's current time.
 MPVPAPER_SOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 video_opts_for() { printf '%s input-ipc-server=%s/ashura-mpvpaper-%s.sock' "$VIDEO_OPTS" "$MPVPAPER_SOCK_DIR" "$1"; }
+# Waits for, holds and releases those players (the shell hands a still over to a
+# held video, so nothing jumps; scripts/ashura/livepaper).
+LIVEPAPER="$SCRIPT_DIR/../ashura/livepaper"
 
 is_video() {
     local extension="${1##*.}"
@@ -93,11 +96,36 @@ set_wallpaper_path() {
     fi
 }
 
-set_thumbnail_path() {
-    local path="$1"
+# A video and its still are saved in one write: the shell never sees the new
+# video beside the old video's thumbnail.
+set_video_paths() {
     if [ -f "$SHELL_CONFIG_FILE" ]; then
-        jq --arg path "$path" '.background.thumbnailPath = $path' "$SHELL_CONFIG_FILE" > "$SHELL_CONFIG_FILE.tmp" && mv "$SHELL_CONFIG_FILE.tmp" "$SHELL_CONFIG_FILE"
+        jq --arg path "$1" --arg thumb "$2" '.background.wallpaperPath = $path | .background.thumbnailPath = $thumb' \
+            "$SHELL_CONFIG_FILE" > "$SHELL_CONFIG_FILE.tmp" && mv "$SHELL_CONFIG_FILE.tmp" "$SHELL_CONFIG_FILE"
     fi
+}
+
+# Starts the video on every monitor. Held: paused on its first frame until the
+# shell lets it go (and by itself after 20 s, should the shell never do so).
+start_video() {
+    local video_path="$1" hold="" pids=() monitor monitors
+    [[ -n "$held_flag" ]] && hold=" pause"
+    monitors=$(hyprctl monitors -j | jq -r '.[] | .name')
+    for monitor in $monitors; do
+        mpvpaper -o "$(video_opts_for "$monitor")$hold" "$monitor" "$video_path" &
+        pids+=("$!")
+        sleep 0.1
+    done
+    if [[ -n "$held_flag" ]]; then
+        # only while these very players are still the ones running
+        (sleep 20; kill -0 "${pids[0]}" 2>/dev/null && python3 "$LIVEPAPER" play $monitors) >/dev/null 2>&1 &
+    fi
+}
+
+# A change of colours only (dark mode, palette) with the video already playing:
+# restarting it would blink and jump back to its start.
+video_already_playing() {
+    [[ -n "$noswitch_flag" ]] && python3 "$LIVEPAPER" playing "$1" $(hyprctl monitors -j | jq -r '.[] | .name')
 }
 
 switch() {
@@ -125,7 +153,12 @@ switch() {
             exit 0
         fi
 
-        kill_existing_mpvpaper
+        local keep_video=""
+        if is_video "$imgpath" && video_already_playing "$imgpath"; then
+            keep_video=1
+        else
+            kill_existing_mpvpaper
+        fi
 
         if is_video "$imgpath"; then
             mkdir -p "$THUMBNAIL_DIR"
@@ -155,23 +188,14 @@ switch() {
                 exit 0
             fi
 
-            # Set wallpaper path
-            set_wallpaper_path "$imgpath"
-
-            # Set video wallpaper
             local video_path="$imgpath"
-            monitors=$(hyprctl monitors -j | jq -r '.[] | .name')
-            for monitor in $monitors; do
-                mpvpaper -o "$(video_opts_for "$monitor")" "$monitor" "$video_path" &
-                sleep 0.1
-            done
 
-            # Extract first frame for color generation
+            # First frame, for the colours and as the shell's still
             thumbnail="$THUMBNAIL_DIR/$(basename "$imgpath").jpg"
             ffmpeg -y -i "$imgpath" -vframes 1 "$thumbnail" 2>/dev/null
 
-            # Set thumbnail path
-            set_thumbnail_path "$thumbnail"
+            set_video_paths "$imgpath" "$thumbnail"
+            [[ -n "$keep_video" ]] || start_video "$video_path"
 
             if [ -f "$thumbnail" ]; then
                 matugen_args+=(image "$thumbnail")
@@ -255,6 +279,7 @@ main() {
     color_flag=""
     color=""
     noswitch_flag=""
+    held_flag=""
 
     get_type_from_config() {
         jq -r '.appearance.palette.type' "$SHELL_CONFIG_FILE" 2>/dev/null || echo "auto"
@@ -299,6 +324,10 @@ main() {
             --image)
                 imgpath="$2"
                 shift 2
+                ;;
+            --held)
+                held_flag="1"
+                shift
                 ;;
             --noswitch)
                 noswitch_flag="1"

@@ -4,7 +4,6 @@ import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Effects
-import QtMultimedia
 
 // Slanted slices side by side; the chosen one widens to show its picture (after
 // skwd-wall's slice carousel, MIT, github.com/liixini/skwd-wall, whose geometry
@@ -88,6 +87,20 @@ Item {
     }
 
     readonly property int range: Math.ceil(width / stepW / 2) + 3
+
+    // One picture and player for the whole strip: it moves into the slice that is to play.
+    property Item liveHolder: null
+    function preview(holder, path) {
+        if (path !== "") view.liveHolder = holder;
+        else if (view.liveHolder !== holder) return;
+        if (live) live.path = path;
+    }
+    LivePreview {
+        id: live
+        parent: view.liveHolder ?? view
+        anchors.fill: parent
+        visible: view.liveHolder !== null && opacity > 0
+    }
 
     Repeater {
         id: ring
@@ -175,25 +188,13 @@ Item {
                         // strip has come to rest, so nothing is decoded while you scroll past.
                         Item {
                             id: vidHolder
+                            readonly property bool wants: AshuraWallpapers.videoPreview && d.near > 0.99 && d.item.type === "video" && inner.rested && !inner.showBack
+                            onWantsChanged: view.preview(vidHolder, wants ? d.modelData : "")
+                            Component.onDestruction: view.preview(vidHolder, "")
                             visible: !inner.showBack
                             anchors.centerIn: parent
                             width: pic.width; height: pic.height
                             transform: Matrix4x4 { matrix: Qt.matrix4x4(1, view.k, 0, -view.k * view.sliceH / 2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
-                            Loader {
-                                anchors.fill: parent
-                                active: AshuraWallpapers.videoPreview && d.near > 0.99 && d.item.type === "video" && inner.rested && !inner.showBack
-                                sourceComponent: Item {
-                                    MediaPlayer {
-                                        id: player
-                                        source: "file://" + d.modelData
-                                        videoOutput: out
-                                        loops: MediaPlayer.Infinite
-                                        audioOutput: AudioOutput { muted: true; volume: 0 }
-                                        Component.onCompleted: play()
-                                    }
-                                    VideoOutput { id: out; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectCrop }
-                                }
-                            }
                         }
                         // name and facts along the bottom of the chosen one
                         Rectangle {

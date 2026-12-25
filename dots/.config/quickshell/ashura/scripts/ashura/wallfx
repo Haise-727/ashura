@@ -68,6 +68,7 @@ TOONOUT = os.path.join(VENV, "models", "birefnet_toonout_fp16.onnx")
 BIREFNET = os.path.join(VENV, "models", "birefnet_fp16.onnx")
 MODEL = TOONOUT if os.path.exists(TOONOUT) else BIREFNET
 MASKS = "perfil-toonout" if MODEL == TOONOUT else "perfil"
+STILLS = "stills"                  # Ashura: the first frames of videos
 VENV_PY = os.path.join(VENV, "venv", "bin", "python")
 # The sketch change draws real line art: Informative Drawings, "anime" weights (MIT,
 # carolineec/informative-drawings; ONNX export hironow/informative-drawings-anime-ONNX).
@@ -337,16 +338,46 @@ def is_video(path):
 
 
 def frame(video):
-    """VIDEO's first frame as a PNG in the cache (grabbed once)."""
-    d = os.path.join(CACHE, "frames")
+    """VIDEO's first frame as a PNG in the cache (grabbed once).
+
+    Ashura: cut by mpv, which plays the video, so the still has the very colours
+    the video has; ffmpeg reads an untagged HD video as SD and the picture
+    changed colour when the video took over. Frames cut before this are redone,
+    and their maps move with them."""
+    d = os.path.join(CACHE, STILLS)
     os.makedirs(d, exist_ok=True)
-    out = os.path.join(d, _key(video) + ".png")
+    key = _key(video)
+    out = os.path.join(d, key + ".png")
     if not os.path.exists(out):
-        import subprocess
-        tmp = out + ".part.png"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-frames:v", "1", tmp], check=True)
-        os.replace(tmp, out)
+        _grab(video, out)
+        old = os.path.join(CACHE, "frames", key + ".png")
+        if os.path.exists(old):
+            _move_maps(_key(old), _key(out))
+            os.remove(old)
     return out
+
+
+def _grab(video, out):
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out)) as tmp:
+        got = os.path.join(tmp, "00000001.png")
+        try:
+            subprocess.run(["mpv", "--no-config", "--really-quiet", "--no-audio", "--hwdec=no", "--frames=1",
+                            "--vo=image", "--vo-image-format=png", "--vo-image-png-compression=4",
+                            f"--vo-image-outdir={tmp}", "--", video], capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if not os.path.exists(got):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-frames:v", "1", got], check=True)
+        os.replace(got, out)
+
+
+def _move_maps(old, new):
+    d = os.path.join(CACHE, MASKS)
+    for name in os.listdir(d) if os.path.isdir(d) else []:
+        if name.startswith(old) and name[len(old)] in ".-":
+            os.replace(os.path.join(d, name), os.path.join(d, new + name[len(old):]))
 
 
 _session = None
@@ -678,7 +709,7 @@ FOCUS_FILE = os.path.join(HOME, ".config", "wallfx", "focus.json")
 def _focus_key(img):
     """The content key a focus box is stored under: a video's own key (its
     cached first frame is named after it), else the picture's."""
-    if os.path.dirname(os.path.abspath(img)) == os.path.join(CACHE, "frames"):
+    if os.path.dirname(os.path.abspath(img)) == os.path.join(CACHE, STILLS):
         return os.path.splitext(os.path.basename(img))[0]
     return _key(img)
 

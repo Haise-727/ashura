@@ -44,6 +44,7 @@ VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".avi")
 SHADER_EXTS = (".ashura",)
 THUMB_W = 1600
 THUMB_VERSION = 2
+VIDEO_THUMB_VERSION = 3       # 3: the frame is cut by mpv (its own colours)
 
 
 # ------------------------------------------------------------------ small files
@@ -115,6 +116,10 @@ def kind_of(path):
 
 # ------------------------------------------------------------------ analysis
 
+def version_of(path):
+    return VIDEO_THUMB_VERSION if kind_of(path) == "video" else THUMB_VERSION
+
+
 def colour_group(img):
     """(group, saturation) of a PIL image: the strongest hue among the pixels
     that have a visible colour, or 99 when too few do."""
@@ -153,12 +158,25 @@ def probe_video(path):
 
 
 def video_frame(path, out_png):
-    """A frame from the first seconds (not the very first: often black)."""
-    for at in ("1", "0"):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", path, "-frames:v", "1",
-                        "-vf", f"scale={THUMB_W}:-2", out_png], capture_output=True, timeout=60)
-        if os.path.exists(out_png) and os.path.getsize(out_png) > 0:
-            return True
+    """A frame from the first seconds (not the very first: often black): the one
+    1 s in, which the picker's preview starts on. Cut by mpv so the thumbnail has
+    the video's own colours (ffmpeg reads untagged HD as SD)."""
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out_png)) as tmp:
+        got = os.path.join(tmp, "00000001.png")
+        for at in ("1", "0"):
+            try:
+                subprocess.run(["mpv", "--no-config", "--really-quiet", "--no-audio", "--hwdec=no", "--frames=1",
+                                "--hr-seek=yes", f"--start={at}", "--vo=image", "--vo-image-format=png",
+                                "--vo-image-png-compression=1", f"--vo-image-outdir={tmp}", "--", path],
+                               capture_output=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            if not os.path.exists(got):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", path, "-frames:v", "1", got],
+                               capture_output=True, timeout=60)
+            if os.path.exists(got) and os.path.getsize(got) > 0:
+                os.replace(got, out_png)
+                return True
     return False
 
 
@@ -168,7 +186,7 @@ def analyse(path, fp):
     os.makedirs(THUMBS, exist_ok=True)
     thumb = os.path.join(THUMBS, f"{fp}.jpg")
     kind = kind_of(path)
-    meta = {"v": THUMB_VERSION, "w": 0, "h": 0, "hue": 99, "sat": 0.0}
+    meta = {"v": version_of(path), "w": 0, "h": 0, "hue": 99, "sat": 0.0}
     if kind == "shader":
         return meta
     src = path
@@ -252,7 +270,7 @@ def scan(normal, live):
         cached = paths.get(path)
         fp = cached["fp"] if cached and cached["size"] == st.st_size and cached["mtime"] == st.st_mtime_ns else None
         meta = metas.get(fp) if fp else None
-        have = meta is not None and meta.get("v") == THUMB_VERSION and (
+        have = meta is not None and meta.get("v") == version_of(path) and (
             os.path.exists(os.path.join(THUMBS, f"{fp}.jpg")) or kind_of(path) == "shader")
         emit(item_line(path, base, fp, meta if have else {}, user, st.st_size, int(st.st_mtime)))
         if not have:

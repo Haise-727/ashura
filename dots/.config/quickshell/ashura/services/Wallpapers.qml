@@ -66,12 +66,15 @@ Singleton {
         Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light"]);
     }
 
-    function apply(path, darkMode = Appearance.m3colors.darkmode) {
+    // Ashura: `held` starts a video paused on its first frame, for a still to hand
+    // over to (AshuraWallpapers lets it go).
+    function apply(path, darkMode = Appearance.m3colors.darkmode, held = false) {
         if (!path || path.length === 0) return;
         // Ashura: "<name>.ashura" is a shader live wallpaper; the palette stays as is.
         if (/\.ashura$/i.test(path)) {
             const name = FileUtils.trimFileProtocol(path).split("/").pop().replace(/\.ashura$/i, "");
-            Quickshell.execDetached(["pkill", "-f", "mpvpaper"]);   // a video would sit underneath
+            shaderWait.running = false;
+            dropVideo.restart();                   // a video goes once the shader is up to cover it
             // ...and must not come back at the next login: switchwall's restore
             // script would start the last video again under the shader.
             Quickshell.execDetached(["bash", "-c", `printf '#!/usr/bin/env bash\n# Ashura: a shader wallpaper is active, no video to restore\n' > "$HOME/.config/hypr/custom/scripts/__restore_video_wallpaper.sh"`]);
@@ -80,9 +83,28 @@ Singleton {
             root.changed();
             return;
         }
-        ShaderWallpaper.clear();
-        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light", "--image", path]);
+        dropVideo.stop();
+        const command = [Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light", "--image", path];
+        Quickshell.execDetached(held ? command.concat("--held") : command);
+        // Ashura: a shader stays up until the video that replaces it is on screen
+        if (ShaderWallpaper.active && /\.(mp4|webm|mkv|mov|avi)$/i.test(path)) {
+            shaderWait.running = false;
+            shaderWait.command = ["python3", `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/livepaper`,
+                "wait", FileUtils.trimFileProtocol(path)].concat(Quickshell.screens.map(s => s.name));
+            shaderWait.running = true;
+        } else {
+            ShaderWallpaper.clear();
+        }
         root.changed()
+    }
+    Timer {
+        id: dropVideo
+        interval: 500
+        onTriggered: if (ShaderWallpaper.active) Quickshell.execDetached(["pkill", "-f", "mpvpaper"])
+    }
+    Process {
+        id: shaderWait
+        onExited: (code, status) => { if (status === 0) ShaderWallpaper.clear(); }
     }
 
     Process {

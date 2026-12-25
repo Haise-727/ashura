@@ -1,6 +1,7 @@
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.ashura.ashuraPicker
 import QtQuick
 import Quickshell
 
@@ -26,7 +27,7 @@ Item {
             // The outline and the colonies (the pack's stage is below)
             OutlineStage {
                 id: outlineStage
-                readonly property bool mine: AshuraWallpapers.active && AshuraWallpapers.kind !== "pack"
+                readonly property bool mine: AshuraWallpapers.active && (AshuraWallpapers.kind === "perfil" || AshuraWallpapers.kind === "contagio")
                 anchors.fill: parent
                 visible: mine && loaded
                 opacity: AshuraWallpapers.fade
@@ -43,7 +44,36 @@ Item {
                 ink: AshuraWallpapers.ink
                 fracX: win.fracX; fracY: win.fracY
                 zoom: win.zoom
-                onLoadedChanged: if (loaded && AshuraWallpapers.kind !== "pack") AshuraWallpapers.screenReady()
+                onLoadedChanged: if (loaded && mine) AshuraWallpapers.screenReady()
+            }
+
+            // No drawn effect (a video in a change that has none): the old picture
+            // dissolves into the new one, each framed as the wallpaper will be.
+            Item {
+                id: plainStage
+                readonly property bool mine: AshuraWallpapers.active && AshuraWallpapers.kind === "plain"
+                readonly property bool loaded: mine && plainOld.status === Image.Ready && plainNew.status === Image.Ready
+                anchors.fill: parent
+                visible: loaded
+                opacity: AshuraWallpapers.fade
+                ScreenPicture {
+                    id: plainOld
+                    anchors.fill: parent
+                    source: plainStage.mine ? "file://" + AshuraWallpapers.oldPath : ""
+                    video: AshuraWallpapers.oldIsVideo
+                    decodeW: 0; decodeH: 0
+                    fadeIn: false
+                }
+                ScreenPicture {
+                    id: plainNew
+                    anchors.fill: parent
+                    source: plainStage.mine ? "file://" + AshuraWallpapers.newStill : ""
+                    video: AshuraWallpapers.isVideo(AshuraWallpapers.newPath)
+                    decodeW: 0; decodeH: 0
+                    fadeIn: false
+                    opacity: AshuraWallpapers.t
+                }
+                onLoadedChanged: if (loaded) AshuraWallpapers.screenReady()
             }
 
             // The shader pack's changes (everything but the outline and the colonies)

@@ -42,8 +42,8 @@ Scope {
     function apply(path) {
         // the fan opens the chosen wedge over the screen first, and changes the wallpaper itself
         if (root.style === "fan" && root.view?.requestApply) { root.view.requestApply(path); return; }
+        AshuraWallpapers.apply(path);        // before closing, so a paused video stays for the change
         root.open = false;
-        AshuraWallpapers.apply(path);
     }
     // the fan has opened out over the screen: change at once (no other drawn change), and keep the
     // picture up a moment while the background loads it, so there is no flash of the old one
@@ -66,17 +66,13 @@ Scope {
 
     // A video wallpaper stands still while the picker is up (nothing is decoded and drawn behind it for
     // nothing); it goes on when the picker closes. Not when its song is playing: the song would run on
-    // alone and be out of step with the picture afterwards.
+    // alone and be out of step with the picture afterwards. Not either when a change is on its way: the
+    // change starts from this very frame (AshuraWallpapers).
     property bool videoPaused: false
-    function pauseVideo(pause) {
-        const rt = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp";
-        const mon = Hyprland.focusedMonitor?.name ?? "";
-        Quickshell.execDetached(["sh", "-c", `echo '{"command":["set_property","pause",${pause}]}' | socat - UNIX-CONNECT:${rt}/ashura-mpvpaper-${mon}.sock`]);
-    }
-    Component.onDestruction: if (videoPaused) pauseVideo(false)
+    Component.onDestruction: if (videoPaused) AshuraWallpapers.playVideo()
     onOpenChanged: {
-        if (open && !PaperMusic.playing && AshuraWallpapers.isVideo(Config.options.background.wallpaperPath)) { root.pauseVideo(true); root.videoPaused = true; }
-        else if (!open && root.videoPaused) { root.pauseVideo(false); root.videoPaused = false; }
+        if (open && !PaperMusic.playing && AshuraWallpapers.isVideo(Config.options.background.wallpaperPath)) { AshuraWallpapers.pauseVideo(); root.videoPaused = true; }
+        else if (!open && root.videoPaused) { if (!AshuraWallpapers.changing) AshuraWallpapers.playVideo(); root.videoPaused = false; }
         if (!open) { WallIndex.frozen = false; filterBar.settingsOpen = false; filterBar.tagsOpen = false; root.detailsPath = ""; root.recolourPath = ""; WallIndex.incognito = false; WallIndex.search = ""; filterBar.searchField.text = ""; return; }
         root.fanApplied = false;
         WallIndex.frozen = true;
@@ -132,6 +128,7 @@ Scope {
         }
         function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }
         function traceDump(): string { return JSON.stringify(root.traceLog); }
+        function traceGaps(): string { return AshuraWallpapers.gapsOf(root.traceLog); }
     }
     property bool tracing: false
     property var traceLog: []

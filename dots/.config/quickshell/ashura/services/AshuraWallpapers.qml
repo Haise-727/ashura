@@ -27,6 +27,12 @@ import Quickshell.Io
  * Hand-over with the background: the layer fades in showing the OLD wallpaper, the
  * apply (switchwall.sh: image + colours) runs underneath, the transition plays,
  * and the layer steps aside only once the config names the new wallpaper.
+ *
+ * Videos: a still and a video only ever swap on the same frame, so nothing
+ * jumps. A video leaving is stopped first and the frame it stopped on is the old
+ * picture; a video arriving is held on its first frame under the layer and let
+ * go once the layer has faded away (scripts/ashura/livepaper). This holds for every change
+ * with a video in it, drawn or not.
  * Anything that goes wrong falls back to a plain change: the wallpaper must
  * change even when the effect cannot be shown.
  */
@@ -385,9 +391,24 @@ Singleton {
         }
     }
 
+    // ---------------------------------------------------------------- videos
+    readonly property string livepaper: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/ashura/livepaper`
+    readonly property var monitors: Quickshell.screens.map(s => s.name)
+    property bool holding: false              // the arriving video is held until the layer is gone
+    property bool frozenOld: false            // the leaving video is stopped on the change's first frame
+    property bool wantPlain: false            // this change is to have no drawn effect
+    property int startAt: 0                   // seconds into the arriving video it is held on
+    // a change is on its way (the picker then leaves a paused video to it)
+    readonly property bool changing: root.queued !== "" || root.active || choose.running || framer.running || freezer.running
+    function playVideo() { Quickshell.execDetached(["python3", root.livepaper, "play"].concat(root.monitors)); }
+    function pauseVideo() { Quickshell.execDetached(["python3", root.livepaper, "pause"].concat(root.monitors)); }
+
     function apply(path) {
         path = FileUtils.trimFileProtocol(path);
-        if (choose.running && !root.active) {          // still choosing: it picks up the new one
+        // the video already playing is left alone (restarting it would jump back)
+        if (!root.changing && root.isVideo(path) && path === Config.options.background.wallpaperPath) return;
+        root.wantPlain = false;
+        if ((choose.running || freezer.running) && !root.active) {          // still choosing: it picks up the new one
             WallIndex.noteApplied(path);
             root.pendingNew = path;
             return;
@@ -406,17 +427,21 @@ Singleton {
     // running takes it like any other press.
     function applyPlain(path) {
         path = FileUtils.trimFileProtocol(path);
-        if (root.active || choose.running) { root.apply(path); return; }
-        WallIndex.noteApplied(path);
-        Wallpapers.apply(path);
+        if (root.changing) { root.apply(path); return; }
+        root.wantPlain = true;
+        root.start(path);
     }
     function start(path) {
         root.queued = "";
-        if (root.active || choose.running || framer.running) { root.apply(path); return; }
-        WallIndex.noteApplied(path);
+        if (root.active || choose.running || framer.running || freezer.running) { root.apply(path); return; }
         const current = Config.options.background.wallpaperPath;
+        if (root.isVideo(path) && path === current) { root.playVideo(); return; }
+        WallIndex.noteApplied(path);
         const oldStill = root.isVideo(current) ? Config.options.background.thumbnailPath : current;
-        if (!root.transitions || !root.canFx(path) || !root.isStill(oldStill) || path === current) {
+        const moving = root.isVideo(path) || root.isVideo(current);
+        const drawn = root.transitions && !root.wantPlain;
+        if (!root.canFx(path) || !root.isStill(oldStill) || path === current || (!drawn && !moving)) {
+            root.wantPlain = false;
             Wallpapers.apply(path);
             return;
         }
@@ -429,9 +454,14 @@ Singleton {
     // pack ones need nothing but the two pictures (a video: its first frame).
     property int started: 0                   // how many changes were begun (the QA script counts them)
     function begin(path) {
-        const key = root.pickEffect();
-        root.started++;
+        const key = root.wantPlain || !root.transitions ? "plain" : root.pickEffect();
+        if (key !== "plain") root.started++;
         root.packKey = key;
+        // The fan has just opened the video's thumbnail over the screen: that picture is
+        // the new one, and the video starts on the frame it was cut from (1 s in).
+        const thumb = root.wantPlain && root.isVideo(path) ? (WallIndex.byPath[path]?.thumb ?? "") : "";
+        root.startAt = thumb !== "" ? 1 : 0;
+        if (thumb !== "") { root.prepare(root.pendingOld, path, "pack", "", "", thumb); return; }
         if (root.mapKeys.indexOf(key) >= 0) { root.startChoose(path); return; }
         if (root.isVideo(path)) {
             framer.forPath = path;
@@ -524,17 +554,26 @@ Singleton {
     }
     function plain(p) {
         if (p) Wallpapers.apply(p);
+        else if (root.frozenOld) root.playVideo();
         root.pendingNew = "";
+        root.frozenOld = false;
     }
 
     // The running transition stands at its end (the screen shows its new
     // wallpaper through the effect): start the next one from there.
     property bool chaining: false
     function chain() {
+        if (!root.retarget) return;
+        // The stages go blank for a frame while they take new pictures, and under them is
+        // the video just applied: wait until it is up (arrived() leads back here).
+        if (root.isVideo(root.newPath) && !root.swapped && root.phase !== "loading") {
+            root.phase = "held";
+            watchdog.restart();
+            return;
+        }
         const next = root.retarget;
         root.retarget = "";
-        if (!next) return;
-        fadeIn.stop(); fadeOut.stop(); settle.stop();
+        fadeIn.stop(); fadeOut.stop(); settle.stop(); liveWait.running = false;
         root.fade = 1;
         root.t = 1;
         // What is on the screen now: the new picture of the change that was running, or,
@@ -545,14 +584,14 @@ Singleton {
         root.pendingOld = unseen ? root.oldPath : (root.newStill || root.newPath);   // a video: the frame it showed
         root.pendingOldVideo = unseen ? root.oldIsVideo : root.isVideo(root.newPath);
         root.pendingNew = next;
-        if (!root.transitions || !root.canFx(next)) {      // a shader wallpaper: no effect, step aside
+        if (!root.canFx(next) || (!root.transitions && !root.pendingOldVideo && !root.isVideo(next))) {      // nothing to draw (a shader, or transitions off): step aside
             root.chaining = false;
             root.finish();
             Wallpapers.apply(next);
             return;
         }
         watchdog.restart();                           // never stuck covering the screen
-        if (!choose.running && !framer.running) root.begin(next);  // else its answer hands over to `next`
+        if (!choose.running && !framer.running && !freezer.running) root.begin(next);  // else its answer hands over to `next`
     }
     NumberAnimation { id: rush; target: root; property: "t"; to: 1; duration: 260; easing.type: Easing.InOutQuad
         onFinished: root.chain() }
@@ -563,7 +602,7 @@ Singleton {
     property string newPath: ""
     property string newStill: ""              // what is drawn for newPath (its first frame for a video)
     property bool oldIsVideo: false           // the old one is a video: framed as mpvpaper shows it
-    property string kind: "contagio"          // "contagio" | "perfil" | "pack"
+    property string kind: "contagio"          // "contagio" | "perfil" | "pack" | "plain" (no effect, a dissolve)
     property string fieldPath: ""
     property string linePath: ""
     property string phase: "idle"             // idle, loading, run, held, fadeout
@@ -576,14 +615,45 @@ Singleton {
     property real seed: 0
     property int screensReady: 0
 
+    // A leaving video is stopped now, at the last moment, and the frame it stopped
+    // on is the old picture. (Chained: what is on screen is already a still.)
     function prepare(o, n, k, f, l, still) {
+        if (!root.pendingOldVideo || root.chaining) { root.stage(o, n, k, f, l, still); return; }
+        const last = root.frozenPath;
+        if (last !== "") Quickshell.execDetached(["rm", "-f", last]);
+        // (a new name each time: the picture is cached by its path)
+        root.frozenPath = `${Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"}/ashura-frame-${Date.now()}.jpg`;
+        freezer.fallback = o;
+        freezer.args = [n, k, f, l, still];
+        freezer.command = ["python3", root.livepaper, "freeze", root.frozenPath].concat(root.monitors);
+        freezer.running = true;
+    }
+    property string frozenPath: ""
+    Process {
+        id: freezer
+        property var args: []
+        property string fallback: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const a = freezer.args, got = text.trim();
+                if (root.pendingNew !== a[0]) {                  // a newer one was asked for, or none
+                    if (root.pendingNew) Qt.callLater(() => root.begin(root.pendingNew));
+                    else root.playVideo();
+                    return;
+                }
+                root.stage(got !== "" ? got : freezer.fallback, a[0], a[1], a[2], a[3], a[4]);
+                root.frozenOld = got !== "";
+            }
+        }
+    }
+    function stage(o, n, k, f, l, still) {
         run.stop(); rush.stop(); calmActive.stop();      // nothing left running from the change this replaces
         const chained = root.chaining;
         root.chaining = false;
         if (root.active && !chained) root.finish();
         root.oldPath = o; root.newPath = n; root.newStill = still || n;
         root.oldIsVideo = root.pendingOldVideo;
-        root.kind = k === "perfil" ? "perfil" : (k === "pack" ? "pack" : "contagio");
+        root.kind = root.packKey === "plain" ? "plain" : k === "perfil" ? "perfil" : (k === "pack" ? "pack" : "contagio");
         root.fxIndex = Math.max(0, root.fxList.findIndex(f => f.key === root.packKey) - 1);   // "character" is not in the shader
         root.fieldPath = f; root.linePath = l || f;
         root.charBox = root.pendingBox === "" || root.pendingBox === "-" ? [] : root.pendingBox.split(",").map(Number);
@@ -620,10 +690,10 @@ Singleton {
         root.ink = Appearance.m3colors.m3onSurface;
         root.seed = Math.random() * 100;
         root.phase = "run";
-        run.duration = root.kind === "pack" ? root.lengthFor(root.packKey) : root.msStandard;
+        run.duration = root.kind === "plain" ? 250 : root.kind === "pack" ? root.lengthFor(root.packKey) : root.msStandard;
         run.restart();
         // Already covering (chained): switch the background underneath right away.
-        if (root.fade >= 0.99) Wallpapers.apply(root.newPath);
+        if (root.fade >= 0.99) root.put();
         else fadeIn.restart();
     }
     function maybeFinish() {
@@ -631,33 +701,63 @@ Singleton {
         if (root.retarget) { root.chain(); return; }
         if (!root.swapped) { root.phase = "held"; watchdog.restart(); return; }
         root.phase = "fadeout";
-        fadeOut.restart();
+        fadeOut.restart();           // a held video is let go by finish(): the layer is then gone
     }
     function finish() {
-        fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop();
+        fadeIn.stop(); run.stop(); fadeOut.stop(); watchdog.stop(); settle.stop(); liveWait.running = false;
         root.phase = "idle"; root.fade = 0; root.t = 0;
         root.oldPath = ""; root.newPath = ""; root.newStill = ""; root.fieldPath = ""; root.linePath = ""; root.linesPath = "";
         root.washPath = ""; root.heads = [];
         root.pendingNew = "";
         root.retarget = "";
         root.chaining = false;
+        root.wantPlain = false;
+        // nothing may stay paused behind a change that is over or given up
+        if (root.holding || root.frozenOld) root.playVideo();
+        root.holding = false;
+        root.frozenOld = false;
         rush.stop();
     }
 
     // Fully covered: switch the background's wallpaper underneath.
     NumberAnimation { id: fadeIn; target: root; property: "fade"; from: 0; to: 1; duration: root.msFade; easing.type: Easing.OutQuad
-        onFinished: Wallpapers.apply(root.newPath) }
+        onFinished: root.put() }
     NumberAnimation { id: run; target: root; property: "t"; from: 0; to: 1; easing.type: Easing.Linear
         onFinished: root.maybeFinish() }
     NumberAnimation { id: fadeOut; target: root; property: "fade"; from: 1; to: 0; duration: root.msFade; easing.type: Easing.OutQuad
         onFinished: root.finish() }
 
+    // The new wallpaper goes in under the layer; a video starts held.
+    function put() {
+        const video = root.isVideo(root.newPath), there = Config.options.background.wallpaperPath === root.newPath;
+        root.frozenOld = false;                       // the old player is on its way out
+        root.holding = video;
+        Wallpapers.apply(root.newPath, Appearance.m3colors.darkmode, video);
+        if (there) root.arrived();                    // the config will not change: do not wait for it
+    }
     // The new path is written to the config once the background has the image;
-    // give it a moment to draw it before anything uncovers it.
+    // give it a moment to draw it before anything uncovers it. A video is there
+    // when its players have it up.
+    function arrived() {
+        if (!root.isVideo(root.newPath)) { settle.restart(); return; }
+        liveWait.running = false;
+        liveWait.command = ["python3", root.livepaper, "wait", `--at=${root.startAt}`, root.newPath].concat(root.monitors);
+        liveWait.running = true;
+    }
+    Process {
+        id: liveWait
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.active || text.trim() !== root.newPath) return;      // an earlier one, or it never came
+                root.swapped = true;
+                root.maybeFinish();
+            }
+        }
+    }
     Connections {
         target: Config.options.background
         function onWallpaperPathChanged() {
-            if (root.active && Config.options.background.wallpaperPath === root.newPath) settle.restart();
+            if (root.active && Config.options.background.wallpaperPath === root.newPath) root.arrived();
         }
     }
     // The background measures the new image after loading it and then animates its size and
@@ -669,9 +769,10 @@ Singleton {
         id: watchdog
         interval: 6000
         onTriggered: {
-            const n = root.newPath, loading = root.phase === "loading";
+            // the newest thing asked for must not be lost with the change given up
+            const n = root.retarget || root.newPath, unapplied = root.retarget !== "" || root.phase === "loading";
             root.finish();
-            if (loading && n) Wallpapers.apply(n);
+            if (unapplied && n) Wallpapers.apply(n);
         }
     }
 
@@ -732,6 +833,16 @@ Singleton {
     property real dbgLayer: 0                 // the layered outline's one-layer view (0 = off)
     property bool tracing: false
     property var traceLog: []
+    function gapsOf(log) {
+        const late = [];
+        let worst = 0;
+        for (let i = 1; i < log.length; i++) {
+            const gap = log[i].ms - log[i - 1].ms;
+            worst = Math.max(worst, gap);
+            if (gap > 25 && late.length < 100) late.push([log[i].ms - log[0].ms, gap, log[i].phase ?? ""]);
+        }
+        return JSON.stringify({ frames: log.length, worst: worst, late: late });
+    }
     FrameAnimation {
         running: root.tracing
         onTriggered: root.traceLog.push({ ms: Date.now(), phase: root.phase, kind: root.kind, fx: root.fxIndex, t: Math.round(root.t * 1000) / 1000,
@@ -745,6 +856,7 @@ Singleton {
         function randomImage(): void { root.random("image"); }
         function randomLive(): void { root.random("video"); }
         function apply(path: string): void { root.apply(path); }
+        function applyPlain(path: string): void { root.applyPlain(path); }     // as the fan does (QA)
         function transition(name: string): void { root.forcedFx = name === "random" ? "" : name; }     // a name from fxList forces it for now; "random" goes back to the pool
         // QA / tests: one number for all three lengths (the quick one; the others in proportion)
         function duration(ms: int): void { root.msQuick = ms; root.msStandard = Math.round(ms * 1.7); root.msLong = Math.round(ms * 2.6); }
@@ -752,8 +864,11 @@ Singleton {
         function prepare(): void { root.prepareAll(); }
         function trace(on: bool): void { if (on) root.traceLog = []; root.tracing = on; }      // QA: per frame record
         function traceDump(): string { return JSON.stringify(root.traceLog); }
+        // the same record boiled down to its late frames (a long one is too big to send)
+        function traceGaps(): string { return AshuraWallpapers.gapsOf(root.traceLog); }
         function state(): string {
-            return JSON.stringify({ phase: root.phase, busy: choose.running || framer.running, started: root.started, fx: root.lastFx, kind: root.kind,
+            return JSON.stringify({ phase: root.phase, busy: choose.running || framer.running || freezer.running, started: root.started, fx: root.lastFx, kind: root.kind,
+                holding: root.holding,
                 t: root.t, fade: root.fade, newPath: root.newPath, queued: root.queued,
                 inUse: Config.options.background.wallpaperPath, style: root.forcedFx, pool: root.poolKeys });
         }

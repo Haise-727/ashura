@@ -139,6 +139,8 @@ Singleton {
     Timer {
         id: delay
         onTriggered: {
+            // a video still held on its first frame: its song waits for it
+            if (AshuraWallpapers.holding) { delay.interval = 300; delay.restart(); return; }
             resolveProc.paper = root.wallpaper;
             resolveProc.command = root.wallsong(["resolve", "--json", root.wallpaper]);
             resolveProc.running = true;
